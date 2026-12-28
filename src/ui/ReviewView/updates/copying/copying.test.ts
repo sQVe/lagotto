@@ -140,9 +140,11 @@ it.effect('copies the comment that the list is at, without counting it as handed
     const story = yield* start;
     const comment = { kind: 'lines' as const, id: 'a', index: 0, text: 'Why?', ...covered };
 
+    const saved = [{ id: comment.id, target: comment.id, text: comment.text }];
+
     story
       .send(ReviewMessage.ChangedComment({ comment }))
-      .resolve(SaveComments, ReviewMessage.SavedComments());
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
 
     story.send(ReviewMessage.ShowedComments());
     story.resolve(EnterBeside, ReviewMessage.MovedFocus());
@@ -175,9 +177,11 @@ it.effect('a slow read never replaces a later copy', () =>
     const story = yield* start;
     const comment = { kind: 'file' as const, id: 'a', index: 0, text: 'Why?' };
 
+    const saved = [{ id: comment.id, target: comment.id, text: comment.text }];
+
     story
       .send(ReviewMessage.ChangedComment({ comment }))
-      .resolve(SaveComments, ReviewMessage.SavedComments());
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
 
     story.send(ReviewMessage.PressedCopyPlace());
     story.send(ReviewMessage.FoundPlaces({ version: 0, places: [place], by: 'diff' }));

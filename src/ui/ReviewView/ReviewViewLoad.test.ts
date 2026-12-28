@@ -468,12 +468,12 @@ it.effect('waits for a comment that is being saved, also when the reader types d
 
     type('Why').keepPending(SaveComments).send(requested);
     story.expectExact(SaveComments.make({ comments: [written(1, 'Why')] }));
-    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     story.expectExact(ReadAgain.make({ version: 1, folder: '/work' })).keepPending(ReadAgain);
 
     type('Why not').resolve(ReadAgain, again(all));
     expect(story.model).toMatchObject({ version: 0, comments: [{ text: 'Why not' }] });
-    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     story.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
 
     story
@@ -554,9 +554,9 @@ it.effect('brings a deleted comment back at the line where its code is now', () 
     const comments = { shown: [], unsaved: [{ ...moved, text: '' }] };
 
     story.send(ReviewMessage.ChangedComment({ comment: written(1, 'Why') }));
-    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     story.send(ReviewMessage.DroppedComment({ comment: written(1, 'Why') }));
-    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     // The hotkey reaches it after the message.
     story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     story.send(requested);
@@ -575,7 +575,7 @@ it.effect('brings a deleted comment back at the line where its code is now', () 
 
     story.send(ReviewMessage.PressedUndoDelete());
     expect(story.model).toMatchObject({ comments: [moved] });
-    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
   }),
 );
 
@@ -944,6 +944,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       unsavedComments: [],
       savingComments: false,
       commentsProblem: undefined,
+      confirmedComments: [],
+      commentNotice: undefined,
       deletedComments: [],
       foundUnchanged: [],
       used: 0,

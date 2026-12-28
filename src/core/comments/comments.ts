@@ -3,12 +3,19 @@ import { Schema, SchemaGetter } from 'effect';
 import { addLines, noLines } from '../lineRanges.ts';
 import type { LineRange, Lines } from '../lineRanges.ts';
 import { noFile } from '../review.ts';
-import type { Characters, ShownComment } from '../review.ts';
+import type { Characters, ConfirmedComment, ShownComment } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { charactersOf, textOf } from './characters.ts';
 import { addInOrder } from './order.ts';
 import { findQuote, Quote } from './quotes.ts';
 import type { Versions } from './quotes.ts';
+
+export type Change = SavedComment & {
+  readonly before?: string | undefined;
+  readonly editor?: string;
+  readonly split?: string | undefined;
+  readonly prior?: readonly string[] | undefined;
+};
 
 interface Placed {
   readonly range: LineRange;
@@ -77,28 +84,51 @@ export const commentsFormat = savedFormat<SavedComments>(
   ]),
 );
 
-const isEmpty = ({ text }: SavedComment) => text.trim() === '';
+const expectedTexts = ({ before, prior = [], text }: Change, retried: boolean) =>
+  retried ? [...prior, text] : [before, ...prior, text];
 
-/** Saves the text of comments, and removes those without any. What a comment is about stays. */
 export const changeComments = (
-  { comments }: SavedComments,
-  changes: readonly SavedComment[],
-  /** The ids of all comments, also deleted ones, in the order they were written. */
-  order: readonly string[],
-): SavedComments => {
-  const change = (all: readonly SavedComment[], changed: SavedComment) => {
-    const { id, text } = changed;
+  saved: SavedComments,
+  changes: readonly Change[],
+  order: string[],
+): { saved: SavedComments; confirmed: readonly (typeof ConfirmedComment.Type)[] } => {
+  let { comments } = saved;
 
-    if (isEmpty(changed)) {
-      return all.filter((comment) => comment.id !== id);
+  const confirmed = changes.map((change) => {
+    const { id: original, text, about, editor = original, split } = change;
+    const retried = comments.find((one) => one.id === split);
+    const id = retried?.id ?? original;
+    const index = comments.findIndex((comment) => comment.id === id);
+    const current = comments[index];
+    const empty = text.trim() === '';
+
+    const expected = expectedTexts(change, retried !== undefined);
+
+    if (current && !expected.includes(current.text)) {
+      if (empty) {
+        return { id: editor, target: id, text: null, refused: true as const };
+      }
+
+      const target = retried ? crypto.randomUUID() : (split ?? crypto.randomUUID());
+
+      order.splice(order.indexOf(id) + 1, 0, target);
+      comments = comments.toSpliced(index + 1, 0, { ...current, id: target, text });
+
+      return { id: editor, target, text };
     }
 
-    return all.some((comment) => comment.id === id)
-      ? all.map((comment) => (comment.id === id ? { ...comment, text } : comment))
-      : addInOrder(all, changed, order);
-  };
+    if (empty) {
+      comments = comments.filter((comment) => comment.id !== id);
+    } else if (current) {
+      comments = comments.toSpliced(index, 1, { ...current, text });
+    } else {
+      comments = addInOrder(comments, { id, text, about }, order);
+    }
 
-  return { comments: changes.reduce(change, comments) };
+    return { id: editor, target: id, text: empty ? null : text };
+  });
+
+  return { saved: { comments }, confirmed };
 };
 
 const linesOf = (side: Quote['side'], range: LineRange): Lines => ({ ...noLines, [side]: [range] });

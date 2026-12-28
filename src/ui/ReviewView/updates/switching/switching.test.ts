@@ -256,9 +256,9 @@ describe('another branch', () => {
       const comment = { kind: 'review' as const, id: 'a', text: 'Only for the first one.' };
 
       story.send(ReviewMessage.ChangedComment({ comment }));
-      story.resolve(SaveComments, ReviewMessage.SavedComments());
+      story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
       story.send(ReviewMessage.DroppedComment({ comment })).keepPending(WaitForDeleted);
-      story.resolve(SaveComments, ReviewMessage.SavedComments());
+      story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
       expect(story.model).toMatchObject({ deletedComments: [{ comments: [comment] }] });
 
       story.send(ReviewMessage.RequestedLoad());

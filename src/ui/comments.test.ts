@@ -26,6 +26,8 @@ const oneFurther = (index: number) => index + 1;
 
 const nothing: Commented = {
   comments: [],
+  confirmedComments: [],
+  commentNotice: undefined,
   unsavedComments: [],
   savingComments: false,
   commentsProblem: undefined,
@@ -44,10 +46,10 @@ it('saves the latest text once the save before it is done', () => {
   expect(first.saves.map(texts)).toEqual([['W']]);
   expect(typed.saves).toEqual([]);
 
-  const next = startSave(finishSave(typed.model));
+  const next = startSave(finishSave(typed.model, []));
 
   expect(next.saves.map(texts)).toEqual([['Why']]);
-  expect(startSave(finishSave(next.model)).saves).toEqual([]);
+  expect(startSave(finishSave(next.model, [])).saves).toEqual([]);
 });
 
 it('keeps a text that could not be saved, unless there is a newer one', () => {
@@ -58,7 +60,7 @@ it('keeps a text that could not be saved, unless there is a newer one', () => {
 
   expect(failed.commentsProblem).toBe('Disk is full.');
   expect(texts(failed.unsavedComments)).toEqual(['Two', 'One more']);
-  expect(finishSave(failed).commentsProblem).toBeUndefined();
+  expect(finishSave(failed, []).commentsProblem).toBeUndefined();
 });
 
 it('brings back deleted comments one by one, the last one first', () => {
@@ -151,4 +153,38 @@ it('keeps a new comment on the review, and one on a file that moved, when a newe
   });
 
   expect(loadComments(typed, { shown: [] }, () => undefined).comments).toEqual([onReview]);
+});
+
+it('keeps the previous text across a load with unsaved edits and an undo', () => {
+  const first = comment('a', 'First');
+  const second = comment('b', 'Second');
+  const typed = comment('a', 'Typing');
+  const newer = comment('b', 'Newer');
+  const initial = loadComments(nothing, { shown: [first] }, oneFurther);
+
+  const split = finishSave(changeComment(initial, typed), [
+    { id: 'a', target: 'b', text: 'Second' },
+  ]);
+
+  const next = loadComments(split, { shown: [first, newer] }, oneFurther);
+
+  expect(next.comments).toEqual([{ ...first, id: 'b' }, typed]);
+  expect(startSave(next).saves).toEqual([[{ ...typed, target: 'b', before: second.text }]]);
+
+  const dropped = dropComments(split, [typed]);
+  const deleted = finishSave(startSave(dropped).model, [{ id: 'a', target: 'b', text: null }]);
+  const restored = undoDelete(loadComments(deleted, { shown: [first, newer] }, oneFurther));
+
+  expect(startSave(restored).saves).toEqual([[{ ...typed, target: 'b' }]]);
+});
+
+it('leaves no undo for a deletion the other window prevented', () => {
+  const review = { kind: 'review' as const, id: 'r', text: 'First' };
+  const dropped = dropComments({ ...nothing, comments: [review] }, [review]);
+
+  const saved = finishSave(startSave(dropped).model, [
+    { id: 'r', target: 'r', text: null, refused: true },
+  ]);
+
+  expect(saved.deletedComments).toEqual([]);
 });

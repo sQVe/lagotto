@@ -1394,7 +1394,17 @@ macOS. Expect R alone to be a letter in a field.
     the browser and expect the page to reload.
 12. Write a comment, open the same review in a second window and add a word to the comment there.
     Load in the first window and expect the word there. Type on in the first window, reload both and
-    expect everything that was typed in either.
+    expect everything that was typed in either. Now add a different word in each window without
+    loading. Expect a message that both texts are kept. Keep typing in the second window and undo
+    the last word. Expect the cursor to stay in the comment and both texts to be there after a
+    reload. Edit one comment in the first window and delete it in the second. Expect a message and
+    the newer text to stay after a reload. Expect no Undo for that delete. Edit the kept text and
+    reload to see the edit. Repeat on a review comment, loading with the cursor in the second text
+    before typing on. Expect the edit in that text alone. Leave a review comment open and change it
+    in the other window. Load with Ctrl+R in the open box. Expect its own text and cursor to stay.
+    Type one more letter and reload. Expect both texts. Repeat, but close the box without typing.
+    Expect the list and the reopened box to show the other window's edit. If that window deleted the
+    comment, expect it gone from the list.
 
 ## See that the review is out of date
 

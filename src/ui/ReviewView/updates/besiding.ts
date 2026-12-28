@@ -382,7 +382,12 @@ export const besidingUpdates = {
     const comments = listComments(model.comments, model.order);
     const text = commentText(comments, { ...model.review, code });
 
-    const copied = model.comments.map(({ id, text: own }) => ({ id, text: own }));
+    const targets = new Map(model.confirmedComments.map(({ id, target }) => [id, target]));
+
+    const copied = model.comments.map(({ id, text: own }) => ({
+      id: targets.get(id) ?? id,
+      text: own,
+    }));
 
     return context.set(model).run(CopyComments.make({ text, version, comments: copied }));
   }),

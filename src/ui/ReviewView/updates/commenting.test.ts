@@ -14,7 +14,7 @@ import { commands, commentsName, hotkey } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadAgain, ReadReview, SaveComments } from '../host.ts';
+import { ReadAgain, ReadReview, SaveComments, UseVersion } from '../host.ts';
 import { pageCloses, ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
@@ -27,6 +27,9 @@ const comment = {
 };
 
 const saveComment = (text: string) => SaveComments.make({ comments: [{ ...comment, text }] });
+
+const removed = (ids: string[]) =>
+  ReviewMessage.SavedComments({ saved: ids.map((id) => ({ id, target: id, text: null })) });
 
 const [{ ctrl = false, meta = false } = {}] = hotkey(commands.undoDelete, undefined);
 
@@ -47,7 +50,7 @@ it.effect('saves a comment, and says when that fails', () =>
 
     scene.childEmit(DiffView, { _tag: 'ChangedComment', comment: { ...comment, text: 'Why so?' } });
     scene.expectExact(saveComment('Why so?'));
-    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     scene.expect(HtmlLocator.role('alert')).toBeAbsent();
   }),
 );
@@ -64,8 +67,8 @@ it.effect('sends the last text when the page closes during a save', () =>
 
     scene.fireCustomEvent(pageCloses);
     scene.expectExact(saveComment('W'), saveComment('Why?'));
-    scene.resolve(SaveComments, ReviewMessage.SavedComments());
-    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
+    scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
   }),
 );
 
@@ -80,15 +83,21 @@ it.effect('brings a deleted comment back and saves it again', () =>
 
     scene.expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
-    scene.expectExact(saveComment(''), WaitForDeleted.make({}));
-    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+
+    scene.expectExact(
+      SaveComments.make({ comments: [{ ...comment, text: '', before: comment.text }] }),
+      WaitForDeleted.make({}),
+    );
+
+    scene.resolve(SaveComments, removed([comment.id]));
+
     scene.expect(Locator.text('Comment deleted.')).toExist();
 
     scene.click(HtmlLocator.role('button', { name: 'Undo' }));
     scene.expectExact(WaitForDeleted.make({}), saveComment('Why?'), FocusDiff);
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
-    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
     scene.expect(HtmlLocator.role('button', { name: 'Undo' })).toBeAbsent();
   }),
 );
@@ -99,24 +108,25 @@ it.effect('deletes all comments, and brings them back before the one deleted ear
     const earlier = { ...comment, id: 'b', text: 'Earlier' };
     const gone = { kind: 'file' as const, id: 'g', index: noFile, text: 'Gone' };
     const shown = [comment, earlier, { ...gone, path: 'old.ts' }];
-    const saved = ReviewMessage.SavedComments();
+    const saved = ReviewMessage.SavedComments({ saved: [] });
+
     const undo = HtmlLocator.role('button', { name: 'Undo' });
 
     scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments: { shown } }));
     scene.expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'DroppedComment', comment: earlier });
-    scene.resolve(SaveComments, saved);
+    scene.resolve(SaveComments, removed(['b']));
 
     scene.childEmit(CommandMenu, { _tag: 'PickedDeleteComments' });
     scene.resolve(LeaveComments, ReviewMessage.RemovedComments({ version: 0 }));
 
     const emptied = [
-      { ...comment, text: '' },
-      { ...gone, text: '' },
+      { ...comment, text: '', before: comment.text },
+      { ...gone, text: '', before: gone.text },
     ];
 
     scene.expectExact(SaveComments.make({ comments: emptied }), WaitForDeleted.make({}));
-    scene.resolve(SaveComments, saved);
+    scene.resolve(SaveComments, removed(['a', 'g']));
     scene.expect(Locator.text('3 comments deleted.')).toExist();
 
     scene.click(undo);
@@ -147,7 +157,7 @@ it.effect.each([
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const comments = { shown: [comment] };
-    const saved = ReviewMessage.SavedComments();
+    const saved = removed([comment.id]);
 
     scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments }));
     scene.expectMount(ResizePanel({}));
@@ -158,7 +168,13 @@ it.effect.each([
     scene.fireDocument('keydown', { key, ...held, editable: true }).expectIgnored();
     scene.fireDocument('keydown', { key, ...held }).expectHandled();
     scene.expectExact(SaveComments.make({ comments: [comment] }));
-    scene.resolve(SaveComments, saved);
+
+    scene.resolve(
+      SaveComments,
+      ReviewMessage.SavedComments({
+        saved: [{ id: comment.id, target: comment.id, text: comment.text }],
+      }),
+    );
   }),
 );
 
@@ -234,5 +250,235 @@ it.effect(
 
       story.expectExact(ReadAgain.make({ version: 2, folder: loaded.review.folder }));
       story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'Unavailable' }));
+    }),
+);
+
+it.effect('keeps typing in the second comment through a retry, a queued save and close', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [comment] } }),
+    );
+
+    const type = (text: string) => ReviewMessage.ChangedComment({ comment: { ...comment, text } });
+    story.send(type('One')).keepPending(SaveComments).send(type('Two'));
+
+    expect(story.model).toMatchObject({
+      confirmedComments: [{ id: 'a', target: 'a', text: 'Why?' }],
+    });
+
+    story.resolve(
+      SaveComments,
+      ReviewMessage.FailedComments({ comments: [{ ...comment, text: 'One' }], message: 'Offline' }),
+    );
+
+    story.keepPending(SaveComments).send(type('Three'));
+    const saved = [{ id: 'a', target: 'b', text: 'Two' }];
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
+
+    story.expectExact(
+      SaveComments.make({ comments: [{ ...comment, text: 'Three', target: 'b', before: 'Two' }] }),
+    );
+
+    story.keepPending(SaveComments).send(type('Four')).send(ReviewMessage.ClosedPage());
+
+    story.expectExact(
+      SaveComments.make({ comments: [{ ...comment, text: 'Three', target: 'b', before: 'Two' }] }),
+      SaveComments.make({ comments: [{ ...comment, text: 'Four', target: 'b', before: 'Two' }] }),
+    );
+
+    expect(story.model).toMatchObject({
+      comments: [{ ...comment, text: 'Four' }],
+      commentNotice: 'This comment changed in another window. Both texts are kept.',
+    });
+
+    story
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved }))
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
+  }),
+);
+
+it.effect(
+  'loads both texts while the review comment is open and keeps writing in the same one',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ReviewViewNoDeps, {});
+      const original = { kind: 'review' as const, id: 'x', text: 'Old' };
+      const mine = { ...original, text: 'Mine' };
+      const other = { ...original, text: 'Other' };
+      const changed = ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [original] } });
+
+      story.resolve(ReadReview, changed);
+      story.send(ReviewMessage.ClickedComment({ id: 'x' }));
+      story.send(ReviewMessage.ChangedComment({ comment: mine }));
+
+      story.resolve(
+        SaveComments,
+        ReviewMessage.SavedComments({ saved: [{ id: 'x', target: 'y', text: 'Mine' }] }),
+      );
+
+      const comments = { shown: [other, { ...mine, id: 'y' }] };
+
+      const again = ReviewMessage.LoadedAgain({
+        version: 1,
+        review: loaded.review,
+        marks: loaded.marks,
+        comments,
+      });
+
+      story
+        .send(ReviewMessage.RequestedLoad())
+        .resolve(ReadAgain, again)
+        .resolve(UseVersion, ReviewMessage.UsedVersion());
+
+      expect(story.model).toMatchObject({
+        beside: { place: { editing: 'x' } },
+        comments: [{ text: 'Other' }, mine],
+      });
+
+      const next = { ...mine, text: 'Mine!' };
+
+      story.send(ReviewMessage.ChangedComment({ comment: next, before: mine.text }));
+
+      story.expectExact(
+        SaveComments.make({ comments: [{ ...next, before: 'Mine', target: 'y' }] }),
+      );
+
+      story.resolve(
+        SaveComments,
+        ReviewMessage.SavedComments({ saved: [{ id: 'x', target: 'y', text: 'Mine!' }] }),
+      );
+    }),
+);
+
+it.effect('saves from the text still in the open review editor after a load', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const mine = { kind: 'review' as const, id: 'x', text: 'Mine' };
+    const other = { ...mine, text: 'Theirs' };
+    const initial = ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [mine] } });
+
+    story.resolve(ReadReview, initial);
+    story.send(ReviewMessage.ClickedComment({ id: mine.id }));
+
+    const again = ReviewMessage.LoadedAgain({
+      version: 1,
+      review: loaded.review,
+      marks: loaded.marks,
+      comments: { shown: [other] },
+    });
+
+    story
+      .send(ReviewMessage.RequestedLoad())
+      .resolve(ReadAgain, again)
+      .resolve(UseVersion, ReviewMessage.UsedVersion());
+
+    expect(story.model).toMatchObject({ comments: [other], unsavedComments: [] });
+
+    const next = { ...mine, text: 'Mine!' };
+
+    story.send(ReviewMessage.ChangedComment({ comment: next, before: mine.text }));
+    story.expectExact(SaveComments.make({ comments: [{ ...next, before: mine.text }] }));
+
+    story.resolve(
+      SaveComments,
+      ReviewMessage.SavedComments({ saved: [{ id: 'x', target: 'y', text: next.text }] }),
+    );
+  }),
+);
+
+it.effect('offers neither undo key after a refused delete', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const comments = { shown: [comment] };
+    const saved = [{ id: comment.id, target: comment.id, text: null, refused: true as const }];
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments }));
+    scene.expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
+    scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
+    scene.expect(button('Undo')).toBeAbsent();
+    scene.fireDocument('keydown', { key: 'u' }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'z', ctrl, meta }).expectIgnored();
+    scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+  }),
+);
+
+it.effect.each([comment, { kind: 'file' as const, id: 'a', text: 'Mine', index: 0 }])(
+  'keeps the text behind an edit in an older $kind box across loads',
+  (original) =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+      const mine = { ...original, text: 'Mine' };
+      const other = { ...original, text: 'Theirs' };
+      const initial = ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [mine] } });
+
+      scene.resolve(ReadReview, initial).expectMount(ResizePanel({}));
+
+      for (const version of [1, 2, 3]) {
+        const shown = version === 3 ? [other, { ...mine, id: 'b', text: 'New' }] : [other];
+
+        const again = ReviewMessage.LoadedAgain({
+          version,
+          review: loaded.review,
+          marks: loaded.marks,
+          comments: { shown },
+        });
+
+        scene.fireDocument('keydown', { key: 'r' }).expectHandled();
+        scene.resolve(ReadAgain, again).resolve(UseVersion, ReviewMessage.UsedVersion());
+
+        if (version === 1) {
+          continue;
+        }
+
+        const before = version === 2 ? 'Mine' : 'Mine!';
+        const next = { ...mine, text: before + '!' };
+        const target = version === 2 ? {} : { target: 'b' };
+
+        scene.childEmit(DiffView, { _tag: 'ChangedComment', comment: next, before });
+        scene.expectExact(SaveComments.make({ comments: [{ ...next, before, ...target }] }));
+
+        const saved = [{ id: 'a', target: version === 2 ? 'b' : 'c', text: next.text }];
+        scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
+      }
+    }),
+);
+
+it.effect.each(['changed', 'deleted'])(
+  'closing a review draft shows what another window %s',
+  (action) =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ReviewViewNoDeps, {});
+      const mine = { kind: 'review' as const, id: 'x', text: 'Mine' };
+      const shown = action === 'changed' ? [{ ...mine, text: 'Theirs' }] : [];
+      const first = ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [mine] } });
+
+      story.resolve(ReadReview, first);
+      story.send(ReviewMessage.ClickedComment({ id: 'x' }));
+
+      for (const version of [1, 2]) {
+        const again = ReviewMessage.LoadedAgain({
+          version,
+          review: loaded.review,
+          marks: loaded.marks,
+          comments: { shown },
+        });
+
+        story
+          .send(ReviewMessage.RequestedLoad())
+          .resolve(ReadAgain, again)
+          .resolve(UseVersion, ReviewMessage.UsedVersion());
+      }
+
+      story.send(ReviewMessage.EndedReviewComment({ id: 'x', focus: false }));
+      expect(story.model).toMatchObject({ comments: shown, unsavedComments: [] });
+
+      if (action === 'changed') {
+        story.send(ReviewMessage.ClickedComment({ id: 'x' }));
+        expect(story.model).toMatchObject({ comments: shown, beside: { place: { editing: 'x' } } });
+      }
     }),
 );

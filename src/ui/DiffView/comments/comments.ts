@@ -24,9 +24,9 @@ interface Context extends Drawn {
   readonly saveKey: () => typeof CommentKey.Type;
   readonly attachments: Attachments;
   readonly report: {
-    readonly changed: (comment: Comment) => void;
+    readonly changed: (comment: Comment, before: string) => void;
     /** A comment went away, with the text to bring back. */
-    readonly dropped: (comment: Comment) => void;
+    readonly dropped: (comment: Comment, before: string) => void;
   };
   /** Other comments are there now, so the pages need other boxes. */
   readonly place: () => void;
@@ -187,7 +187,7 @@ export const diffComments = ({
     }
 
     forget(id);
-    report.dropped({ ...entry.comment, text });
+    report.dropped({ ...entry.comment, text }, entry.comment.text);
     place();
     showLit();
   };
@@ -274,13 +274,15 @@ export const diffComments = ({
         const entry = entries.get(id);
 
         if (entry) {
+          const before = entry.comment.text;
+
           entry.comment = { ...entry.comment, text };
 
           if (text.trim() !== '' && text.length >= entry.fullest.length) {
             entry.fullest = text;
           }
 
-          report.changed(entry.comment);
+          report.changed(entry.comment, before);
 
           for (const other of others()) {
             other.follow(id, typed, text);
@@ -475,7 +477,9 @@ export const diffComments = ({
     aside,
     find: (id) => entries.get(id),
     start,
-    changed: report.changed,
+    changed: (comment) => {
+      report.changed(comment, comment.text);
+    },
   });
 
   const close = () => {

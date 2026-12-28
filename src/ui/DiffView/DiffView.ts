@@ -240,9 +240,9 @@ const Messages = UiSchema.TaggedEnum({
   /** The reader wants to comment on the lines that are selected. */
   PressedComment: {},
   /** The text of a comment changed. */
-  ChangedComment: { comment: ShownComment },
+  ChangedComment: { comment: ShownComment, before: Schema.optionalKey(Schema.String) },
   /** A comment was deleted or emptied. It has the text to bring back. */
-  DroppedComment: { comment: ShownComment },
+  DroppedComment: { comment: ShownComment, before: Schema.optionalKey(Schema.String) },
 });
 
 /** Files have other numbers in another version, so what a pane reports counts only for its own. */
@@ -351,11 +351,11 @@ const reportTo = (send: Send, version: number, putOff: (index?: number) => void)
   pressedComment: () => {
     send(Messages.PressedComment());
   },
-  commented: (comment: typeof ShownComment.Type) => {
-    send(Messages.ChangedComment({ comment }));
+  commented: (comment: typeof ShownComment.Type, before: string) => {
+    send(Messages.ChangedComment({ comment, before }));
   },
-  uncommented: (comment: typeof ShownComment.Type) => {
-    send(Messages.DroppedComment({ comment }));
+  uncommented: (comment: typeof ShownComment.Type, before: string) => {
+    send(Messages.DroppedComment({ comment, before }));
   },
 });
 

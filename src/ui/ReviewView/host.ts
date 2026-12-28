@@ -406,15 +406,33 @@ export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/Sa
     Effect.gen(function* () {
       const { current } = yield* Connections;
 
-      return ({ comments }) =>
-        Effect.flatMap(current, (client) => client.saveComments({ comments })).pipe(
+      const pending = new Map<string, { split: string; prior: readonly string[] }>();
+
+      return ({ comments }) => {
+        const changes = comments.map((comment) => {
+          const id = comment.target ?? comment.id;
+          const previous = pending.get(id) ?? { split: crypto.randomUUID(), prior: [] };
+
+          pending.set(id, { split: previous.split, prior: [...previous.prior, comment.text] });
+
+          return { ...comment, ...previous };
+        });
+
+        return Effect.flatMap(current, (client) => client.saveComments({ comments: changes })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedComments(),
+            onSuccess: (saved) => {
+              for (const { id, target } of comments) {
+                pending.delete(target ?? id);
+              }
+
+              return ReviewMessage.SavedComments({ saved });
+            },
             onFailure: (error) =>
               ReviewMessage.FailedComments({ comments, message: explain(error) }),
           }),
         );
+      };
     }),
   );
 }

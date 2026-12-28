@@ -53,6 +53,19 @@ because almost every file does.
 What a comment is about is set when it is written. Editing its text later does not change that, and
 neither does undoing a delete.
 
+Send the text the window last read or saved with each edit. Compare it with the saved text while
+holding the file lock. If another window changed the comment, keep the edit just after it, about the
+same code. Tell the reader. A delete leaves the newer text alone. An edit after a delete brings the
+comment back. A text already saved needs no second copy.
+
+The window names the second comment before it sends the edit. Send the same name again until the
+save is confirmed, because the window can close or the host can restart before the answer arrives.
+Keep the editor with its own text when both comments appear at the next load. A box can still show
+the old text while a new diff is drawn, and a review comment keeps its draft across loads. So the
+box reports the text it edited. The list takes the loaded text even while the box is open.
+
+Offer Undo only for comments that went away. Restoring one must also keep any newer text.
+
 Read the quoted lines from the snapshot of [ADR 0014](./0014-review-snapshot.md), which holds what
 the reviewer saw. The host reads both versions of a commented file again at each load, because the
 hidden lines can have comments too.
@@ -84,3 +97,6 @@ also cover only changed lines.
 
 Saving comments in the repository would let others read them, but would put files in the author's
 working tree.
+
+Reading on focus or pushing changes to other windows still leaves time for two edits to cross.
+Locking the editor would stop someone writing, and merging words could change what they meant.

@@ -74,8 +74,8 @@ const drawFile = (h: H, model: Ready) => {
       MarkedLines: ({ picked, viewed }) =>
         ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
       PressedComment: () => ReviewMessage.PressedCommentBeside(),
-      ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
-      DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
+      ChangedComment: ReviewMessage.ChangedComment,
+      DroppedComment: ReviewMessage.DroppedComment,
     },
     props: {
       version: model.version,

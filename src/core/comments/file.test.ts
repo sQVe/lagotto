@@ -140,7 +140,10 @@ it.live('keeps the comments of each branch, and what they were first about', () 
 
     yield* save(topic, [comment('a', 'First'), comment('b', 'Second')]);
     yield* save(other, [comment('c', 'Elsewhere')]);
-    yield* savedComments(folder).save(topic, [comment('a', 'First, again', ['two();'])]);
+
+    yield* savedComments(folder).save(topic, [
+      { ...comment('a', 'First, again', ['two();']), before: 'First' },
+    ]);
 
     const { saved } = yield* savedComments(folder).open(topic);
 
@@ -196,7 +199,7 @@ it.live('removes a comment that has no text left', () =>
     const { open, save } = savedComments(yield* files.makeTempDirectoryScoped());
 
     yield* save(topic, [comment('a', 'First'), comment('b', 'Second')]);
-    yield* save(topic, [comment('a', ' \n'), comment('c', '')]);
+    yield* save(topic, [{ ...comment('a', ' \n'), before: 'First' }, comment('c', '')]);
 
     expect((yield* open(topic)).saved.comments).toEqual([comment('b', 'Second')]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -278,4 +281,31 @@ it.live('counts the comments of one branch while the file of another hangs', () 
     yield* save(other, [comment('c', 'Third')]);
     expect(yield* count(other)).toBe(2);
   }).pipe(Effect.timeout('3 seconds'), Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps both texts beside each other and refuses to delete a newer text', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const { save, open } = savedComments(yield* files.makeTempDirectoryScoped());
+    const first = comment('a', 'First');
+    const last = comment('b', 'Last');
+    yield* save(topic, [first, last]);
+    const edit = { ...comment('a', 'Second', ['other']), before: 'Old' };
+    const [added] = yield* save(topic, [edit]);
+    expect(added?.target).not.toBe(first.id);
+
+    expect((yield* open(topic)).saved.comments).toEqual([
+      first,
+      { ...first, id: added?.target, text: 'Second' },
+      last,
+    ]);
+
+    yield* save(topic, [{ ...first, before: 'Old', text: ' ' }]);
+    expect((yield* open(topic)).saved.comments[0]).toEqual(first);
+    yield* save(topic, [{ ...first, before: 'Old' }]);
+    expect((yield* open(topic)).saved.comments).toHaveLength(3);
+    yield* save(topic, [{ ...first, before: 'First', text: '' }]);
+    yield* save(topic, [{ ...first, before: 'First', text: 'Restored' }]);
+    expect((yield* open(topic)).saved.comments).toContainEqual({ ...first, text: 'Restored' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

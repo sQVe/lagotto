@@ -415,18 +415,22 @@ export const host = Effect.fn('host')(function* (
       isComplete &&= isQuoted;
     }
 
-    const known: SavedComment[] = [];
+    const known = changes.flatMap(({ id, target = id, text, before, split, prior }) => {
+      const comment = quoted.get(target) ?? quoted.get(id);
 
-    for (const { id, text } of changes) {
-      const comment = quoted.get(id);
-
-      if (comment) {
-        known.push({ ...comment, text });
-      }
-    }
+      return comment ? [{ ...comment, id: target, editor: id, text, before, split, prior }] : [];
+    });
 
     // One comment that cannot be saved must not hold back the others.
-    yield* comments.save(review.place, known);
+    const saved = yield* comments.save(review.place, known);
+
+    for (const { id, target } of saved) {
+      const comment = quoted.get(id);
+
+      if (comment && !quoted.has(target)) {
+        quoted.set(target, { ...comment, id: target });
+      }
+    }
 
     if (!isComplete) {
       return yield* new ReviewError({
@@ -434,7 +438,7 @@ export const host = Effect.fn('host')(function* (
       });
     }
 
-    return yield* Effect.void;
+    return saved;
   });
 
   const readCommentCode = Effect.fn('readCommentCode')(function* (

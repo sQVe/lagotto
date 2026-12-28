@@ -245,8 +245,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
               PressedComment: () => ReviewMessage.PressedComment(),
-              ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
-              DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
+              ChangedComment: ReviewMessage.ChangedComment,
+              DroppedComment: ReviewMessage.DroppedComment,
               StoppedAt: ({ place }) => ReviewMessage.StoppedAt({ place }),
             },
             props: {
