@@ -378,6 +378,8 @@ export const NamePlaces = Schema.Struct({
   unknown: NamedPlaces,
   /** How many files that hold the name are too long to look in. */
   tooLong: Schema.Int,
+  /** How many files in languages without rules may use the name. */
+  otherLanguages: Schema.Int,
 });
 
 const Headings = Schema.Array(

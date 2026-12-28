@@ -16,6 +16,9 @@ imports. Add these rules one language at a time, starting with TypeScript and Ja
 name that the rules cannot link as unknown and never guess. Use text search where a language has no
 rules.
 
+Files such as Vue components hold code of these languages inside another one. Find by text search
+which of them may use the name, and say how many, because a name that they use is not unused.
+
 Take the parser and the grammars from `@vscode/tree-sitter-wasm`. They are WebAssembly, so one build
 runs on every platform.
 

@@ -387,8 +387,10 @@ Use a TypeScript branch where a changed file calls a function from a file that d
    up a member of an enum where it is used. Expect its definition among those places.
 8. Look up a name that is imported from a package, and one from a file that the branch deletes.
    Expect “Imported from”, the module, and “where Lagotto finds no definition” for both.
-9. Look up a name on a removed line. Expect places from before the change.
-10. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
+9. Look up a function that only a Vue file uses. Expect “Does not cover 1 file in another language
+   that may use it” and not “Not used anywhere else”.
+10. Look up a name on a removed line. Expect places from before the change.
+11. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
     here”.
 
 ## Search the text

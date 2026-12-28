@@ -5,7 +5,13 @@ import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { codeLinks } from '../codeLinks/codeLinks.ts';
-import { hasRules, longestText, ruledFiles } from '../codeLinks/languages.ts';
+import {
+  canEmbed,
+  embeddingFiles,
+  hasRules,
+  longestText,
+  ruledFiles,
+} from '../codeLinks/languages.ts';
 import { matchLimit, ReviewError } from '../review.ts';
 import type { NameAt, NamedPlace, NamePlaces, Side } from '../review.ts';
 import { excerptOf } from './pages/diffText.ts';
@@ -33,6 +39,16 @@ interface Version {
 const readAtOnce = 16_777_216;
 
 const newline = 10;
+
+/** A dollar sign can introduce a Svelte store read, so it leaves the name separate. */
+const wordsPattern = (words: readonly string[]) => {
+  const written = words.map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`));
+
+  return new RegExp(
+    String.raw`(?<!\p{ID_Continue})(?:${written.join('|')})(?!\p{ID_Continue})`,
+    'u',
+  );
+};
 
 /** Reads what `git cat-file --batch` writes, in the order that it was asked in. */
 const textsIn = (bytes: Buffer): readonly string[] => {
@@ -176,18 +192,26 @@ export const nameLinks = ({
     return both;
   });
 
-  /** Lists the files in the base that hold one of these texts. */
-  const searchBase = Effect.fnUntraced(function* (texts: readonly string[]) {
+  /** Lists the files in the base, of these kinds, that hold one of these texts. */
+  const searchBase = Effect.fnUntraced(function* (
+    texts: readonly string[],
+    kinds: readonly string[],
+    words?: RegExp,
+  ) {
     if (texts.length === 0) {
       return [];
     }
 
-    const options = ['--no-color', '-l', '-z', '-F', '--text', '--no-recurse-submodules'];
+    const options = ['--no-color', '-z', '-F', '--text', '--no-recurse-submodules'];
+
+    const format = words
+      ? ['-H', '--no-line-number', '--no-column', '--no-heading', '--no-break']
+      : ['-l'];
 
     // The names of many files can be too long for a command.
     const { code, output } = yield* execute(
       root,
-      ['grep', ...options, '-f', '-', base, '--', ...ruledFiles],
+      ['grep', ...options, ...format, '-f', '-', base, '--', ...kinds],
       texts.join('\n') + '\n',
     );
 
@@ -196,7 +220,31 @@ export const nameLinks = ({
       return yield* new ReviewError({ message: 'Git could not search the base.' });
     }
 
-    return output.split('\0').map((line) => line.slice(base.length + 1));
+    if (!words) {
+      return output.split('\0').map((line) => line.slice(base.length + 1));
+    }
+
+    // Git's word boundaries depend on the locale. Check matching lines with the same rules as edits.
+    const found = new Set<string>();
+
+    for (let at = 0; at < output.length;) {
+      const separator = output.indexOf('\0', at);
+      const end = output.indexOf('\n', separator + 1);
+
+      if (separator === -1 || end === -1) {
+        return yield* new ReviewError({ message: 'Git could not search the base.' });
+      }
+
+      const path = output.slice(at + base.length + 1, separator);
+
+      if (!found.has(path) && words.test(output.slice(separator + 1, end))) {
+        found.add(path);
+      }
+
+      at = end + 1;
+    }
+
+    return [...found];
   });
 
   const pathIn = (side: SideName, { path, status, from }: (typeof files)[number]) => {
@@ -252,15 +300,39 @@ export const nameLinks = ({
         }
       }
 
-      const others = (yield* searchBase(texts)).filter((path) => objects.has(path));
+      const others = (yield* searchBase(texts, ruledFiles)).filter((path) => objects.has(path));
 
       yield* readTexts(others, objects);
 
       return [...own, ...others];
     });
 
+    const hasOthers = [...changed.keys(), ...objects.keys()].some(canEmbed);
+
+    const countOthers = Effect.fnUntraced(function* (words: readonly string[]) {
+      if (!hasOthers) {
+        return 0;
+      }
+
+      const written = wordsPattern(words);
+      let count = 0;
+
+      for (const path of changed.keys()) {
+        const text = canEmbed(path) ? yield* read(path) : undefined;
+
+        if (text !== undefined && written.test(text)) {
+          count++;
+        }
+      }
+
+      const found = yield* searchBase(words, embeddingFiles, written);
+
+      return count + found.filter((path) => objects.has(path)).length;
+    });
+
     const has = (path: string) => changed.has(path) || objects.has(path);
-    const version = { links: yield* codeLinks({ has, read, containing }), changed, read };
+    const links = yield* codeLinks({ has, read, containing, countOthers });
+    const version = { links, changed, read };
 
     versions.set(side, version);
 
@@ -310,7 +382,7 @@ export const nameLinks = ({
       return undefined;
     }
 
-    const { name, definitions, from, uses, unknown, tooLong } = found;
+    const { name, definitions, from, uses, unknown, tooLong, otherLanguages } = found;
 
     return {
       name,
@@ -319,6 +391,7 @@ export const nameLinks = ({
       uses: yield* list(version, uses),
       unknown: yield* list(version, unknown),
       tooLong,
+      otherLanguages,
     };
   });
 };

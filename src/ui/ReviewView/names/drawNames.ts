@@ -15,9 +15,19 @@ type H = Html.H<Message>;
 
 type Group = (typeof NamePlaces.Type)['uses'];
 
-const describe = ({ definitions, uses, unknown, from, tooLong }: FoundName['found']) => {
-  const skipped =
+const describeSkipped = ({ tooLong, otherLanguages }: FoundName['found']) => {
+  const long =
     tooLong === 0 ? '' : `Does not cover ${plural(tooLong, 'file')} over 1 MB with this name.`;
+
+  const others = plural(otherLanguages, 'file in another language', 'files in other languages');
+  const other = otherLanguages === 0 ? '' : `Does not cover ${others} that may use it.`;
+
+  return [long, other].filter(Boolean).join(' ');
+};
+
+const describe = (found: FoundName['found']) => {
+  const { definitions, uses, unknown, from } = found;
+  const skipped = describeSkipped(found);
 
   if (definitions.total === 0) {
     const others = unknown.total > 1 ? '. These places have the same name.' : '.';
@@ -28,7 +38,7 @@ const describe = ({ definitions, uses, unknown, from, tooLong }: FoundName['foun
   const origin =
     from === undefined ? '' : `Imported from ${from}, where Lagotto finds no definition.`;
 
-  const isAlone = uses.total + unknown.total + tooLong === 0;
+  const isAlone = uses.total + unknown.total === 0 && skipped === '';
 
   return [origin, isAlone ? 'Not used anywhere else.' : skipped].filter(Boolean).join(' ');
 };

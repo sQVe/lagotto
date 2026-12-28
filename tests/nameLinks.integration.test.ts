@@ -149,6 +149,46 @@ it.effect('says how many files are too long, and reads one that Git no longer tr
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+const script = (code: string) => '<script setup>\n' + code + '\n</script>';
+
+it.effect('counts the files in other languages that may use a name', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({
+      'cart.ts': 'export const items = 1;\nconst subtotal = 1;\nexport default subtotal;',
+      'Old.vue': script("import { total } from './price';"),
+      'Changed.vue': script(''),
+      'Other.vue': script('const subtotal = 1;'),
+      'Default.vue': script("import sum from './cart';"),
+      'notes.md': 'The total of an order.',
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+
+    yield* write({
+      'price.ts': 'export const total = 2;\nconst own = 1;',
+      'Changed.vue': script("import { total } from './price';"),
+      'New.vue': script('const totals = 1;'),
+    });
+
+    const { findName } = yield* readReview(root);
+    const total = { path: 'price.ts', side: 'after', line: 1, character: 13 } as const;
+
+    const countAt = (at: Parameters<typeof findName>[0]) =>
+      Effect.map(findName(at), (found) => found?.otherLanguages);
+
+    expect(yield* countAt(total)).toBe(2);
+    expect(yield* countAt({ ...total, side: 'before' })).toBe(1);
+    expect(yield* countAt({ ...total, line: 2, character: 6 })).toBe(0);
+    // An import gives a default a name of its own.
+    expect(yield* countAt({ ...total, path: 'cart.ts', line: 2, character: 6 })).toBe(2);
+    expect(yield* countAt({ ...total, path: 'cart.ts' })).toBe(0);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('finds uses in unchanged files when the reader lets Git always color what it finds', () =>
   Effect.gen(function* () {
     const { root, write } = yield* start;
@@ -188,5 +228,52 @@ it.effect('gives the whole start of a line, which its colors depend on', () =>
     });
 
     expect(found?.uses.places.at(-1)?.excerpt).toEqual([lead, 'total', ';']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('counts embedded code with mixed case file endings in both versions', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({ 'Test.HTML': script('total()') });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* write({ 'New.hTmL': script('total()') });
+
+    const { findName } = yield* readReview(root);
+    const at = { path: 'price.ts', line: 1, character: 13 };
+
+    expect((yield* findName({ ...at, side: 'before' }))?.otherLanguages).toBe(1);
+    expect((yield* findName({ ...at, side: 'after' }))?.otherLanguages).toBe(2);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps letters in a word and counts Svelte store reads in both versions', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({
+      'price.ts': 'export const total = 1;\nexport const store = 2;',
+      'Old.vue': script('étotal + total界'),
+      'Old.svelte': '{$store}',
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+
+    yield* write({
+      'New.vue': script('étotal + total界'),
+      'New.svelte': '{$store}',
+    });
+
+    const { findName } = yield* readReview(root);
+    const at = { path: 'price.ts', line: 1, character: 13 };
+
+    const store = { ...at, line: 2 };
+
+    expect((yield* findName({ ...at, side: 'before' }))?.otherLanguages).toBe(0);
+    expect((yield* findName({ ...at, side: 'after' }))?.otherLanguages).toBe(0);
+    expect((yield* findName({ ...store, side: 'before' }))?.otherLanguages).toBe(1);
+    expect((yield* findName({ ...store, side: 'after' }))?.otherLanguages).toBe(2);
   }).pipe(Effect.provide(NodeServices.layer)),
 );

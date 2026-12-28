@@ -16,6 +16,8 @@ export interface Sources<E, R> {
   readonly read: (path: string) => Effect.Effect<string | undefined, E, R>;
   /** Lists the files that hold one of these texts, in the order to show them. */
   readonly containing: (texts: readonly string[]) => Effect.Effect<readonly string[], E, R>;
+  /** Counts the files in languages without rules that hold one of these words. */
+  readonly countOthers: (words: readonly string[]) => Effect.Effect<number, E, R>;
 }
 
 interface Place extends Position {
@@ -34,6 +36,8 @@ interface NameLinks {
   readonly unknown: readonly Place[];
   /** How many files hold the name, or an import that can lead to it, but are too long to read. */
   readonly tooLong: number;
+  /** How many files in languages without rules hold the name, or an import that can lead to it. */
+  readonly otherLanguages: number;
 }
 
 interface CodeLinks<E, R> {
@@ -203,6 +207,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   has,
   read,
   containing,
+  countOthers,
 }: Sources<E, R>): Effect.fn.Return<CodeLinks<E, R>> {
   const readTree = yield* treeReader();
   const known = new Map<string, FileNames>();
@@ -360,12 +365,14 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
       isDone = left.length === 0;
     }
 
+    const otherLanguages = reach === 'inside' ? 0 : yield* countOthers([...names, ...imports]);
     const unknown = unlinked.flatMap(({ text, place }) => (names.has(text) ? [place] : []));
 
     return {
       uses,
       unknown,
       tooLong: Array.from(looked).filter((path) => tooLong.has(path)).length,
+      otherLanguages,
     };
   });
 
