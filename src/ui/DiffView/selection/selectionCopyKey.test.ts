@@ -136,14 +136,15 @@ const openDiff = (): Diff => {
   };
 };
 
-/** Presses Ctrl+C in an element and tells whether the browser still handles it. */
-const press = (...around: readonly FakeElement[]) => {
+/** Presses Ctrl+C in an element, maybe with Shift, and tells whether the browser still handles it. */
+const pressCopy = (shiftKey: boolean, around: readonly FakeElement[]) => {
   const path = [...around, page, globalThis];
 
   const event = Object.assign(new Event('keydown', { cancelable: true }), {
     key: 'c',
     ctrlKey: true,
     metaKey: false,
+    shiftKey,
     composedPath: () => path,
   });
 
@@ -157,6 +158,8 @@ const press = (...around: readonly FakeElement[]) => {
   return !event.defaultPrevented;
 };
 
+const press = (...around: readonly FakeElement[]) => pressCopy(false, around);
+
 const button = new FakeElement('button');
 const menu = new FakeElement('[role="menu"]');
 
@@ -167,6 +170,15 @@ test('Ctrl+C copies what is selected in the diff that has the focus', async () =
 
   expect(press(node)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['const total = 1;']);
+});
+
+test('Ctrl+Shift+C copies nothing', async () => {
+  const { node, select } = openDiff();
+
+  await select('const total = 1;');
+
+  expect(pressCopy(true, [node])).toBe(true);
+  expect(copies).toEqual([]);
 });
 
 test.each([

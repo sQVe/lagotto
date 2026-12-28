@@ -174,3 +174,39 @@ test('a key that the list of matches took comes between two presses of G', () =>
   pressInList('ArrowDown', {}, readScroll, true);
   expect(pressInList('g', {}, readScroll)).toMatchObject({ row: 1 });
 });
+
+test('C in the comments keeps the next letters from running hotkeys', () => {
+  const window = new EventTarget();
+  const comments = new FakeElement('.beside[data-comments]');
+  const noKeys = scrollKeys();
+
+  const keydown = (key: string) =>
+    Object.assign(new Event('keydown', { cancelable: true }), {
+      key,
+      ...plain,
+      isComposing: false,
+      composedPath: () => [comments],
+    }) as unknown as KeyboardEvent;
+
+  const asked: string[] = [];
+
+  const send = (pressed: string) => {
+    asked.push(pressed);
+  };
+
+  vi.useFakeTimers();
+  vi.stubGlobal('addEventListener', window.addEventListener.bind(window));
+  press(comments as unknown as HTMLElement, keydown('c'), send, noKeys);
+
+  const next = keydown('u');
+
+  window.dispatchEvent(next);
+
+  expect({ asked, isIgnored: next.defaultPrevented }).toEqual({
+    asked: ['reviewComment'],
+    isIgnored: true,
+  });
+
+  vi.runAllTimers();
+  vi.useRealTimers();
+});

@@ -115,6 +115,8 @@ read. Shift+Y copies all comments, which is the same act for the whole review.
 
 Give a letter to what a reader does many times in a review. Changing the width of the diff and the
 branch to compare with have none, because they are picked about once. Both are in the command menu.
+Commenting on the whole review has none of its own either, because C does it in the list of
+comments, and B opens that list from anywhere.
 
 Undo with U as well as Ctrl+Z, because U is what a hand used to Vim presses right after a mistake.
 The menu shows Ctrl+Z, which other programs taught. Redo with Ctrl+Shift+Z or Ctrl+Y, as in a

@@ -9,7 +9,12 @@ import { controlOf, Setting } from '../settingsDialog/settingsDialog.ts';
 import { copiedComments, ReviewMessage } from './definition.ts';
 
 export const NewReviewComment = Command.make('NewReviewComment', { args: {} }, () =>
-  Effect.sync(() => ReviewMessage.StartedReviewComment({ id: crypto.randomUUID() })),
+  Effect.sync(() => {
+    // What the reader types before the field is there must not act on the list.
+    ignoreTyping();
+
+    return ReviewMessage.StartedReviewComment({ id: crypto.randomUUID() });
+  }),
 );
 
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>

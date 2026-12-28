@@ -25,8 +25,9 @@ test('a key says what it does alone, twice, with Shift and with Ctrl', () => {
     ['', 'Comment'],
     ['Ctrl', 'Copy'],
     ['Shift', 'Comment on file'],
-    ['Ctrl+Shift', 'Comment on review'],
   ]);
+
+  expect(on('B', false)).toContainEqual(['Ctrl+Shift', 'Sidebar']);
 
   expect(on('G', false)).toEqual([
     ['Twice', 'Start'],

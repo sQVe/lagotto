@@ -17,7 +17,6 @@ export const afterHotkey = {
   start: ReviewMessage.PressedEnd({ direction: -1 }),
   end: ReviewMessage.PressedEnd({ direction: 1 }),
   viewedChange: ReviewMessage.PickedLines(),
-  reviewComment: ReviewMessage.PickedReviewComment(),
   fileComment: ReviewMessage.RequestedFileComment({}),
   comment: ReviewMessage.RequestedComment(),
   undo: ReviewMessage.PickedUndo(),
