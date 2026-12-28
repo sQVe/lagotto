@@ -1,4 +1,5 @@
 import type { LaidOut } from '../layout/laidOut.ts';
+import type { Spot } from '../layout/place.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
 import type { Search } from '../matchMarks.ts';
@@ -42,8 +43,8 @@ interface Context {
 /** Goes to files, changes and matches. */
 export interface Moving {
   readonly visit: (index: number) => void;
-  /** Makes a file the current one without going there. */
-  readonly pick: (index: number) => void;
+  /** Makes a file the current one without going there, or tells which line was gone to. */
+  readonly pick: (index: number, aim?: Spot) => void;
   /** Goes on from the file and change of the older version, unless the reader went elsewhere. */
   readonly pickAgain: () => void;
   /** Goes to a change of the file, or only makes it the current one. */
@@ -164,7 +165,7 @@ export const moving = ({
 
   return {
     visit,
-    pick(index): void {
+    pick(index, aim): void {
       spot.checkChosen();
 
       if (!isListed(index)) {
@@ -172,7 +173,7 @@ export const moving = ({
       }
 
       if (spot.chosen?.index !== index) {
-        spot.chosen = { index, settling: false, ...here() };
+        spot.chosen = { index, settling: false, ...here(), ...(aim && { aim }) };
       }
 
       announcing.tellChange();

@@ -953,6 +953,7 @@ public = [
   "src/ui/DiffView/partMarks/changeMarks.ts",
   "src/ui/DiffView/partMarks/changedRows.ts",
   "src/ui/DiffView/partMarks/currentStop.ts",
+  "src/ui/DiffView/partMarks/placeStop.ts",
   "src/ui/DiffView/partMarks/pointing.ts",
   "src/ui/DiffView/partMarks/pressing.ts",
   "src/ui/DiffView/partMarks/selectedButtons.ts",
@@ -967,6 +968,8 @@ imports = [
   "kit/keyboard/platform",
   "kit/overlays/Tooltip",
   "kit/style/rowHeights",
+  "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
@@ -1092,6 +1095,7 @@ imports = [
 path = "src/ui/DiffView/scroll/moving.ts"
 imports = [
   "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/place",
   "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",

@@ -73,6 +73,20 @@ export const commands = {
     modified: false,
     shifted: true,
   },
+  nextPlace: {
+    name: 'Next place in list',
+    short: 'Next in list',
+    key: 'n',
+    modified: false,
+    shifted: false,
+  },
+  previousPlace: {
+    name: 'Previous place in list',
+    short: 'Previous in list',
+    key: 'n',
+    modified: false,
+    shifted: true,
+  },
   halfDown: {
     name: 'Half a page down',
     short: 'Half a page down',

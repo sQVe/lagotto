@@ -181,6 +181,8 @@ const props = {
    */
   target: Schema.Int,
   sequence: Schema.Int,
+  /** Whether Space stays at the place that a list led to. */
+  stays: Schema.optionalKey(Schema.Boolean),
 };
 
 const Props = Schema.Struct(props);
@@ -220,6 +222,7 @@ const Messages = UiSchema.TaggedEnum({
   TurnedFile: { index: Schema.Int },
   /** The review goes on from a file that is viewed already, or that Space just finished. */
   SkippedFile: { index: Schema.Int },
+  FoundNoChange: {},
   /** The reader asked for the change after the last one listed (1), or before the first (-1). */
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
   PressedEscape: {},
@@ -255,13 +258,8 @@ const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
   return isSameMatch && a?.query === b?.query && a?.lines === b?.lines;
 };
 
-const isSameList = (a: readonly number[], b: readonly number[]) => {
-  if (a === b) {
-    return true;
-  }
-
-  return a.length === b.length && a.every((index, place) => index === b[place]);
-};
+const isSameList = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((index, place) => index === b[place]);
 
 /** Whether the reader has viewed the same as before. */
 const isSameMarks = (a: Given, b: Given) => {
@@ -329,6 +327,9 @@ const reportTo = (send: Send, version: number, putOff: (index?: number) => void)
   skipped: (index: number) => {
     send(Messages.SkippedFile({ index }));
   },
+  unchanged: () => {
+    send(Messages.FoundNoChange());
+  },
   passed: (index: number, direction: 1 | -1) => {
     send(Messages.PassedChanges({ index, direction }));
   },
@@ -364,8 +365,6 @@ const stopEvent = (event: Event) => {
 };
 
 type Named = typeof NamePlace.Type | undefined;
-
-const isSameName = (a: Named, b: Named) => Equal.equals(a, b);
 
 /** Whether what shows beside the diff starts at a line, and not where the reader left it. */
 const startsAtLine = ({ aside, act, line }: Given) =>
@@ -507,7 +506,7 @@ const drawReview = (
         view.names.follow(searched);
       }
 
-      if (!isSameName(next.named, marked)) {
+      if (!Equal.equals(next.named, marked)) {
         marked = next.named;
         view.names.mark(marked);
       }
@@ -522,6 +521,7 @@ const drawReview = (
         view.forgetLeft(leftFor);
       }
 
+      view.stay(next.stays === true);
       view.choose(next);
       view.saveWith(next.commentKey);
       view.hide(next);

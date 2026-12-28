@@ -8,7 +8,7 @@ import type { Ready } from '../definition.ts';
 import { FindName } from '../host.ts';
 import { moveDiff } from '../moving.ts';
 import { answerWith, isAbout, nameInMatch, placesOf, wentTo } from '../names/answers.ts';
-import type { NameAnswer } from '../names/answers.ts';
+import type { FoundName, NameAnswer } from '../names/answers.ts';
 import { searchesAfter } from '../sending.ts';
 import { readShown } from './openingUnchanged.ts';
 
@@ -64,6 +64,33 @@ const ask = (model: Ready, at: typeof NameAt.Type | undefined, wentOn = false) =
   const finding = at ? [FindName.make({ version, by, ...at })] : [];
 
   return [next, [...finding, EnterBeside.make({})]] as const;
+};
+
+/** Goes to a row of an answer, in the diff or else in a file that did not change. */
+export const goToNamed = (
+  model: Ready,
+  answer: FoundName,
+  row: number,
+  show: typeof showLine = showLine,
+): { readonly next: Ready; readonly isInDiff: boolean } | undefined => {
+  const place = placesOf(answer)[row];
+
+  if (!place) {
+    return undefined;
+  }
+
+  const chosen = { ...answer, row };
+  const marked = replace(model, chosen);
+  const inReview = wentTo(chosen);
+
+  if (!inReview) {
+    return { next: { ...marked, beside: show(marked.beside, place) }, isInDiff: false };
+  }
+
+  const { index, side, line } = inReview;
+  const next = moveDiff(marked, index, { side, line, opens: true }, answer.by);
+
+  return { next, isInDiff: true };
 };
 
 /** Finds where a name is defined and used, and lists that beside the diff. */
@@ -146,25 +173,20 @@ export const namingUpdates = {
   ClickedNamedPlace: ReviewDefinition.update('ClickedNamedPlace', (context, { row }) => {
     const { model } = context;
     const answer = model.state === 'ready' ? shownName(model) : undefined;
-    const place = answer?.state === 'found' ? placesOf(answer)[row] : undefined;
 
-    if (model.state !== 'ready' || answer?.state !== 'found' || !place) {
+    const went =
+      model.state === 'ready' && answer?.state === 'found'
+        ? goToNamed(model, answer, row)
+        : undefined;
+
+    if (model.state !== 'ready' || !went) {
       return model;
     }
 
-    const chosen = { ...answer, row };
-    const marked = replace(model, chosen);
-    const inReview = wentTo(chosen);
+    const { next, isInDiff } = went;
 
-    if (inReview) {
-      const { index, side, line } = inReview;
-      const next = moveDiff(marked, index, { side, line, opens: true }, answer.by);
-
-      return context.set(next).run(...searchesAfter(model, next));
-    }
-
-    const next = { ...marked, beside: showLine(marked.beside, place) };
-
-    return context.set(next).run(...readShown(next), EnterBeside.make({}));
+    return isInDiff
+      ? context.set(next).run(...searchesAfter(model, next))
+      : context.set(next).run(...readShown(next), EnterBeside.make({}));
   }),
 };

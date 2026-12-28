@@ -62,6 +62,7 @@ const drawFile = (h: H, model: Ready) => {
       ToggledWhitespace: (turned) => ReviewMessage.ToggledWhitespace({ index: turned.index }),
       TurnedFile: (turned) => ReviewMessage.ToggledViewed({ index: turned.index, aside: true }),
       SkippedFile: () => undefined,
+      FoundNoChange: () => undefined,
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       FoundPlaces: (found) => ReviewMessage.FoundPlaces({ ...found, by: 'beside' }),
@@ -150,8 +151,9 @@ const drawUnchanged = (h: H, model: Ready) => {
       FailedCopy: () => ReviewMessage.FailedCopy(),
       OfferedCopy: () => undefined,
       ToggledWhitespace: () => undefined,
-      TurnedFile: () => undefined,
-      SkippedFile: () => undefined,
+      TurnedFile: () => ReviewMessage.FoundNoChange(),
+      SkippedFile: () => ReviewMessage.FoundNoChange(),
+      FoundNoChange: () => ReviewMessage.FoundNoChange(),
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       FoundPlaces: (found) =>
@@ -190,6 +192,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       act: beside.act,
       target: beside.target,
       sequence: beside.sequence,
+      stays: true,
     },
     fallback: () => h.p.class('notice').children('Cannot display this file.'),
   });

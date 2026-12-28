@@ -30,7 +30,10 @@ const keys: Readonly<Record<string, Pressed>> = {
 };
 
 /** The hotkeys of the whole review that also work from inside the area. */
-const shared = new Set<string>([undoLetter.key, commands.load.key]);
+const shared = new Set<string>([undoLetter.key, commands.load.key, commands.nextPlace.key]);
+
+/** Those that also mean something with Shift. */
+const sharedShifted = new Set<string>([commands.copyComments.key, commands.previousPlace.key]);
 
 /** The lists that the area shows, and the rows in them. */
 const lists = '.besideList, .matchList';
@@ -117,9 +120,9 @@ const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
   return keys[key];
 };
 
-/** With Shift, a letter is another key, and none of those is about the area. */
+/** With Shift, a letter is another key, and few of those are about the area. */
 const passShifted = (event: KeyboardEvent, typed: string) => {
-  if (typed !== commands.copyComments.key) {
+  if (!sharedShifted.has(typed)) {
     event.stopPropagation();
   }
 };

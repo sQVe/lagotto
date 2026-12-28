@@ -121,7 +121,8 @@ export const lineJump = ({
     spot.lost = undefined;
     spot.chosen = undefined;
     spot.seekLine({ place, offset: 0, top: leadLines * rowHeight(), index, scroll: 0 });
-    move.pick(index);
+    move.pick(index, { side, line });
+
     screen.draw();
     settleLine();
   };

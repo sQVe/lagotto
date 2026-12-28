@@ -1,8 +1,8 @@
-import { onlyShown, reachable } from '../../fileSelection.ts';
-import { sayAgain } from '../../reload/announce.ts';
-import { nextUnviewed } from '../../viewed.ts';
-import { WaitForNotice } from '../browser.ts';
-import { ReviewDefinition } from '../definition.ts';
+import { onlyShown, reachable } from '../../../fileSelection.ts';
+import { sayAgain } from '../../../reload/announce.ts';
+import { nextUnviewed } from '../../../viewed.ts';
+import { WaitForNotice } from '../../browser.ts';
+import { ReviewDefinition } from '../../definition.ts';
 import {
   leaveForEnd,
   leaveForFile,
@@ -10,12 +10,14 @@ import {
   scrollHalf,
   stepChange,
   stepFile,
-} from '../moving.ts';
-import { pauseBefore } from '../pausing.ts';
-import { goAfter, searchesAfter } from '../sending.ts';
+} from '../../moving.ts';
+import { pauseBefore } from '../../pausing.ts';
+import { goAfter, searchesAfter } from '../../sending.ts';
+import { listSteppingUpdates } from './listStepping.ts';
 
-/** Goes to the next or previous change or file. */
+/** Goes to the next or previous change or file, or place in a list. */
 export const steppingUpdates = {
+  ...listSteppingUpdates,
   PressedNextChange: ReviewDefinition.update('PressedNextChange', ({ model }) =>
     model.state === 'ready' ? stepChange(model, 1) : model,
   ),

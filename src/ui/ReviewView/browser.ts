@@ -300,6 +300,17 @@ export const EnterDrawn = Command.make('EnterDrawn', { args: {}, mode: 'switch' 
   }),
 );
 
+/** Scrolls to the marked row of the list, which a key outside the list went to. */
+export const ShowRow = Command.make('ShowRow', { args: {}, mode: 'switch' }, () =>
+  Effect.gen(function* () {
+    yield* nextFrame;
+    yield* nextFrame;
+    document.querySelector('.beside [aria-current]')?.scrollIntoView({ block: 'nearest' });
+
+    return ReviewMessage.MovedFocus();
+  }),
+);
+
 /** The file that the keyboard is on in the list, or else the current one. */
 export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
   Effect.sync(() => {
@@ -315,18 +326,19 @@ export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
 );
 
 /** Says when the reader goes on, so that what they were told can go. */
-export const keyPresses = Stream.callback<typeof ReviewMessage.Type>(
-  Effect.fnUntraced(function* (queue) {
-    const signal = yield* Effect.abortSignal;
+export const keyPresses = (told: string): Stream.Stream<typeof ReviewMessage.Type> =>
+  Stream.callback<typeof ReviewMessage.Type>(
+    Effect.fnUntraced(function* (queue) {
+      const signal = yield* Effect.abortSignal;
 
-    const pass = () => {
-      Queue.offerUnsafe(queue, ReviewMessage.PassedNotice());
-    };
+      const pass = () => {
+        Queue.offerUnsafe(queue, ReviewMessage.PassedNotice({ told }));
+      };
 
-    // Before the key does something that says something new.
-    globalThis.addEventListener('keydown', pass, { signal, capture: true });
-  }),
-);
+      // Before the key does something that says something new.
+      globalThis.addEventListener('keydown', pass, { signal, capture: true });
+    }),
+  );
 
 /** The row that the keyboard is on in a list of lines, if it is on one. */
 const rowInList = () => {

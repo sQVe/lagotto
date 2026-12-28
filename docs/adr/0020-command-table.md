@@ -57,7 +57,15 @@ list to the next without closing the first. A dialog such as Settings keeps thos
 Shift makes the same key bigger or turns it around, so J goes to the next change and Shift+J to the
 next file. A letter with Shift is another key, and does nothing when the table does not name it.
 Backspace takes back each step to another file, because reading goes on from the place that was
-left. N and P do nothing, because a hand used to Vim expects the next match from N.
+left. P does nothing.
+
+N goes to the next place in the list beside the diff and Shift+N to the previous one, as N goes to
+the next match in Vim. It is one key for every list, because the reader does the same in each. A
+closed list first shows again, so that the reader sees where they are in it. A search starts again
+from the top, as Enter does there. The other lists say where they end. All steps count as one for
+Backspace, because the reader wants to go back to what they were reading. Space marks the place that
+N went to and stays there, because the list says what comes next, and not the diff. On a line that
+did not change it says so, because marking a change nearby would surprise the reader.
 
 Scroll half a page with Ctrl+D and Ctrl+U, and go to the start with G G and to the end with Shift+G,
 because hands used to Vim press them while they read. They keep Ctrl on macOS, as in Vim there. Half

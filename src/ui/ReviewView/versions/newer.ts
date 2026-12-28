@@ -343,5 +343,11 @@ export const showNewer = (
 
   // The diff finds the place of the reader itself, so it has nothing to do. It needs the target only
   // when no file that was on screen is left.
-  return { ...settled, act: 'visit', target: settled.selected, sequence: model.sequence };
+  return {
+    ...settled,
+    act: 'visit',
+    target: settled.selected,
+    sequence: model.sequence,
+    placed: undefined,
+  };
 };

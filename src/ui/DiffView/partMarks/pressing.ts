@@ -1,4 +1,5 @@
 import { countLines } from '../../../core/lineRanges.ts';
+import type { Spot } from '../layout/place.ts';
 import type { Block } from '../layout/reviewLayout.ts';
 import { rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
@@ -6,7 +7,7 @@ import { drawnIn, lacksChanges } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { Hunk } from '../selection/picks.ts';
 import type { Selected } from '../selection/selection.ts';
-import type { Marked } from './currentStop.ts';
+import type { Chosen, Marked } from './currentStop.ts';
 import { finishPause } from './finishPause.ts';
 import { pickIn } from './partMarks.ts';
 import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
@@ -27,6 +28,8 @@ interface Context {
     readonly turned: (index: number) => void;
     /** The review goes on from a viewed file, which only V takes back. */
     readonly skipped: (index: number) => void;
+    /** There is no change to mark at the place that a list led to. */
+    readonly unchanged: () => void;
   };
   readonly selection: {
     readonly now: () => readonly Selected[];
@@ -41,6 +44,8 @@ interface Context {
     /** The change last jumped to. */
     readonly chosen: () => Stop | undefined;
     readonly match: () => Stop | undefined;
+    /** Where the match or the place in a document is, whether it changed or not. */
+    readonly matchPlace: () => Pick<Stop, 'block' | 'row'> | undefined;
     /** The change that Space marks. */
     readonly current: () => Stop | undefined;
     readonly after: (stop: Stop) => Stop | undefined;
@@ -48,12 +53,16 @@ interface Context {
     readonly firstIn: (index: number) => Stop | undefined;
     /** Its place among the changes of its file. */
     readonly numberOf: (stop: Stop) => number;
+    /** The change that a line is in, or nothing when the line did not change. */
+    readonly around: (index: number, line: Spot) => Promise<Stop | undefined>;
   };
   /** Goes to a change of a file, or only makes it the current one. */
   readonly moveTo: (index: number, change: number, go: boolean) => void;
   /** Goes on from what was marked to another change of its file. */
   readonly pastMarked: (index: number, marked: Marked, change: number) => void;
-  readonly picked: () => { readonly index: number; readonly change?: unknown } | undefined;
+  readonly picked: () =>
+    | Readonly<Pick<Chosen, 'index' | 'change' | 'match' | 'goal' | 'aim'>>
+    | undefined;
   readonly currentFile: () => number;
   /** Remembers where the reader is. */
   readonly holdPlace: () => IsHere;
@@ -85,6 +94,8 @@ export interface Pressing {
   readonly pressSelected: () => void;
   /** Marks what is selected, or the current change. */
   readonly pressPart: () => void;
+  /** Whether the next marks leave the reader at the place that a list led to. */
+  readonly stay: (stays: boolean) => void;
   /** Which of these files Space just finished, and stay open for now. */
   readonly held: (files: readonly number[]) => readonly number[];
   /** Continues what waits for new marks. */
@@ -117,6 +128,7 @@ export const pressing = ({
 }: Context): Pressing => {
   const pause = finishPause(globalThis, signal);
   let isPressing = false;
+  let staysHere = false;
   /** The file that stays open when the lines that are marked finish it. */
   let holding: number | undefined;
   let answer: (() => void) | undefined;
@@ -351,6 +363,58 @@ export const pressing = ({
     });
   };
 
+  /** The change that holds the place in a rendered document, if the place itself changed. */
+  const findInDocument = async () => {
+    const place = stops.matchPlace();
+    const stop = place && stops.at(place);
+    const hunk = stop && (await marks.hunkOf(stop));
+    const row = place?.block.row;
+
+    return row && hunk?.kind === 'blocks' && hunk.blocks.includes(row) ? stop : undefined;
+  };
+
+  /** The change at the place that a list led to, and nothing when that place did not change. */
+  const findPlace = async () => {
+    const { index, match, goal, aim } = pickedFile() ?? {};
+
+    if (goal !== undefined) {
+      return findInDocument();
+    }
+
+    if (match !== undefined) {
+      return stops.match();
+    }
+
+    // A comment on a file has no line to look at.
+    return index !== undefined && aim ? stops.around(index, aim) : stops.current();
+  };
+
+  /** Marks the place that a list led to, or takes its mark away, and stays there. */
+  const pressPlace = () => {
+    once(async (isHere) => {
+      const stop = await findPlace();
+      const lines = stop && (await marks.linesOf(stop));
+
+      if (!isHere()) {
+        return;
+      }
+
+      if (!stop || !lines || countLines(lines) === 0) {
+        report.unchanged();
+
+        return;
+      }
+
+      if (!isMissing(stop) && !isTurning(stop.block.index)) {
+        const answered = nextMarks();
+
+        // A file that is finished stays open until the reader goes on.
+        report.lines([pickIn(stop.block, lines)], !marks.isStopViewed(stop), true);
+        await answered;
+      }
+    });
+  };
+
   /** Whether the reader went to the current change itself, not only to its file. */
   const isPointed = () => (stops.chosen() ?? stops.match()) !== undefined;
 
@@ -410,6 +474,21 @@ export const pressing = ({
     }
   };
 
+  /** Whether the reader is still at the place that a list led to, and did not go on to a change. */
+  const isAtPlace = () => {
+    catchUp();
+
+    const picked = pickedFile();
+
+    if (!staysHere || !picked) {
+      return false;
+    }
+
+    const { match, aim, change } = picked;
+
+    return change === undefined || match !== undefined || aim !== undefined;
+  };
+
   const pressPart = () => {
     if (isHeldBack()) {
       return;
@@ -422,6 +501,8 @@ export const pressing = ({
 
     if (selection.now().length > 0) {
       pressSelected();
+    } else if (isAtPlace()) {
+      pressPlace();
     } else {
       pressCurrent();
     }
@@ -431,6 +512,9 @@ export const pressing = ({
     once,
     pressSelected,
     pressPart,
+    stay(stays): void {
+      staysHere = stays;
+    },
     held(files): readonly number[] {
       const finished = files.filter((index) => index === holding && isViewed(index));
 

@@ -342,8 +342,7 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
-    const { oneFile, filtering, viewed } = h.props;
-    const { selected, alone } = h.props;
+    const { oneFile, filtering, viewed, selected, alone } = h.props;
     const moves = describeMoves(h.props);
 
     const pickKind = kinds.map((kind) => ({
@@ -482,6 +481,8 @@ export const CommandMenu = Html.component({
       previousChange: runHotkey('previousChange', icons.up),
       nextFile: runHotkey('nextFile', icons.farDown),
       previousFile: runHotkey('previousFile', icons.farUp),
+      nextPlace: runHotkey('nextPlace', icons.next),
+      previousPlace: runHotkey('previousPlace', icons.back),
       halfDown: runHotkey('halfDown', icons.down),
       halfUp: runHotkey('halfUp', icons.up),
       start: runHotkey('start', icons.farUp),
@@ -766,7 +767,6 @@ export const CommandMenu = Html.component({
     };
 
     const back = model.submenu === undefined ? undefined : CommandMenuMessage.LeftSubmenu();
-
     const groups = model.drawn ? listGroups() : [];
 
     return commandPalette(h, {

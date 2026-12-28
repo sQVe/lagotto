@@ -52,6 +52,8 @@ export interface Reports {
   readonly turned: (index: number) => void;
   /** The review goes on from a viewed file, which only V takes back. */
   readonly skipped: (index: number) => void;
+  /** Space found no change to mark at the place that a list led to. */
+  readonly unchanged: () => void;
   /** There is no change after the last one (1), or before the first one (-1). */
   readonly passed: (index: number, direction: 1 | -1) => void;
   readonly escaped: () => void;
@@ -97,6 +99,8 @@ export interface ReviewPane {
   readonly turnFile: () => void;
   /** Does what Space does. */
   readonly part: () => void;
+  /** Whether Space stays where it is, at a place that a list led to. */
+  readonly stay: (stays: boolean) => void;
   readonly step: (direction: 1 | -1) => void;
   /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
   readonly half: (direction: 1 | -1) => void;
