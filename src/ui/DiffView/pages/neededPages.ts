@@ -16,6 +16,7 @@ type Direction = 1 | -1;
 
 interface Context {
   readonly signal: AbortSignal;
+  readonly node: HTMLElement;
   readonly files: readonly FileEntry[];
   readonly drawGaps: (index: number) => void;
   readonly laid: Pick<LaidOut, 'plan'>;
@@ -53,6 +54,7 @@ export const isNear = ({ top, height }: Block, view: View): boolean =>
 
 export const neededPages = ({
   signal,
+  node,
   files,
   drawGaps,
   laid,
@@ -63,6 +65,13 @@ export const neededPages = ({
   writtenPage,
 }: Context): NeededPages => {
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelIdle = () => {
+    clearTimeout(idleTimer);
+  };
+
+  // While a page is loading, the next draw can come long after the reader scrolls on.
+  node.addEventListener('scroll', cancelIdle, { signal, passive: true });
 
   const isRead = ({ page }: Block) => renderer.hasRendered(page) || cache.peek(page) !== undefined;
 
@@ -149,7 +158,7 @@ export const neededPages = ({
       const isDown = direction > 0;
       const { onward, back } = filesAhead;
 
-      clearTimeout(idleTimer);
+      cancelIdle();
 
       if (places.length === 0) {
         gaps.follow(near);
@@ -178,8 +187,6 @@ export const neededPages = ({
         }
       }, idleDelay);
     },
-    close(): void {
-      clearTimeout(idleTimer);
-    },
+    close: cancelIdle,
   };
 };
