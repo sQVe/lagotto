@@ -20,6 +20,7 @@ interface Context {
   readonly mounted: MountedBlocks;
   readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'linesIn' | 'linesOf'>;
   readonly selected: () => readonly Selected[];
+  /** The current change, when some of it is on screen. */
   readonly current: () => Stop | undefined;
   readonly stops: Pick<StopList, 'numberOf'>;
   /** Where a comment on what is selected would start, or one on the current change. */

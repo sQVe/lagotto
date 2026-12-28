@@ -379,7 +379,7 @@ export const viewport = (
 
   const buttons = selectedButtons({
     ...place,
-    current: reading.now,
+    current: reading.here,
     aboutHere: subjects.aboutHere,
     noteName: names.note,
     depthOf: depths.depthOf,

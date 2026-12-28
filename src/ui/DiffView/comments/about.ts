@@ -62,7 +62,6 @@ export const commentSubjects = ({
   currentStop,
   isClosed,
 }: Context): {
-  readonly aboutSelected: () => Promise<About | undefined>;
   /** What is selected, or else the current change. */
   readonly aboutHere: () => Promise<About | undefined>;
   /** What is selected in each file, or else the current change, also in files without comments. */
@@ -269,5 +268,5 @@ export const commentSubjects = ({
     return search(place);
   };
 
-  return { aboutSelected, aboutHere, aboutPlaces, aboutAgain, pageOf };
+  return { aboutHere, aboutPlaces, aboutAgain, pageOf };
 };

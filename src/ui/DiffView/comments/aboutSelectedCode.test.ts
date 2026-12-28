@@ -62,7 +62,7 @@ const subjectsFrom = (offset: number, end: number) => {
 
 /** What a comment would be about, from a character of one file to a character of another one. */
 const aboutFrom = async (offset: number, end: number) => {
-  const about = await subjectsFrom(offset, end).aboutSelected();
+  const about = await subjectsFrom(offset, end).aboutHere();
 
   return about && { index: about.index, start: about.first.block.index, ...about.covered };
 };
