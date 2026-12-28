@@ -7,6 +7,9 @@ import { describe, expect, test } from 'vitest';
 import { themeProblems } from '../scripts/themeProblems.ts';
 import { SyntaxTheme } from '../src/core/choices/choices.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob(['../src/**/*.css', '../stylelint.config.ts'], { query: '?raw' });
+
 const theme = readFileSync('src/kit/style/theme.css', 'utf8');
 
 const replaceColor = (name: string, value: string) => {

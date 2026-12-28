@@ -66,6 +66,7 @@ enough to understand the choice and why in one reading.
 - [0040: Keep attached files outside the comment, and link to them](./0040-attached-files.md)
 - [0045: Compare a review with one that was loaded earlier](./0045-changes-since.md)
 - [0049: Start the desktop app from a build](./0049-built-desktop-app.md)
+- [0051: Run only affected tests before each commit](./0051-run-affected-tests-before-each-commit.md)
 
 ## Retired
 

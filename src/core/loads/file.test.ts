@@ -11,6 +11,9 @@ import { expect } from 'vitest';
 import { savedLoads } from './file.ts';
 import { loadsFormat } from './loads.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 

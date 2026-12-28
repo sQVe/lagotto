@@ -5,6 +5,9 @@ import { expect } from 'vitest';
 
 import { savedReviews } from './openedReviews.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 const repository = '/code/one/.git';
 const topic = { repository, branch: 'refs/heads/topic', folder: '/code/one', state: 'a' };
 

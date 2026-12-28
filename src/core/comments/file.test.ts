@@ -7,6 +7,9 @@ import { expect } from 'vitest';
 import { commentsFormat } from './comments.ts';
 import { savedComments } from './file.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 

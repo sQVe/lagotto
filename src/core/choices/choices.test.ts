@@ -11,6 +11,9 @@ import {
   withoutChanges,
 } from './choices.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 test.for([
   ['{"version":5,"grouping":"kind"}', { grouping: 'kind' }],
   ['{"version":6}', {}],

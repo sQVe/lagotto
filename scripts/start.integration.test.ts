@@ -7,6 +7,9 @@ import { ChildProcess } from 'effect/process';
 
 import { runGit } from '../tests/runGit.ts';
 
+// Lets Vitest's `--changed` see files this test starts without importing them.
+import.meta.glob(['./start.ts', './build.ts']);
+
 const appThatSays = (word: string) =>
   "import { appendFileSync } from 'node:fs';\n\nappendFileSync('ran', '" + word + "');\n";
 

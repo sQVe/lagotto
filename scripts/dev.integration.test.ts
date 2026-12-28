@@ -5,6 +5,9 @@ import { expect, it } from '@effect/vitest';
 import { Effect, FileSystem, Schedule } from 'effect';
 import { ChildProcess } from 'effect/process';
 
+// Lets Vitest's `--changed` see files this test starts without importing them.
+import.meta.glob('./dev.ts');
+
 /** Opens like the app, and ends by itself if the runner forgets it. */
 const opening = `
 import { rmSync, writeFileSync } from 'node:fs';
