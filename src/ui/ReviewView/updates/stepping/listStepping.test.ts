@@ -13,21 +13,13 @@ import {
   startTextSearch,
 } from '../../../../../tests/reviewStories.ts';
 import type { NamePlaces, ShownComment } from '../../../../core/review.ts';
-import {
-  EnterBeside,
-  EnterDrawn,
-  EnterSearch,
-  FocusDiff,
-  ShowRow,
-  WaitForNotice,
-} from '../../browser.ts';
+import { EnterBeside, EnterDrawn, EnterSearch, FocusDiff, ShowRow } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { FindName, OpenUnchanged, ReadReview, SaveMarks, SearchText } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const moved = ReviewMessage.MovedFocus();
 const focused = ReviewMessage.FocusedDiff();
-const passed = ReviewMessage.CompletedNotice();
 const next = ReviewMessage.PressedPlace({ back: false });
 const previous = ReviewMessage.PressedPlace({ back: true });
 
@@ -71,8 +63,6 @@ it.effect('says how to get a list when there is none', () =>
       beside: { open: false },
       sequence: 0,
     });
-
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -113,7 +103,6 @@ it.effect('waits for the answer to what was typed', () =>
     story.resolve(SearchText, searched('retry', []));
     story.send(next);
     expect(story.model).toMatchObject({ told: noList });
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -149,7 +138,6 @@ it.effect('goes through definition and uses, also in a file that did not change'
     // The key that says it again also ends what was said before.
     story.send(next).send(ReviewMessage.PassedNotice({ told: 'End of the list.' }));
     expect(story.model).toMatchObject({ told: 'End of the list.\u00A0' });
-    story.resolve(WaitForNotice, passed);
 
     // One step back undoes them all.
     story.send(ReviewMessage.WentBackInDiff());
@@ -164,7 +152,6 @@ it.effect('stops at the start of the list', () =>
     story.send(next).resolve(FocusDiff, focused).resolve(ShowRow, moved);
     story.send(previous);
     expect(story.model).toMatchObject({ names: [{ row: 0 }], told: 'Start of the list.' });
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -250,7 +237,8 @@ it.effect('opens the comments at the current file and goes there first', () =>
     story.send(next).resolve(FocusDiff, focused).resolve(ShowRow, moved);
     expect(story.model).toMatchObject({ selected: last, beside: { place: { at: idOf(last) } } });
 
-    story.send(next).resolve(WaitForNotice, passed);
+    story.send(next);
+    expect(story.model).toMatchObject({ told: 'End of the list.' });
     expect(story.model).toMatchObject({ selected: last });
   }),
 );
@@ -321,6 +309,5 @@ it.effect('says so when the place has no change to mark', () =>
 
     story.send(ReviewMessage.FoundNoChange());
     expect(story.model).toMatchObject({ told: 'No change to mark here.' });
-    story.resolve(WaitForNotice, passed);
   }),
 );

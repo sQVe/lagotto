@@ -4,6 +4,7 @@ import type { Lines } from '../../../../core/lineRanges.ts';
 import { countLines, everyLine, noLines, removeLines } from '../../../../core/lineRanges.ts';
 import type { Mark } from '../../../../core/review.ts';
 import { plural } from '../../../../kit/plural.ts';
+import { isQuiet } from '../../../whitespace.ts';
 import type { Ready } from '../../definition.ts';
 
 export type Step = Ready['past'][number];
@@ -33,8 +34,10 @@ const changedCount = (model: Ready, index: number, from: Change['before'], to: C
   }
 
   const file = model.review.files[index];
+  const counts = isQuiet(model, index) ? file?.quiet : file;
+  const total = counts ? counts.additions + counts.deletions : 0;
 
-  return from.part?.left ?? to.part?.left ?? (file?.additions ?? 0) + (file?.deletions ?? 0);
+  return from.part?.left ?? to.part?.left ?? total;
 };
 
 const firstLine = (marks: readonly (typeof Mark.Type)[], index: number) => {

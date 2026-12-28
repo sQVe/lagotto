@@ -1,7 +1,6 @@
 import { reachable } from '../../fileSelection.ts';
 import { finishedIn } from '../../narrowing.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
-import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { moveTo, stayPlaced } from '../moving.ts';
@@ -110,7 +109,7 @@ export const markingUpdates = {
   }),
   FoundNoChange: ReviewDefinition.update('FoundNoChange', (context) =>
     context.model.state === 'ready'
-      ? context.set(tell(context.model, 'No change to mark here.')).run(WaitForNotice.make({}))
+      ? tell(context.model, 'No change to mark here.')
       : context.model,
   ),
   // Only the diff knows whether the reader sees the file, so it turns the mark itself.

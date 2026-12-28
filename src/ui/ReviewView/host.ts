@@ -126,12 +126,13 @@ export const readWithEdits = Effect.fn('readWithEdits')(function* (
   { branch, base }: typeof EditsOf.Type,
   asked: Parameters<typeof readNow>[1],
 ) {
-  const previous = asked.previous?.edits ? { previous: asked.previous } : {};
+  const openView = (id: string, view: 'since' | 'whole') => {
+    const previous = view === 'since' && asked.previous?.edits ? { previous: asked.previous } : {};
 
-  const openView = (id: string, view: 'since' | 'whole') =>
-    open(version, (client) =>
+    return open(version, (client) =>
       Effect.timeout(client.showLoaded({ id, view, ...previous }), '30 seconds'),
     );
+  };
 
   // A connection holds one view, and the review is there for as long as one of them shows it.
   return yield* apart(

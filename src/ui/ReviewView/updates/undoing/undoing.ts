@@ -70,6 +70,10 @@ const restoreRemaining = (
 const replayLines = (model: Ready, file: Change, from: Change['before'], count: number) => {
   const { index, total } = file;
 
+  if (!file.before.part && !file.after.part) {
+    return false;
+  }
+
   const explicit = total > 0 && count === total;
 
   if (!explicit && !file.quiet) {

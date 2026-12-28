@@ -261,3 +261,45 @@ it.effect('undo of a file mark keeps just the earlier marks still present', () =
     expect(story.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 1 }] });
   }),
 );
+
+it.effect('a previous timer cannot clear an undo notice', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, mark(1));
+    move(story, undo);
+    story.send(ReviewMessage.CompletedNotice());
+    expect(story.model).toMatchObject({ told: 'Undid: 1 line viewed in one.ts' });
+  }),
+);
+
+it.effect('counts the visible lines when a whole file is marked with whitespace hidden', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: quietReview }));
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+    move(story, undo);
+    expect(story.model).toMatchObject({ told: 'Undid: 2 lines viewed in one.ts' });
+    const picked = [{ index: 0, lines: linesFrom([], [1, 2]), quiet: true }];
+    move(story, ReviewMessage.MarkedLines({ picked, viewed: true, go: false }));
+    move(story, undo);
+    expect(story.model).toMatchObject({ past: [], future: [{ files: [{ total: 2 }] }] });
+  }),
+);
+
+it.effect('undo of a complete quiet mark can clear the file without reading its lines', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: quietReview }));
+    const picked = [{ index: 0, lines: linesFrom([], [1, 2]), quiet: true }];
+    move(story, ReviewMessage.MarkedLines({ picked, viewed: true, go: false }));
+    const reload = ReviewMessage.LoadedAgain({ ...clearedElsewhere, review: quietReview });
+
+    story.send(ReviewMessage.RequestedLoad()).resolve(ReadAgain, reload).resolve(UseVersion, used);
+    const sent = { marks: [{ index: 0, viewed: false }] };
+
+    story
+      .send(undo)
+      .expectExact(SaveMarks.make(sent))
+      .resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+  }),
+);
