@@ -33,7 +33,7 @@ const makeApp = Effect.gen(function* () {
   yield* runGit(folder, ['config', 'status.branch', 'true']);
   yield* commit;
 
-  const tools = [folder, dirname(process.execPath), '/usr/bin', '/bin'];
+  const tools = [folder, dirname(process.execPath), process.env.PATH ?? ''];
 
   const run = Effect.fnUntraced(
     function* (script: string) {

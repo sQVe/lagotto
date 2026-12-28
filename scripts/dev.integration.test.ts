@@ -64,7 +64,7 @@ const start = Effect.fn('start')(function* (app: string) {
   yield* files.symlink(process.execPath, macFolder + '/Electron');
   yield* files.symlink(process.execPath, folder + '/electron');
 
-  const tools = [resolve('node_modules/.bin'), dirname(process.execPath), '/usr/bin', '/bin'];
+  const tools = [resolve('node_modules/.bin'), dirname(process.execPath), process.env.PATH ?? ''];
 
   const runner = yield* ChildProcess.make(
     process.execPath,

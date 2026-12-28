@@ -5,8 +5,12 @@ import { expect } from 'vitest';
 
 import { startEditor } from '../src/core/editor/start.ts';
 
+/** The folders with programs such as mv, which are not in /usr/bin on every machine. */
+const ownPath = `PATH='${process.env.PATH ?? ''}'`;
+
 /** Writes down its arguments, one after each NUL, and then its folder. */
 const recorder = `#!/bin/sh
+${ownPath}
 for argument in "$@"; do printf '%s\\0' "$argument"; done > "$0.part"
 pwd >> "$0.part"
 mv "$0.part" "$0.out"
@@ -151,7 +155,7 @@ it.live('leaves the editor open', () =>
   Effect.gen(function* () {
     const { files, tools, write, start } = yield* prepare;
 
-    yield* write(tools + '/slow', '#!/bin/sh\nsleep 2\necho done > "$0.out"\n');
+    yield* write(tools + '/slow', `#!/bin/sh\n${ownPath}\nsleep 2\necho done > "$0.out"\n`);
     yield* Effect.scoped(start('slow {file}'));
     expect(yield* files.exists(tools + '/slow.out')).toBe(false);
 
