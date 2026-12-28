@@ -2,8 +2,16 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { TooltipMessage, watchTips } from './Tooltip.ts';
 
+interface Drawn {
+  readonly innerText: string;
+  readonly scrollWidth?: number;
+}
+
 class FakeElement extends EventTarget {
   readonly dataset: Record<string, string>;
+  readonly innerText: string = '';
+  readonly scrollWidth: number = 20;
+  readonly clientWidth: number = 20;
 
   constructor(dataset: Record<string, string> = {}) {
     super();
@@ -14,10 +22,18 @@ class FakeElement extends EventTarget {
     return false;
   }
 
+  querySelectorAll(): readonly FakeElement[] {
+    return [];
+  }
+
   getBoundingClientRect(): object {
     return { x: 0, y: 0, width: 20, height: 20 };
   }
 }
+
+/** An element that draws text, in a box 20 pixels wide. */
+const drawn = (tip: Record<string, string>, { innerText, scrollWidth = 20 }: Drawn) =>
+  Object.assign(new FakeElement(tip), { innerText, scrollWidth });
 
 class FakeField extends FakeElement {}
 
@@ -36,10 +52,14 @@ const page = Object.assign(new EventTarget(), { documentElement: new EventTarget
 let closing = new AbortController();
 let focused = cart;
 let shown: string[] = [];
+let pointed: (string | null)[] = [];
+let moves = 0;
 
 beforeEach(() => {
   closing = new AbortController();
   shown = [];
+  pointed = [];
+  moves = 0;
 
   vi.stubGlobal('document', page);
   vi.stubGlobal('window', new EventTarget());
@@ -51,6 +71,10 @@ beforeEach(() => {
   watchTips((message) => {
     if (TooltipMessage.guards.FocusedByKey(message)) {
       shown.push(message.tip.name);
+    } else if (TooltipMessage.guards.PointedAt(message)) {
+      pointed.push(message.tip?.name ?? null);
+    } else if (TooltipMessage.guards.MovedWithin(message)) {
+      moves += 1;
     }
   }, closing.signal);
 });
@@ -123,4 +147,52 @@ test('going back shows the tooltip when Shift is released before Tab', () => {
   fire('keyup', { key: 'Tab' });
 
   expect(shown).toEqual(['src/cart.ts']);
+});
+
+const moveOver = (element: FakeElement, movementX = 1) => {
+  const move = { composedPath: () => [element], buttons: 0, movementX, movementY: 0 };
+
+  page.dispatchEvent(Object.assign(new Event('mousemove'), move));
+};
+
+test('tells of each move within an element, but not of one that the page makes', () => {
+  moveOver(cart);
+  moveOver(cart);
+  moveOver(cart, 0);
+
+  expect(pointed).toEqual(['src/cart.ts']);
+  expect(moves).toBe(1);
+});
+
+test.for([
+  ['the same text', { tip: 'main' }, 'main'],
+  ['a path with its name first', { tip: 'src/cart/price.ts' }, 'price.ts\nsrc/cart'],
+  ['a detail that shows too', { tip: 'src', tipDetail: '4 files' }, 'src\n4 files'],
+] as const)('says nothing that the element shows in full: %s', ([, tip, innerText]) => {
+  moveOver(drawn(tip, { innerText }));
+
+  expect(pointed).toEqual([null]);
+});
+
+test.for([
+  ['text that is cut off', { tip: 'main' }, { innerText: 'main', scrollWidth: 21 }],
+  ['a detail', { tip: 'main', tipDetail: 'Modified' }, { innerText: 'main' }],
+  ['the slash of an address', { tip: '/main' }, { innerText: 'main' }],
+  ['a hotkey', { tip: 'main', tipKeys: 'O' }, { innerText: 'main' }],
+  ['the name of an icon', { tip: 'main' }, { innerText: '' }],
+] as const)('says what the element does not show: %s', ([, tip, look]) => {
+  moveOver(drawn(tip, look));
+
+  expect(pointed).toEqual([tip.tip]);
+});
+
+test('looks again at what is cut off after the window gets another size', () => {
+  const name = drawn({ tip: 'main' }, { innerText: 'main' });
+
+  moveOver(name);
+  name.scrollWidth = 21;
+  globalThis.window.dispatchEvent(new Event('resize'));
+  moveOver(name);
+
+  expect(pointed).toEqual([null, 'main']);
 });

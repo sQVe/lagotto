@@ -14,11 +14,16 @@ no component can wrap them all.
 Keep one tooltip for the window. An element says what its tooltip holds through data attributes, and
 the tooltip finds them from the pointer or the keyboard focus, also inside the shadow DOM.
 
-Wait 700 ms before every tooltip. A shorter wait shows tooltips while the pointer is only passing.
-Showing the next at once after another feels random, because file headers and tree rows all have
-tooltips and the pointer rarely leaves them for long.
+Wait until the pointer has been still for 700 ms, or for as long after the last key that moved the
+focus. Counting from when the pointer enters an element shows tooltips while it is still moving,
+because rows are wide. Showing the next at once after another feels random, because file headers and
+tree rows all have tooltips and the pointer rarely leaves them for long.
 
-Effect UI’s tooltip places the popup.
+Show nothing when the element already shows all that its tooltip says. Text that is cut off still
+gets one.
+
+Effect UI’s tooltip places the popup. It goes below an element, but beside a row of the tree, where
+it would otherwise cover the rows that the reader goes to next.
 
 ## Consequences
 
@@ -26,7 +31,7 @@ Every tooltip looks and behaves the same, and adding one takes no new component.
 hidden from screen readers, so each control still needs its own accessible name and description.
 
 The tooltip closes when the pointer leaves the element, also when it moves onto the tooltip.
-Otherwise it would cover the next rows of the tree. A long one is therefore hard to read at high
+Otherwise it would get in the way of what is below it. A long one is therefore hard to read at high
 zoom, and WCAG 1.4.13 is not met.
 
 ## Alternatives considered

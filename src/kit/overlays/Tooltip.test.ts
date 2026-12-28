@@ -6,8 +6,16 @@ import { expect } from 'vitest';
 import { Tooltip, TooltipMessage, WaitForRest } from './Tooltip.ts';
 
 const anchor = { x: 0, y: 0, width: 20, height: 20 };
-const filter = { name: 'Filter by kind', detail: 'All kinds', keys: [], anchor };
-const view = { name: 'Search files', keys: ['Ctrl', 'P'], anchor };
+
+const filter = {
+  name: 'Filter by kind',
+  detail: 'All kinds',
+  keys: [],
+  anchor,
+  side: 'bottom' as const,
+};
+
+const view = { name: 'Search files', keys: ['Ctrl', 'P'], anchor, side: 'bottom' as const };
 
 it.effect('waits for the pointer to rest before it shows a tip', () =>
   Effect.gen(function* () {
@@ -68,11 +76,52 @@ it.effect('says what the element says now, also while it waits, but shows nothin
   }),
 );
 
-it.effect('a press or a key hides the tip and the next one waits again', () =>
+it.effect('starts the wait again when the pointer moves within the element', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Tooltip, {});
+
+    story.send(TooltipMessage.PointedAt({ tip: filter })).send(TooltipMessage.MovedWithin());
+    expect(story.interrupted).toHaveLength(1);
+    expect(story.model.shown).toBeNull();
+    story.resolve(WaitForRest, TooltipMessage.CompletedRest());
+    expect(story.model.shown).toEqual(filter);
+  }),
+);
+
+it.effect('a tip that shows stays while the pointer moves within its element', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Tooltip, {});
+
+    story
+      .send(TooltipMessage.PointedAt({ tip: filter }))
+      .resolve(WaitForRest, TooltipMessage.CompletedRest())
+      .send(TooltipMessage.MovedWithin());
+
+    story.expectExact();
+    expect(story.model.shown).toEqual(filter);
+  }),
+);
+
+it.effect('a key waits as the pointer does, and another key ends the wait', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Tooltip, {});
 
     story.send(TooltipMessage.FocusedByKey({ tip: filter }));
+    expect(story.model.shown).toBeNull();
+    story.send(TooltipMessage.Dismissed());
+    story.expectExact();
+    expect(story.model).toEqual({ waiting: null, shown: null });
+  }),
+);
+
+it.effect('a press or a key hides the tip and the next one waits again', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Tooltip, {});
+
+    story
+      .send(TooltipMessage.FocusedByKey({ tip: filter }))
+      .resolve(WaitForRest, TooltipMessage.CompletedRest());
+
     expect(story.model.shown).toEqual(filter);
     story.send(TooltipMessage.Dismissed());
     expect(story.model.shown).toBeNull();

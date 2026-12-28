@@ -19,6 +19,7 @@ const Tip = Schema.Struct({
     width: Schema.Finite,
     height: Schema.Finite,
   }),
+  side: Schema.Literals(['bottom', 'right']),
 });
 
 type Tip = typeof Tip.Type;
@@ -51,6 +52,8 @@ export const setTip = (
 
 export const TooltipMessage = UiSchema.TaggedEnum({
   PointedAt: { tip: Schema.NullOr(Tip) },
+  /** The pointer moved, but not off the element. */
+  MovedWithin: {},
   FocusedByKey: { tip: Tip },
   /** The element now says something else. */
   Reworded: { tip: Schema.NullOr(Tip) },
@@ -84,19 +87,45 @@ const holder = (event: Event) => {
 const movesCaret = (event: KeyboardEvent) =>
   event.key !== 'Tab' && event.target instanceof HTMLInputElement;
 
+const isCutOff = (element: HTMLElement) =>
+  [element, ...element.querySelectorAll('*')].some(
+    ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth,
+  );
+
+/** Whether the element shows all of these words. It can draw the parts of a path in another order. */
+const shows = (element: HTMLElement, words: string) => {
+  const parts = element.innerText.split('\n').filter((part) => part !== '');
+  const longestFirst = parts.toSorted((a, b) => b.length - a.length);
+  const rest = longestFirst.reduce((left, part) => left.replace(part, () => '\n'), words);
+
+  // Only what joins two parts can be missing. A slash at either end says something.
+  return /^(?:\n(?:[\n /]*\n)?)?$/.test(rest);
+};
+
+const onlyRepeats = (element: HTMLElement | SVGElement) => {
+  const { tip: name = '', tipDetail: detail = '', tipKeys } = element.dataset;
+
+  if (!(element instanceof HTMLElement) || tipKeys !== undefined) {
+    return false;
+  }
+
+  return shows(element, name) && shows(element, detail) && !isCutOff(element);
+};
+
 const read = (element: EventTarget | undefined): Tip | null => {
-  if (!isDrawn(element)) {
+  if (!isDrawn(element) || onlyRepeats(element)) {
     return null;
   }
 
   const { x, y, width, height } = element.getBoundingClientRect();
-  const { tip: name = '', tipDetail: detail, tipKeys } = element.dataset;
+  const { tip: name = '', tipDetail: detail, tipKeys, tipSide } = element.dataset;
 
   return {
     name,
     ...(detail === undefined ? {} : { detail }),
     keys: tipKeys?.split(' ') ?? [],
     anchor: { x, y, width, height },
+    side: tipSide === 'right' ? 'right' : 'bottom',
   };
 };
 
@@ -152,9 +181,19 @@ export const watchTips = (
   document.addEventListener(
     'mousemove',
     (event) => {
-      if (event.buttons === 0) {
-        point(holder(event));
+      if (event.buttons !== 0) {
+        return;
       }
+
+      const element = holder(event);
+      // The browser also sends moves when the page changes under a still pointer.
+      const hasMoved = event.movementX !== 0 || event.movementY !== 0;
+
+      if (element && element === pointed && hasMoved) {
+        send(TooltipMessage.MovedWithin());
+      }
+
+      point(element);
     },
     options,
   );
@@ -217,6 +256,8 @@ export const watchTips = (
   // The tree scrolls in its shadow root, and only `wheel` is heard outside it.
   document.addEventListener('wheel', restart, options);
   window.addEventListener('blur', restart, { signal });
+  // What was cut off may fit now, or the other way around.
+  window.addEventListener('resize', restart, { signal });
 };
 
 const WatchTips = Mount.makeStream('WatchTips', { args: {} }, (_node: HTMLElement) =>
@@ -248,8 +289,10 @@ export const Tooltip = Html.component({
 
       return next ? hidden.run(WaitForRest.make({})) : hidden.run(Command.interrupt(WaitForRest));
     },
+    MovedWithin: (context) =>
+      context.model.waiting ? context.run(WaitForRest.make({})) : context.model,
     FocusedByKey: (context, { tip: next }) =>
-      context.set({ waiting: null, shown: next }).run(Command.interrupt(WaitForRest)),
+      context.set({ waiting: next, shown: null }).run(WaitForRest.make({})),
     Reworded: ({ model }, { tip: next }) => ({
       waiting: model.waiting && next,
       shown: model.shown && next,
@@ -262,7 +305,7 @@ export const Tooltip = Html.component({
     Popup(h, {
       props: {
         open: shown !== null,
-        side: 'bottom',
+        side: shown?.side ?? 'bottom',
         align: 'start',
         sideOffset: 4,
         collisionAvoidance: { align: 'shift' },

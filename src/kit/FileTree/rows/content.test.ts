@@ -80,6 +80,11 @@ test('a file says that it came with a load and that it is out of date again', ()
   });
 });
 
+test('the tooltip of a file or a folder leaves the rows below it in sight', () => {
+  expect(fileRow('Files/src/a.ts')).toMatchObject({ 'data-tip-side': 'right' });
+  expect(folderRow(false)).toMatchObject({ 'data-tip-side': 'right' });
+});
+
 test('only a file with comments shows that it has them', () => {
   expect(fileRow('Files/src/a.ts')).toMatchObject({ 'data-commented': undefined });
   expect(fileRow('Files/src/b.ts')).toMatchObject({ 'data-commented': '' });

@@ -274,6 +274,8 @@ export const rowContent = ({
     'data-beside': rows().beside.get(row.path),
     'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
     ...about(row),
+    // Below the row, it would cover the rows that the reader goes to next.
+    'data-tip-side': 'right',
   });
 
   return { decorate, attributes, actionOf, canClear };
