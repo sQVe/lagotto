@@ -18,6 +18,12 @@
   scrollbar-width: none;
 }
 
+.wrapProbe {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: var(--size-tab);
+}
+
 /* Continued rows start two characters further in than their line, but leave at least half of the
    column for text. */
 [data-overflow='wrap'] [data-line] {

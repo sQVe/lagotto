@@ -93,6 +93,11 @@ Reserve a fixed row outside the scroll container for the active file. Move its a
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
 click targets together without switching positioning rules based on scroll speed.
 
+In two columns Lagotto chooses which lines Pierre draws beside each other. An insertion can put the
+rest of a change beside unrelated lines. Within each page, pair lines that share at least six in ten
+words and are each other's single best match. Keep Pierre's placement when the match is unclear or
+would change the order or add rows, so the reader keeps their place.
+
 Let Pierre draw the lines, but find the changed words with the comparison from VS Code, from the
 vscode-diff package. Pierre compares a removed line with the added line in the same place, so it
 marks the wrong words when lines were added or moved. VS Code compares all lines of a change as one
