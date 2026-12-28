@@ -194,6 +194,12 @@ export const pager = (columns: 1 | 2): Pager => {
 
     if (isRemoved) {
       addLine(changed.old, left);
+
+      // A note before a deletion belongs to the new version. In one column Pierre
+      // leaves it out when removed lines follow on the same page.
+      if (columns === 1 && notes.at(-1) === current) {
+        notes.pop();
+      }
     } else {
       addLine(changed.new, right);
     }

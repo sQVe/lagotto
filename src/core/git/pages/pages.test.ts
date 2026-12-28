@@ -293,6 +293,36 @@ test('counts a row in one column for each missing final newline', () => {
   expect(unifiedRows('-a\n' + note + '+b\n'.repeat(100))).toEqual([97, 5]);
 });
 
+test('counts no row in one column for a new version that ends above removed lines', () => {
+  const note = '\\ No newline at end of file\n';
+
+  expect(unifiedRows(' a\n' + note + '-b\n')).toEqual([2]);
+  expect(unifiedRows('-a\n+b\n c\n' + note + '-d\n' + note)).toEqual([5]);
+  expect(unifiedRows('-a\n+b\n c\n' + note)).toEqual([4]);
+  expect(unifiedRows('-a\n+b\n' + ' c\n'.repeat(94) + note + '-d\n')).toEqual([97, 1]);
+});
+
+test('keeps the heights of each hunk when both layouts have the same total', () => {
+  const first = '@@ -1,4 +1,4 @@\n-a\n+b\n' + ' a\n'.repeat(3);
+  const last = '@@ -20,4 +20,3 @@\n' + ' a\n'.repeat(3) + '\\ No newline at end of file\n-d\n';
+  const { file } = indexed(first + last);
+
+  expect(file?.pages).toEqual([4, 5]);
+  expect(file?.unified?.pages).toEqual([5, 4]);
+});
+
+test('keeps the page boundary of each layout when the note offsets a replacement', () => {
+  const body = '-a\n+b\n' + ' c\n'.repeat(96) + '\\ No newline at end of file\n-d\n';
+  const { file } = indexed('@@ -1,98 +1,97 @@\n' + body);
+
+  expect(file?.pages).toEqual([96, 3]);
+
+  expect(file?.unified?.starts.unified).toEqual([
+    [1, 1],
+    [96, 96],
+  ]);
+});
+
 test('lists pages once for a file that never replaces a line', () => {
   const { file, slices } = indexed(
     '@@ -1,2 +1,102 @@\n a\n' + '+b\n'.repeat(100) + ' c\n@@ -9,2 +109 @@\n d\n-e\n',

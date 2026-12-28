@@ -24,6 +24,27 @@ test.for([
   },
 );
 
+test.for([
+  ['goes on after the new one ends', ` a\n b\n${note}-c\n-d\n`, false],
+  ['goes on and lacks it too', ` a\n${note}-b\n-c\n${note}`, true],
+  ['ends with the new one', ` a\n b\n${note}`, true],
+  ['alone lacks it', ` a\n-b\n${note}`, true],
+] as const)(
+  'says that the old version has no final newline only when it lacks one: it %s',
+  ([, hunk, isMissing]) => {
+    expect(parse(hunk)?.hunks[0]?.noEOFCRDeletions).toBe(isMissing);
+  },
+);
+
+test('keeps the old newline when removed lines follow on the next page', () => {
+  const block = { file: { ...file, pages: [97, 1] }, page: 0 };
+  const diff = parseDiff(block, '@@ -1,96 +1,96 @@\n' + ' a\n'.repeat(96) + note, 0);
+
+  expect(diff?.hunks[0]).toMatchObject({ noEOFCRDeletions: false, noEOFCRAdditions: true });
+  expect(diff?.deletionLines.at(-1)).toBe('a\n');
+  expect(diff?.deletionCharacterCount).toBe(192);
+});
+
 const line = Schema.Struct({
   text: Schema.Literals(['a', ' b', '\\', '-', '+c']),
   kind: Schema.Literals([' ', '-', '+']),
