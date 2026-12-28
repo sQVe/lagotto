@@ -1,5 +1,6 @@
 import { rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
+import { headerTolerance } from '../layout/reviewLayout.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
 
@@ -88,7 +89,7 @@ export const folding = ({
 
     const offset = indices.includes(spot.current) ? 0 : scrollPosition() - startOf(kept);
     // Without the gap below a closed file, the same offset can be in the next file.
-    const furthest = collapsed.has(kept) ? rowHeights.fileHeader - 1 : offset;
+    const furthest = collapsed.has(kept) ? rowHeights.fileHeader - headerTolerance - 1 : offset;
 
     cancelSwap();
     showFiles();

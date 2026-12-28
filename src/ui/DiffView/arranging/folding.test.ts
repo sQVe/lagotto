@@ -1,12 +1,15 @@
 import { expect, test } from 'vitest';
 
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
+import { headerTolerance } from '../layout/reviewLayout.ts';
 import { folding } from './folding.ts';
 
 /** A review of three open files, of which none is viewed. */
-const start = () => {
+const start = (scrolled = 0) => {
   const collapsed = new Set<number>();
   const states = { viewed: new Set<number>(), isViewed: (index: number) => viewed.has(index) };
   const { viewed } = states;
+  const sought: number[] = [];
 
   const parts = {
     collapsed,
@@ -20,7 +23,7 @@ const start = () => {
       forgetChange: () => undefined,
       isBelow: () => false,
     },
-    scroller: { scrollPosition: () => 0, seek: () => undefined },
+    scroller: { scrollPosition: () => scrolled, seek: (top: number) => sought.push(top) },
     cancelSwap: () => undefined,
     showFiles: () => undefined,
     draw: () => undefined,
@@ -41,7 +44,7 @@ const start = () => {
     return Array.from(collapsed);
   };
 
-  return { view, toggle: folds.toggle };
+  return { view, sought, toggle: folds.toggle };
 };
 
 test('a viewed file closes at once, and opens when its mark is taken back', () => {
@@ -72,4 +75,12 @@ test('a viewed file that the reader opened again stays open when another is view
   toggle(1);
   expect(view([1, 2], [2])).toEqual([]);
   expect(view([1, 2])).toEqual([2]);
+});
+
+test('a closed file at the top stays the current one when a file below it closes', () => {
+  const { toggle, sought } = start(rowHeights.fileHeader - 1);
+
+  toggle(0);
+  toggle(1);
+  expect((sought.at(-1) ?? 0) + headerTolerance).toBeLessThan(rowHeights.fileHeader);
 });

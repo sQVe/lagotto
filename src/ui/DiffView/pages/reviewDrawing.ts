@@ -1,6 +1,6 @@
 import type { CommentPainting } from '../comments/painting.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
-import { dockedHeader } from '../layout/reviewLayout.ts';
+import { dockedHeader, headerTolerance } from '../layout/reviewLayout.ts';
 import type { Block, Plan } from '../layout/reviewLayout.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
 import type { ChangeMarks } from '../partMarks/changeMarks.ts';
@@ -153,7 +153,7 @@ export const reviewDrawing = ({
 
       // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
       if (laid.plan !== drawnFor) {
-        visible = dockedHeader(laid.plan.headers, top) ?? docked;
+        visible = dockedHeader(laid.plan.headers, top + headerTolerance) ?? docked;
         needed = needs.collect(visible, view, direction);
       }
 
@@ -235,7 +235,7 @@ export const reviewDrawing = ({
         updateScroll(top);
       }
 
-      const visible = dockedHeader(laid.plan.headers, top);
+      const visible = dockedHeader(laid.plan.headers, top + headerTolerance);
 
       last = { top, physicalTop, height };
       lastPlan = laid.plan;

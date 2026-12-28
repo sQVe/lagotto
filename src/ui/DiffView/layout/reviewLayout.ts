@@ -385,6 +385,9 @@ export const windowBlocks = (
   return { first, last };
 };
 
+/** Zoom and a change of layout can leave the first row of a file this far below the top. */
+export const headerTolerance = 2;
+
 export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
   headers[Math.max(0, locate(headers, top) - 1)];
 
