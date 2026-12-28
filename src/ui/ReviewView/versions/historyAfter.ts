@@ -13,8 +13,9 @@ const carryState = (
   state: Change['before'],
   index: number,
   matches: Matches | undefined,
+  changed: boolean,
 ): Change['before'] => {
-  const cleared = !matches && state.cleared ? { ...state.cleared, index } : undefined;
+  const cleared = !changed && state.cleared ? { ...state.cleared, index } : undefined;
 
   if (!matches) {
     return {
@@ -46,20 +47,21 @@ const carryState = (
   return { ...state, cleared, viewed: false, part, replaced: undefined };
 };
 
+export const moveQueue = (queue: Step['before'], same: SameFiles): Ready['queue'] =>
+  queue.flatMap((file) => {
+    const index = same.now(file.index);
+
+    return index === undefined ? [] : [{ ...file, index }];
+  });
+
 export const historyAfter = (
   model: Ready,
   same: SameFiles,
   marks: Pick<typeof Marks.Type, 'carried'>,
   files: Ready['review']['files'],
+  sameSnapshot = false,
 ): Pick<Ready, 'past' | 'future'> => {
   const carried = new Map(marks.carried?.map((item) => [item.index, item.lines]));
-
-  const moveQueue = (queue: Step['before']) =>
-    queue.flatMap((file) => {
-      const index = same.now(file.index);
-
-      return index === undefined ? [] : [{ ...file, index }];
-    });
 
   const changedAt = (from: number, to: number) => {
     const previous = model.review.files[from];
@@ -74,15 +76,16 @@ export const historyAfter = (
       return [];
     }
 
-    const changed = changedAt(file.index, index);
+    const differentDiff = changedAt(file.index, index);
+    const changed = !sameSnapshot && differentDiff;
 
     if (changed && file.total === 0 && !file.queued) {
       return [];
     }
 
-    const matches = carried.get(file.index) ?? (changed ? [] : undefined);
-    const before = carryState(file.before, index, matches);
-    const after = carryState(file.after, index, matches);
+    const matches = carried.get(file.index) ?? (differentDiff ? [] : undefined);
+    const before = carryState(file.before, index, matches, changed);
+    const after = carryState(file.after, index, matches, changed);
 
     if (matches && file.total > 0 && Equal.equals(before.part, after.part)) {
       return [];
@@ -115,8 +118,8 @@ export const historyAfter = (
         at,
         line: spot,
         files: moved,
-        before: moveQueue(step.before),
-        after: moveQueue(step.after),
+        before: moveQueue(step.before, same),
+        after: moveQueue(step.after, same),
       },
     ];
   };

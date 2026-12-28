@@ -8,7 +8,7 @@ import { keyOf, sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
 import { nameKind } from '../opening.ts';
-import { historyAfter, withWholeQueue } from './historyAfter.ts';
+import { historyAfter, moveQueue, withWholeQueue } from './historyAfter.ts';
 import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
@@ -145,7 +145,7 @@ const returnToWhole = (model: Ready, fromEdits?: Newer['marks']['fromEdits']): R
   const before = sameFiles(files, model.review.files);
   const stillUpdated = new Set(model.updated);
   const matches = fromEdits ? { carried: fromEdits } : {};
-  const mapped = historyAfter(model, same, matches, files);
+  const mapped = historyAfter(model, same, matches, files, true);
   const recent = withWholeQueue(left.queue, mapped);
   const newSteps = model.past.length > 0 || model.future.length > 0;
 
@@ -252,6 +252,8 @@ const stayAmongEdits = (
   const kinds = kindsInEither(model, newer.review, shown.review);
   const load = { ...model.load, view: 'since' as const };
   const whole = showNewer({ ...before, kinds, load, selected: left ?? before.selected }, newer);
+  const prior = sameFiles(before.review.files, whole.review.files);
+  const queue = moveQueue(before.queue, prior);
   const next = showNewer({ ...model, kinds, load }, { ...newer, ...shown });
   const since = { ...found, files: found.files.map(nameKind), isNew: false };
   const same = sameFiles(whole.review.files, next.review.files);
@@ -268,6 +270,7 @@ const stayAmongEdits = (
     },
     whole: {
       ...leaveWhole(whole, same, arrived),
+      queue,
       // It can have edits by now, and is still where the reader came from.
       ...(left === undefined ? {} : { left: whole.selected }),
     },
