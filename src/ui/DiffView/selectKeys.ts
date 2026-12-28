@@ -9,9 +9,9 @@ import type { PartMarks } from './partMarks/partMarks.ts';
 import type { SelectedButtons } from './partMarks/selectedButtons.ts';
 import type { Scroller } from './scroll/scroller.ts';
 import { watchEscape } from './selection/escapeKey.ts';
+import type { LineOf } from './selection/rowRanges.ts';
 import type { Selection } from './selection/selection.ts';
 import { elementAt, firstBetween } from './selection/stretching.ts';
-import type { LineOf } from './selection/stretching.ts';
 import { holds, isForField } from './spaceKey.ts';
 
 interface Context {
@@ -168,8 +168,11 @@ export const watchSelecting = (context: Context): LineSelecting => {
 
   const begin = async (actions: readonly Action[]) => {
     const stop = reading.here();
+
     // A change in a rendered document has no lines, and one of another file would be a surprise.
-    const line = stop ? firstLeft(await marks.changedIn(stop)) : firstBetween(node, ...screenNow());
+    const line = stop
+      ? firstLeft(await marks.changedIn(stop), layout())
+      : firstBetween(node, ...screenNow());
 
     // The reader can have selected something else meanwhile.
     const isAwaited = waiting === actions && selection.selected().length === 0;

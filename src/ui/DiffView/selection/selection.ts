@@ -19,7 +19,6 @@ import {
   pageOf,
   pagesBetween,
   sideOf,
-  wholeLines,
   wordAt,
 } from './codeRange.ts';
 import type { CodeRange, Point, Pointed } from './codeRange.ts';
@@ -29,9 +28,13 @@ import { dropOwnText, noteSelection, watchCopy } from './copyKey.ts';
 import { scrollAtEdge } from './dragEdge.ts';
 import { codePaint, unmarkText } from './painted.ts';
 import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
-import type { Endpoint, Passage, SelectedRows } from './passage.ts';
-import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
+import type { Passage, SelectedRows } from './passage.ts';
+import { dropLine, isOnlyPick, toggleHunk } from './picks.ts';
 import type { Blocks, Hunk, Pick } from './picks.ts';
+import { isSameRow, pickRows, rowBeside, rowsAt } from './rowRanges.ts';
+import type { RowRange } from './rowRanges.ts';
+import { anchorOf, hasText, picksOf, rangesOf, startOf } from './state.ts';
+import type { SelectionState } from './state.ts';
 import { stretching } from './stretching.ts';
 import type { Stretching } from './stretching.ts';
 
@@ -40,12 +43,6 @@ export type Selected =
   | (CodeRange & { readonly kind: 'code'; readonly pages: readonly number[] })
   | SelectedRows
   | Blocks;
-
-type SelectionState =
-  | { kind: 'code'; anchor: Point; focus: Point; side: Side; dragging: boolean }
-  | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean }
-  /** Whole lines and blocks. A drag stretches the last pick from the anchor. */
-  | { kind: 'whole'; picks: readonly Pick[]; anchor?: CodeRange; dragging: boolean };
 
 interface Pressed {
   readonly state: Extract<SelectionState, { kind: 'code' | 'prose' }>;
@@ -86,9 +83,6 @@ export interface Selection extends Stretching {
   readonly selectIn: (row: HTMLElement, start: number, end: number) => void;
 }
 
-const isEmpty = (a: Point, b: Point) =>
-  a.page === b.page && a.line === b.line && a.offset === b.offset;
-
 const partButton = '.partButton';
 /** What the reader can use without changing the selection. */
 const ownParts = '.partButton, .comment';
@@ -98,80 +92,6 @@ export const stillWithin = 4;
 
 const isOwnPart = ({ target }: Event) =>
   target instanceof Element && target.closest(ownParts) !== null;
-
-/** The selected code. */
-const rangesOf = (
-  selected: SelectionState | undefined,
-  pages: readonly number[],
-): readonly CodeRange[] => {
-  if (selected?.kind === 'whole') {
-    return selected.picks.flatMap((pick) => (pick.kind === 'code' ? pick.ranges : []));
-  }
-
-  if (selected?.kind !== 'code') {
-    return [];
-  }
-
-  const [first, last] = inOrder(selected.anchor, selected.focus, pages);
-
-  return [{ side: selected.side, first, last }];
-};
-
-const hasText = (selected: SelectionState | undefined) => {
-  if (selected?.kind === 'whole') {
-    return true;
-  }
-
-  if (selected?.kind === 'prose') {
-    return proseCopy(selected.anchor, selected.focus) !== undefined;
-  }
-
-  return selected !== undefined && !isEmpty(selected.anchor, selected.focus);
-};
-
-/** What another pick is added to. Selected code counts as whole lines from then on. */
-const picksOf = (
-  selected: SelectionState | undefined,
-  pages: readonly number[],
-): readonly Pick[] => {
-  if (selected?.kind === 'whole') {
-    return selected.picks;
-  }
-
-  if (selected?.kind !== 'code' || !hasText(selected)) {
-    return [];
-  }
-
-  return rangesOf(selected, pages).map(({ side, first, last }) => ({
-    kind: 'code',
-    ranges: [wholeLines(side, first, last)],
-  }));
-};
-
-/** The lines that a selection stretches from, when the reader goes on with Shift. */
-const startOf = (
-  selected: SelectionState | undefined,
-  side: Side,
-  pages: readonly number[],
-): CodeRange | undefined => {
-  if (selected?.kind === 'whole' && selected.anchor) {
-    return selected.anchor;
-  }
-
-  const pick = picksOf(selected, pages).at(-1);
-  const ranges = pick?.kind === 'code' ? pick.ranges : [];
-
-  return ranges.find((range) => range.side === side) ?? ranges[0];
-};
-
-/** The line where a selection started, when the reader made it from one end to the other. */
-const anchorOf = (selected: SelectionState | undefined): CodeRange | undefined => {
-  if (selected?.kind === 'code') {
-    return wholeLines(selected.side, selected.anchor, selected.anchor);
-  }
-
-  return selected?.kind === 'whole' ? selected.anchor : undefined;
-};
 
 export const selection = (
   pane: HTMLElement,
@@ -304,7 +224,7 @@ export const selection = (
   const isShown = ({ first, last }: CodeRange) =>
     pages().includes(first.page) && pages().includes(last.page);
 
-  const showPicks = (picks: readonly Pick[], anchor?: CodeRange) => {
+  const showPicks = (picks: readonly Pick[], anchor?: RowRange) => {
     if (picks.length === 0) {
       deselect();
 
@@ -331,7 +251,7 @@ export const selection = (
         return;
       }
 
-      const picks = picksOf(selected, pages());
+      const picks = picksOf(selected, pages(), node);
 
       // The reader can already be dragging the last pick.
       if (selected?.kind === 'whole' && selected.dragging) {
@@ -350,14 +270,15 @@ export const selection = (
   /** Selects the line whose number is under the pointer, or with Shift all lines up to it. */
   const pressNumber = (
     event: MouseEvent,
-    line: CodeRange,
+    row: RowRange,
     before: SelectionState | undefined,
     kept: readonly Pick[],
   ): SelectionState => {
-    const start = event.shiftKey ? startOf(before, line.side, pages()) : undefined;
-    const end = start && lineBeside(event, start.side);
-    const anchor = start && end ? start : line;
-    const picks = [...kept, pickLines(anchor, end ?? line, pages())];
+    const sides = row.map(({ side }) => side);
+    const start = event.shiftKey ? startOf(before, sides, pages(), node) : undefined;
+    const end = rowBeside(event, start);
+    const anchor = start && end ? start : row;
+    const picks = [...kept, pickRows(anchor, end ?? row, pages())];
 
     unmarkText(node);
 
@@ -405,11 +326,11 @@ export const selection = (
   };
 
   /** The only selected line, pressed again. Letting go there clears it, and a drag starts anew. */
-  let pressedAgain: CodeRange | undefined;
+  let pressedAgain: RowRange | undefined;
 
   /** A drag that leaves the line selects after all. */
-  const dropAgain = ({ first }: CodeRange) => {
-    if (first.page !== pressedAgain?.first.page || first.line !== pressedAgain.first.line) {
+  const dropAgain = (row: RowRange) => {
+    if (!pressedAgain || !isSameRow(row, pressedAgain)) {
       pressedAgain = undefined;
     }
   };
@@ -421,27 +342,28 @@ export const selection = (
     before: SelectionState | undefined,
     replaced: readonly Pick[],
   ) => {
-    const kept = adds ? picksOf(before, pages()) : [];
+    const kept = adds ? picksOf(before, pages(), node) : [];
+    const row = rowsAt(node, line, pages());
     const cell = adds && !event.shiftKey ? numberCell(event) : undefined;
     const left = cell && dropLine(kept, lineCopies(cell), pages());
 
     if (left) {
-      showPicks(left, line);
+      showPicks(left, row);
 
       return;
     }
 
-    const isAgain = isOnlyPick(replaced, { kind: 'code', ranges: [line] }, pages());
+    const isAgain = isOnlyPick(replaced, pickRows(row, row, pages()), pages());
 
-    pressedAgain = isAgain && !event.shiftKey ? line : undefined;
-    selected = pressNumber(event, line, before, kept);
+    pressedAgain = isAgain && !event.shiftKey ? row : undefined;
+    selected = pressNumber(event, row, before, kept);
     paint();
   };
 
   /** The line beside an empty cell, for a selection that Shift stretches to there. */
   const besideEmpty = (event: MouseEvent) => {
-    const start =
-      event.shiftKey && emptyCell(event) ? startOf(selected, 'right', pages()) : undefined;
+    const isEmpty = event.shiftKey && emptyCell(event) !== undefined;
+    const start = isEmpty ? startOf(selected, ['right'], pages(), node)?.[0] : undefined;
 
     return start && lineBeside(event, start.side);
   };
@@ -573,14 +495,14 @@ export const selection = (
 
     if (selected.kind === 'whole') {
       const { anchor, picks } = selected;
-      const line = anchor && lineBeside(event, anchor.side);
+      const row = rowBeside(event, anchor);
 
-      if (!line) {
+      if (!anchor || !row) {
         return false;
       }
 
-      dropAgain(line);
-      selected.picks = [...picks.slice(0, -1), pickLines(anchor, line, pages())];
+      dropAgain(row);
+      selected.picks = [...picks.slice(0, -1), pickRows(anchor, row, pages())];
     } else if (selected.kind === 'prose') {
       const point = proseHit(event, passages);
 
@@ -758,7 +680,7 @@ export const selection = (
 
   const takeLines = () => {
     if (selected?.kind === 'code' && !selected.dragging && hasText(selected)) {
-      showPicks(picksOf(selected, pages()), anchorOf(selected));
+      showPicks(picksOf(selected, pages(), node), anchorOf(selected));
     }
 
     return hasLines();
@@ -774,7 +696,7 @@ export const selection = (
     node,
     pages,
     selected: () => ({
-      picks: picksOf(selected, pages()),
+      picks: picksOf(selected, pages(), node),
       anchor: anchorOf(selected),
       isDragging: selected?.dragging === true,
     }),

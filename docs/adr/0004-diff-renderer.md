@@ -13,9 +13,12 @@ screen.
 Use Pierre Diffs’ JavaScript FileDiff renderer for the visible pages of a continuous review. The
 Effect UI mount owns the scroll position and recycles pages. Keep the two endpoints of a selection
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
-selected text from the same snapshot when copying. In one column a selection still belongs to one
-version, so it skips the lines of the other. A change added by its colored edge has such a range in
-each version, so it needs only its first and last pages, however long it is.
+selected text from the same snapshot when copying. In one column, selected characters belong to one
+version, so they skip the lines of the other. Whole lines there have a range in each version, as a
+change added by its colored edge does. The reader then goes straight down the screen, and leaves
+nothing behind between two selected lines. Side by side, whole lines have the version that the
+reader is in, because the other one has a column of its own. A range needs only its first and last
+pages, however long it is.
 
 Make a change the current one with a click on its colored edge, and select nothing. A whole change
 that is selected and one that is current mean the same for Space, and the fill of a selection hides
@@ -26,13 +29,13 @@ copies only a selection, so that it never copies what does not look selected. Y 
 change.
 
 Keep whole lines as a list of picks, because Ctrl+click adds and removes them one by one. Mark only
-the selected version of a line as viewed, so that Space does what the highlight shows. An unchanged
+the selected versions of a line as viewed, so that Space does what the highlight shows. An unchanged
 line is one line in two places, so it leaves a change in both. After marking a selection, select
 only the next line of the change that is not viewed, also when marks part that change, because one
-more press on a whole change could mark code that nobody read. After the last lines of one version
-go to the other version, when nothing in that is viewed yet, because it is easy to leave behind. A
-line above the selection was skipped on purpose, so go on to the next change instead of back to it,
-and select nothing there, as after marking the current change.
+more press on a whole change could mark code that nobody read. Side by side, after the last lines of
+one version go to the other version, when nothing in that is viewed yet, because it is easy to leave
+behind. A line above the selection was skipped on purpose, so go on to the next change instead of
+back to it, and select nothing there, as after marking the current change.
 
 Space marks what the reader sees marked: the selection, or else the current change. It marks a whole
 file only when that shows no changes, and M marks any file. Space never takes back the mark of a
@@ -61,7 +64,8 @@ would give the eyes one place to look at, but it moves code that the reader can 
 keeps three lines instead, because with eight it would more often push what it just marked off the
 screen.
 
-Copy the picks in the order they have on screen, each line once.
+Copy the picks in the order they have on screen, each line once. Copy only the new lines of a pick
+that also has removed ones, because code with both versions in it does not run.
 
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
 unless the reader picks one. Let the browser measure that width, because a number of pixels would be
