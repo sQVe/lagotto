@@ -32,7 +32,6 @@ export interface Drawing extends CodeStyle {
   readonly layout: Layout;
   readonly wrap: boolean;
   readonly columns: number;
-  readonly measure: (text: string) => number;
 }
 
 interface CachedSlot {
@@ -89,10 +88,42 @@ const areSame = (some: readonly Note[], others: readonly Note[]) =>
     return other?.version === version && other.line === line && other.element === element;
   });
 
-export const pageRenderer = (initial: Drawing): PageRenderer => {
+export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer => {
   let drawing = initial;
   let session = ++nextSession;
   const workerPool = diffWorkerPool();
+  const probe = document.createElement('span');
+  const root = probe.attachShadow({ mode: 'closed' });
+  const styles = document.createElement('style');
+  const column = document.createElement('div');
+
+  styles.textContent = diffTheme.unsafeCSS;
+  column.className = 'wrapProbe';
+  column.dataset.overflow = 'wrap';
+  root.append(styles, column);
+  ruler.append(probe);
+
+  const heights = (lines: readonly string[], columns: number) => {
+    const rows = lines.map((line) => {
+      const row = document.createElement('div');
+
+      row.dataset.line = '';
+      row.textContent = line.replace(/\r?\n$/u, '') || ' ';
+
+      return row;
+    });
+
+    column.style.width = columns + 'ch';
+    column.replaceChildren(...rows);
+    markIndents(root, drawing.tabWidth, spaceWidth(drawing.font));
+
+    const measured = rows.map((row) => row.offsetHeight);
+
+    column.replaceChildren();
+
+    return measured;
+  };
+
   const parsed = new Map<number, FileDiffMetadata | null>();
   const rendered = new Map<number, CachedSlot>();
   const pool: DiffSlot[] = [];
@@ -113,7 +144,11 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return cached;
     }
 
-    const result = parseDiff(block, text, session, drawing);
+    const result = parseDiff(block, text, session, {
+      layout: drawing.layout,
+      columns: drawing.columns,
+      heights,
+    });
 
     parsed.set(block.page, result);
 
@@ -400,6 +435,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   };
 
   const close = () => {
+    probe.remove();
     discard();
     parsed.clear();
   };

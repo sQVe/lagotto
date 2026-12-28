@@ -28,19 +28,19 @@ const isSame = (a: Choice, b: Choice) =>
 /** Takes how many characters fit in each of two columns. */
 export const codeLook = (
   initial: Choice,
-  capacity: (style: CodeStyle) => { fits: boolean; room: number; measure: Drawing['measure'] },
+  capacity: (style: CodeStyle) => { fits: boolean; room: number },
 ): CodeLook => {
   let choice = initial;
 
   const wanted = (): Drawing => {
     const { layout, wrap, font, textSize, tabWidth } = choice;
     const style = { font, textSize, tabWidth };
-    const { fits, room, measure } = capacity(style);
+    const { fits, room } = capacity(style);
     const fitting = fits ? 'split' : 'unified';
     const drawn = layout === 'automatic' ? fitting : layout;
     const columns = wrap && drawn === 'split' ? room : Infinity;
 
-    return { layout: drawn, columns, measure, wrap, ...style };
+    return { layout: drawn, columns, wrap, ...style };
   };
 
   let drawing = wanted();

@@ -7,7 +7,8 @@ import { parseDiff } from './parseDiff.ts';
 const split = {
   layout: 'split',
   columns: 80,
-  measure: (text: string) => text.trimEnd().length,
+  heights: (lines: readonly string[], columns: number) =>
+    lines.map((text) => Math.ceil(text.trimEnd().length / columns)),
 } as const;
 
 const note = '\\ No newline at end of file\n';
@@ -110,7 +111,7 @@ const pairs = (
   ].join('\n');
 
   const block = { file: { ...file, pages: [] }, page: 0 };
-  const diff = parseDiff(block, patch, 0, { layout, columns, measure: split.measure });
+  const diff = parseDiff(block, patch, 0, { layout, columns, heights: split.heights });
 
   return diff?.hunks[0]?.hunkContent.map((part) =>
     part.type === 'change' ? [part.deletions, part.additions] : [],
@@ -168,6 +169,42 @@ test('counts repeated words up to their occurrences on both sides at the six in 
   expect(pairs(['röd röd blå gul grön'], ['other', 'blå röd vit vit svart'])).toEqual([[1, 2]]);
 });
 
-test('keeps lines that could wrap together in the same row', () => {
-  expect(pairs(oldLines, newLines, 'split', 12)).toEqual([[2, 3]]);
+test('keeps lines together when the new pairing would add a wrapped row', () => {
+  expect(
+    pairs(
+      oldLines,
+      ['const subtotal = cart.total(items)', 'applyDiscount()', 'tax cart tax'],
+      'split',
+      12,
+    ),
+  ).toEqual([[2, 3]]);
+});
+
+test('pairs wrapped edits when the insertion and the edit already occupy enough rows', () => {
+  const tax = 'const tax = cart.tax("' + 'x'.repeat(65) + '"';
+  const old = ['const subtotal = cart.total();', tax + ');'];
+
+  const next = [
+    'const subtotal = cart.total(items);',
+    'discount("' + 'y'.repeat(76) + '");',
+    tax + ', region);',
+  ];
+
+  expect(pairs(old, next)).toEqual([
+    [1, 1],
+    [0, 1],
+    [1, 1],
+  ]);
+
+  expect(pairs(next, old)).toEqual([
+    [1, 1],
+    [1, 0],
+    [1, 1],
+  ]);
+});
+
+test('keeps the original rows when two old lines tie for the same new line', () => {
+  expect(pairs(['one two red', 'one two blue'], ['red two one', 'extra', 'two one green'])).toEqual(
+    [[2, 3]],
+  );
 });

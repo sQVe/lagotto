@@ -1,8 +1,8 @@
 import type { ChangeContent, FileDiffMetadata } from '@pierre/diffs';
 
-interface Width {
+export interface Width {
   readonly columns: number;
-  readonly measure: (text: string) => number;
+  readonly heights: (lines: readonly string[], columns: number) => readonly number[];
 }
 
 const gutterDigits = 4;
@@ -38,9 +38,7 @@ const best = (scores: readonly number[]) => {
   return highest >= minimumShared && scores.lastIndexOf(highest) === index ? index : undefined;
 };
 
-// A row can grow if two long lines that wrapped together are pulled apart.
-const partners = (short: string[], long: string[], offset: number, width: Width) => {
-  const wraps = (line = '') => width.columns !== Infinity && width.measure(line) > width.columns;
+const partners = (short: string[], long: string[], offset: number) => {
   const others = long.map(wordsOf);
   const scores = short.map(wordsOf).map((words) => others.map((other) => similarity(words, other)));
 
@@ -52,18 +50,45 @@ const partners = (short: string[], long: string[], offset: number, width: Width)
       return current;
     }
 
-    const reverse = scores.map((line) => line[match] ?? 0);
+    const score = row[match] ?? 0;
+    const contested = scores.some((other) => other !== row && (other[match] ?? 0) >= score);
 
-    if (best(reverse) !== index) {
-      return current;
-    }
-
-    if (wraps(short[index]) && wraps(long[current])) {
-      return current;
-    }
-
-    return match;
+    return contested ? current : match;
   });
+};
+
+// The longer side fills every row. Only the excess height of its partner adds to the total.
+const growsTaller = (
+  short: string[],
+  long: string[],
+  rows: number[],
+  offset: number,
+  width: Width,
+) => {
+  if (width.columns === Infinity) {
+    return false;
+  }
+
+  if (width.columns <= 0) {
+    return true;
+  }
+
+  const heights = width.heights([...long, ...short], width.columns);
+
+  if (heights.includes(0)) {
+    return true;
+  }
+
+  const excess = (index: number, row: number) =>
+    Math.max(0, (heights[long.length + index] ?? 0) - (heights[row] ?? 0));
+
+  let change = 0;
+
+  for (const [index, row] of rows.entries()) {
+    change += excess(index, row) - excess(index, index + offset);
+  }
+
+  return change > 0;
 };
 
 const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => {
@@ -76,7 +101,7 @@ const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => 
   const removed = parts.reduce((sum, part) => sum + part.deletions, 0);
   const added = parts.reduce((sum, part) => sum + part.additions, 0);
 
-  if (removed === added || removed === 0 || added === 0) {
+  if (removed === added || Math.min(removed, added) === 0) {
     return parts;
   }
 
@@ -86,7 +111,8 @@ const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => 
   const grows = added > removed;
   // Pierre may already have put spare lines above the pairs.
   const offset = parts.length > 1 ? first.additions + first.deletions : 0;
-  const rows = grows ? partners(old, next, offset, width) : partners(next, old, offset, width);
+  const [short, long] = grows ? [old, next] : [next, old];
+  const rows = partners(short, long, offset);
 
   if (rows.every((row, index) => row === index + offset)) {
     return parts;
@@ -126,7 +152,7 @@ const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => 
 
   append(run, Math.max(added, removed) - above - 1);
 
-  return result;
+  return growsTaller(short, long, rows, offset, width) ? parts : result;
 };
 
 export const pairLines = (diff: FileDiffMetadata, available: Width): void => {
@@ -137,7 +163,7 @@ export const pairLines = (diff: FileDiffMetadata, available: Width): void => {
     );
 
     const extra = Math.max(0, String(last).length - gutterDigits);
-    const width = { measure: available.measure, columns: available.columns - extra };
+    const width = { heights: available.heights, columns: available.columns - extra };
     const content: typeof hunk.hunkContent = [];
     let parts: ChangeContent[] = [];
 

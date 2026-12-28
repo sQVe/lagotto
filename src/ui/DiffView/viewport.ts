@@ -105,7 +105,7 @@ export const viewport = (
 
   dress(node, look.drawing);
 
-  const renderer = pageRenderer(look.drawing);
+  const renderer = pageRenderer(look.drawing, ruler.card);
 
   renderer.preload(files.map((file) => file.path));
 
