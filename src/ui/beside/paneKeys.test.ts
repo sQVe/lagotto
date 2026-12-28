@@ -113,6 +113,7 @@ test.each([
   ['r', true],
   ['u', true],
   ['n', true],
+  ['z', true],
   ['w', false],
   ['q', false],
   ['v', false],

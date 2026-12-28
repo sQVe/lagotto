@@ -292,6 +292,7 @@ it.effect('stays at a place that Space marked, until the reader goes on', () =>
       ReviewMessage.CopiedSelection(),
       ReviewMessage.PressedName(),
       ReviewMessage.PickedEditor({}),
+      ReviewMessage.PressedCenter(),
       ReviewMessage.PressedComment(),
     ]) {
       story.send(message);

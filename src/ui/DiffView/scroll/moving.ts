@@ -68,6 +68,8 @@ export interface Moving {
    * as far as it has to.
    */
   readonly step: (direction: 1 | -1) => void;
+  /** Puts the current match or the highlighted change in the middle of the screen. */
+  readonly center: () => void;
   /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
   readonly half: (direction: 1 | -1) => void;
   /** Goes to the end of the review (1) or its start (-1). */
@@ -291,6 +293,28 @@ export const moving = ({
         settle();
       } else {
         report.passed(spot.active(), direction);
+      }
+    },
+    center(): void {
+      marks.pair();
+      spot.checkChosen();
+
+      if (!reading.chosen()) {
+        // A scroll just before it can have made another change the current one.
+        draw();
+      }
+
+      const { index: file, change, match, goal } = spot.chosen ?? {};
+      const stop = reading.now();
+
+      if (file !== undefined && match) {
+        choose({ index: file, match, ...(goal && { goal }), depth: 'center' });
+        settle();
+      } else if (stop) {
+        const known = isPending(stop) ? (change ?? 'first') : stops.numberOf(stop);
+
+        choose({ index: stop.block.index, change: known, depth: 'center' });
+        settle();
       }
     },
     half(direction): void {

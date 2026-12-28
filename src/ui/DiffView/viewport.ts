@@ -668,6 +668,7 @@ export const viewport = (
   returning.start(goOn({ ...arranged, depths, move, initial }));
 
   return {
+    ...move,
     toggle: folds.toggle,
     turnWhole: hidden.turnWhole,
     turnView: modes.turnOver,
@@ -685,7 +686,6 @@ export const viewport = (
       presses.answer();
     },
     stay: presses.stay,
-    pick: move.pick,
     turnFile: move.pressFile,
     part: presses.pressPart,
     copy: selecting.copy,
@@ -730,7 +730,6 @@ export const viewport = (
     drawn: returning.drawn,
     findPage: written.find,
     show: announce.release,
-    visit: move.visit,
     open,
     search(next): void {
       // The reader went to a match of this search, and to none of the next one.
@@ -753,9 +752,6 @@ export const viewport = (
     line: jump.toLine,
     remember: jump.remember,
     goBack: jump.goBack,
-    step: move.step,
-    half: move.half,
-    toEnd: move.toEnd,
     first(index): void {
       move.enter(index, 'first');
     },

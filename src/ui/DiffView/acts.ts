@@ -15,6 +15,7 @@ export const Act = Schema.Literals([
   'leave',
   'leaveForMatch',
   'leaveForFile',
+  'center',
   'half',
   'end',
   'leaveForEnd',

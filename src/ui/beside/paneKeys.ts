@@ -32,6 +32,10 @@ const keys: Readonly<Record<string, Pressed>> = {
 /** The hotkeys of the whole review that also work from inside the area. */
 const shared = new Set<string>([undoLetter.key, commands.load.key, commands.nextPlace.key]);
 
+/** A row of a list leads to a place in the diff, so the key that centers that place works there too. */
+const isShared = (key: string, isInList: boolean) =>
+  key === commands.center.key ? isInList : shared.has(key);
+
 /** Those that also mean something with Shift. */
 const sharedShifted = new Set<string>([commands.copyComments.key, commands.previousPlace.key]);
 
@@ -143,7 +147,7 @@ const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Press
 
   if (hasWalked || pressed) {
     stop(event);
-  } else if (isLetter(key) && !shared.has(key)) {
+  } else if (isLetter(key) && !isShared(key, list !== null)) {
     // The other letters act on the diff, which the reader is not in.
     event.stopPropagation();
   }

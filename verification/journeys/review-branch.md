@@ -726,9 +726,14 @@ Read Ctrl as ⌘ on macOS.
    change highlighted while a part of it is on screen. Press Ctrl+D until it is gone and expect the
    first change on screen. Press Shift+G and expect the real end of a long review, and Backspace to
    go back to the line you were at. Do the same with G G. Press G once, then V, and expect nothing.
-   Press G and D and expect the definition. Go to a comment, a match and a file with the keyboard
-   and press the same keys. Expect them to move through that list. Click a file in the tree and
-   press Ctrl+D. Expect the diff to move. On macOS, expect Ctrl and not ⌘ for half a page.
+   Press G and D and expect the definition. Press J to a change near the bottom, then Z Z. Expect
+   the change in the middle, and the next J to scroll only if it has to. Press Z once, then V, and
+   expect nothing. Do it at a match of a search, also with the keyboard in the list, and expect that
+   line in the middle. Do it at the first change and expect the start of the review, and at a change
+   longer than the screen and expect its start near the top. Go to a comment, a match and a file
+   with the keyboard and press the keys for half a page and for an end. Expect them to move through
+   that list. Click a file in the tree and press Ctrl+D. Expect the diff to move. On macOS, expect
+   Ctrl and not ⌘ for half a page.
 6. Scroll into a file and press ?. Expect a picture of the keyboard, with what each key does alone,
    with Shift and with Ctrl. Press some of the keys on it and expect them to do that once it is
    closed. Press Escape, and expect the same line and the keys to work at once. Press ? twice and

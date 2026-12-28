@@ -263,6 +263,9 @@ export const stepChange = (model: Ready, direction: 1 | -1): Ready => ({
   sequence: model.sequence + 1,
 });
 
+export const centerChange = (model: Ready): Ready =>
+  stayPlaced(model, { ...model, act: 'center', sequence: model.sequence + 1 });
+
 export const scrollHalf = (model: Ready, direction: 1 | -1): Ready => ({
   ...model,
   act: 'half',

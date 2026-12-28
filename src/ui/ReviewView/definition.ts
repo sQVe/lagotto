@@ -404,6 +404,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   UncoveredDiff: {},
   WentBack: {},
   WentBackInDiff: {},
+  PressedCenter: {},
   /** Half a page down (1) or up (-1). */
   PressedHalf: { direction: Schema.Literals([1, -1]) },
   /** To the end of the diff (1) or its start (-1). */

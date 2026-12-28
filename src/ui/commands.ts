@@ -92,6 +92,7 @@ export const commands = {
     modified: false,
     shifted: true,
   },
+  center: { name: 'Center change', short: 'Center', key: 'z', modified: false, twice: true },
   halfDown: {
     name: 'Half a page down',
     short: 'Half a page down',

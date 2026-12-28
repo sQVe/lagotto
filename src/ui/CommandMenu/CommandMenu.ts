@@ -477,6 +477,7 @@ export const CommandMenu = Html.component({
       previousFile: runHotkey('previousFile', icons.farUp),
       nextPlace: runHotkey('nextPlace', icons.next),
       previousPlace: runHotkey('previousPlace', icons.back),
+      center: runHotkey('center', icons.fold),
       halfDown: runHotkey('halfDown', icons.down),
       halfUp: runHotkey('halfUp', icons.up),
       start: runHotkey('start', icons.farUp),

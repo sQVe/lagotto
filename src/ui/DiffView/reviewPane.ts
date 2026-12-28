@@ -102,6 +102,8 @@ export interface ReviewPane {
   /** Whether Space stays where it is, at a place that a list led to. */
   readonly stay: (stays: boolean) => void;
   readonly step: (direction: 1 | -1) => void;
+  /** Puts the current match or the highlighted change in the middle of the screen. */
+  readonly center: () => void;
   /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
   readonly half: (direction: 1 | -1) => void;
   /** Goes to the end of the review (1) or its start (-1). */

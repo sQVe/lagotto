@@ -463,6 +463,7 @@ const drawReview = (
       view.remember();
       view.visit(index);
     },
+    center: view.center,
     half: (direction: number) => {
       view.half(wayOf(direction));
     },
