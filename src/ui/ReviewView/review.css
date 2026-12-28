@@ -419,7 +419,7 @@
   place-items: center;
   padding: var(--space-6);
   pointer-events: none;
-  transition: opacity 150ms ease-out;
+  transition: opacity 100ms ease-out;
   view-transition-name: opening;
 
   &::before {
@@ -438,7 +438,7 @@
 }
 
 ::view-transition-old(opening) {
-  animation-duration: 150ms;
+  animation-duration: 100ms;
 }
 
 /* Only what is over the review fades out. The page under it takes clicks meanwhile. */

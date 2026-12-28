@@ -24,10 +24,10 @@ reduced motion the rows jump.
 
 When another branch opens or another base loads, a veil over the review fades in, and fades out once
 the other review is there. The code of another branch then fades in when its first screen is drawn.
-Each takes 150 ms. Without this, the window goes from gray to white to empty to code within a
-second, and that flashes. Code that takes more than a second shows piece by piece, so that a slow
-review says that it loads. Where the reader left the review, it waits up to two seconds for that
-place.
+Each takes 100 ms, as for dialogs. Without this, the window goes from gray to white to empty to code
+within a second, and that flashes. Code that takes more than a second shows piece by piece, so that
+a slow review says that it loads. Where the reader left the review, it waits up to two seconds for
+that place.
 
 Keys and clicks work meanwhile, so the browser must never fade the page itself, which would take the
 clicks. With another base, and when newer changes load, the code on screen stays until the new code

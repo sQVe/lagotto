@@ -160,7 +160,7 @@
 .canvas {
   position: absolute;
   inset-inline: 0;
-  transition: opacity 150ms ease-out;
+  transition: opacity 100ms ease-out;
 
   > .fileExtent {
     position: absolute;
