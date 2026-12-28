@@ -63,7 +63,8 @@ list to the next without closing the first. A dialog such as Settings keeps thos
 Shift makes the same key bigger or turns it around, so J goes to the next change and Shift+J to the
 next file. A letter with Shift is another key, and does nothing when the table does not name it.
 Backspace takes back each step to another file, because reading goes on from the place that was
-left. P does nothing.
+left. While Shift+J or Shift+K is held down nobody reads the files on the way, so one Backspace goes
+back to where the hold began. P does nothing.
 
 N goes to the next place in the list beside the diff and Shift+N to the previous one, as N goes to
 the next match in Vim. It is one key for every list, because the reader does the same in each. A

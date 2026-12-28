@@ -79,6 +79,34 @@ it.effect('goes back over each file that Shift+J went to, and no further', () =>
   }),
 );
 
+it.effect('one step back undoes all of a held Shift+J', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+    const held = ReviewMessage.HeldFileKey({ direction: 1 });
+
+    story.send(ReviewMessage.PressedNextFile());
+    story.send(ReviewMessage.PressedNextFile()).send(held);
+    expect(story.model).toMatchObject({ selected: 3, act: 'visit' });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 1, act: 'return' });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 0, beside: { back: [] } });
+  }),
+);
+
+it.effect('a held J that turns into Shift+J starts at the file it was in', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+    const held = ReviewMessage.HeldFileKey({ direction: 1 });
+
+    story.send(ReviewMessage.PressedNextFile()).send(ReviewMessage.PressedNextChange());
+    story.send(held).send(held);
+    expect(story.model).toMatchObject({ selected: 3 });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 1 });
+  }),
+);
+
 it.effect('a letter with Shift does nothing when no command uses it', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
