@@ -53,8 +53,8 @@ opened.
    the current one marked. Expect no branch without changes and none whose upstream is gone.
 2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
    “Opening” and its name in the middle of the faded window at once, then that review, with the
-   focus in the diff. Do the same from a branch without changes. Add a file there, press R and
-   expect it.
+   focus in the diff. Expect the review and then its code to fade in, without an empty or white
+   flash. Do the same from a branch without changes. Add a file there, press R and expect it.
 3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
    expect the list to close.

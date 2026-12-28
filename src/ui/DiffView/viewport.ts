@@ -727,6 +727,7 @@ export const viewport = (
       headers.refreshStates();
     },
     ready: returning.ready,
+    drawn: returning.drawn,
     findPage: written.find,
     show: announce.release,
     visit: move.visit,
