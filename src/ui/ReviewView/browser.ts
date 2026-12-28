@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Queue, Schema, Stream } from 'effect';
 import { Command } from 'effect/ui';
 
 import { latestCopy } from '../../kit/latestCopy.ts';
@@ -314,16 +314,49 @@ export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
   }),
 );
 
-/** The line that the keyboard is on in the list of a search, if it is on one. */
-export const ReadMatchRow = Command.make('ReadMatchRow', { args: {} }, () =>
-  Effect.sync(() => {
-    const { activeElement } = document;
-    const line = activeElement?.closest<HTMLElement>('.matchLine[data-row]');
+/** Says when the reader goes on, so that what they were told can go. */
+export const keyPresses = Stream.callback<typeof ReviewMessage.Type>(
+  Effect.fnUntraced(function* (queue) {
+    const signal = yield* Effect.abortSignal;
 
-    const pointed = line ? { row: Number(line.dataset['row']) } : {};
+    const pass = () => {
+      Queue.offerUnsafe(queue, ReviewMessage.PassedNotice());
+    };
 
-    return ReviewMessage.AskedMatch(pointed);
+    // Before the key does something that says something new.
+    globalThis.addEventListener('keydown', pass, { signal, capture: true });
   }),
+);
+
+/** The row that the keyboard is on in a list of lines, if it is on one. */
+const rowInList = () => {
+  const { activeElement } = document;
+  const line = activeElement?.closest<HTMLElement>('.matchLine[data-row]');
+
+  return line ? { row: Number(line.dataset['row']) } : {};
+};
+
+/** The line that the keyboard is on in the list of a search. */
+export const ReadMatchRow = Command.make('ReadMatchRow', { args: {} }, () =>
+  Effect.sync(() => ReviewMessage.AskedMatch(rowInList())),
+);
+
+/** The line that the keyboard is on in a list of places, to copy it. */
+export const ReadPlaceRow = Command.make('ReadPlaceRow', { args: {} }, () =>
+  Effect.sync(() => ReviewMessage.AskedPlaceRow(rowInList())),
+);
+
+export const CopyPlace = Command.make(
+  'CopyPlace',
+  { args: { text: Schema.String, name: Schema.String } },
+  ({ text, name }) =>
+    Effect.tryPromise(() => latestCopy(navigator.clipboard.writeText(text))).pipe(
+      Effect.match({
+        onSuccess: (isCopied) =>
+          isCopied ? ReviewMessage.CopiedPlace({ name }) : ReviewMessage.NotedCopy(),
+        onFailure: () => ReviewMessage.FailedCopy(),
+      }),
+    ),
 );
 
 /** In a narrow window, the area lies over the rest of the review, or over the list of files. */

@@ -65,6 +65,8 @@ export const commentSubjects = ({
   readonly aboutSelected: () => Promise<About | undefined>;
   /** What is selected, or else the current change. */
   readonly aboutHere: () => Promise<About | undefined>;
+  /** What is selected in each file, or else the current change, also in files without comments. */
+  readonly aboutPlaces: () => Promise<readonly About[]>;
   /** What is at these lines, which an older version of the review had too. */
   readonly aboutAgain: (asked: Asked) => About | undefined;
   readonly pageOf: (about: About) => Promise<Block | undefined>;
@@ -87,11 +89,15 @@ export const commentSubjects = ({
     return last && covered && { index: last.index, covered, first: { block: first, row: 0 }, last };
   };
 
-  const aboutSelectedRows = () => {
+  const aboutSelectedRows = (left: ReadonlySet<number>) => {
     const parts = selected();
     const text = parts.find((part) => part.kind === 'prose');
 
     return aboutRows((row, index) => {
+      if (left.has(index)) {
+        return false;
+      }
+
       const passage = documents.loaded.get(index)?.passages.get(row);
       const isIn = text !== undefined && passage?.rows === text.rows;
       const hasText = isIn && passage.line >= text.first && passage.line <= text.last;
@@ -145,26 +151,26 @@ export const commentSubjects = ({
         );
   };
 
-  const aboutSelectedCode = () => {
+  const aboutSelectedCode = (left: ReadonlySet<number>) => {
     const parts = selected().filter((part) => part.kind === 'code');
     const pages = new Set(parts.flatMap((part) => part.pages));
-    const drawn = blocks().filter(({ page, rows }) => rows !== undefined && pages.has(page));
+    const coded = blocks().filter(({ page, rows }) => rows !== undefined && pages.has(page));
+    const drawn = coded.filter(({ index }) => !left.has(index));
 
     return aboutCode(parts, drawn);
   };
 
-  /** A comment is about one file, so take the first one that is selected. */
-  const aboutSelected = async (): Promise<About | undefined> => {
-    if (blocks()[0]?.file.unchanged === true) {
-      return undefined;
-    }
-
-    const inRows = aboutSelectedRows();
-    const inCode = await aboutSelectedCode();
+  /** The part that is selected in the first file that has some, without those to leave out. */
+  const aboutFirst = async (left: ReadonlySet<number> = new Set()): Promise<About | undefined> => {
+    const inRows = aboutSelectedRows(left);
+    const inCode = await aboutSelectedCode(left);
     const isFirst = (inRows?.last.top ?? Infinity) < (inCode?.last.top ?? Infinity);
 
     return isFirst ? inRows : inCode;
   };
+
+  const aboutSelected = async () =>
+    blocks()[0]?.file.unchanged === true ? undefined : aboutFirst();
 
   /** What a comment on the current change would be about. */
   const aboutCurrent = async (): Promise<About | undefined> => {
@@ -194,6 +200,22 @@ export const commentSubjects = ({
   };
 
   const aboutHere = () => (selected().length > 0 ? aboutSelected() : aboutCurrent());
+
+  const aboutEach = async (found: readonly About[] = []): Promise<readonly About[]> => {
+    const next = await aboutFirst(new Set(found.map(({ index }) => index)));
+
+    return next ? aboutEach([...found, next]) : found;
+  };
+
+  const aboutPlaces = async () => {
+    if (selected().length > 0) {
+      return aboutEach();
+    }
+
+    const current = await aboutCurrent();
+
+    return current ? [current] : [];
+  };
 
   const aboutAgain = ({ index, covered }: Asked): About | undefined => {
     const inFile = blocks().filter((block) => block.index === index);
@@ -247,5 +269,5 @@ export const commentSubjects = ({
     return search(place);
   };
 
-  return { aboutSelected, aboutHere, aboutAgain, pageOf };
+  return { aboutSelected, aboutHere, aboutPlaces, aboutAgain, pageOf };
 };

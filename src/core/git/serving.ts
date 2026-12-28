@@ -551,5 +551,6 @@ export const serve = Effect.fn('serve')(function* (captured: Captured) {
     findName,
     findUnchanged: unchanged.find,
     openUnchanged: unchanged.open,
+    readUnchanged: unchanged.read,
   };
 });

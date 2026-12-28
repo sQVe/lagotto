@@ -348,7 +348,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
       yield* play.click(HtmlLocator.role('option', { name: /^Hotkeys…/u }));
-      yield* play.type(search, 'clipboard');
+      yield* play.type(search, 'snippet');
       yield* play.expect(options).toHaveCount(1);
       yield* play.expect(names).toHaveText('Copy selection');
     }),

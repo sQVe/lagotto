@@ -93,23 +93,29 @@ it.effect('reports a new menu and a failed copy', () =>
 );
 
 it.effect.each([
-  [{ marked: 'none', commentable: false, named: false }, ['Copy', 'Open in editor']],
+  [
+    { marked: 'none', commentable: false, named: false },
+    ['Copy', 'Copy with place', 'Open in editor'],
+  ],
   [
     { marked: 'none', commentable: false, named: true },
-    ['Copy', 'Open in editor', 'Show definition and uses'],
+    ['Copy', 'Copy with place', 'Open in editor', 'Show definition and uses'],
   ],
   [
     { marked: 'some', commentable: false, named: false },
-    ['Copy', 'Open in editor', 'Mark selected lines as viewed'],
+    ['Copy', 'Copy with place', 'Open in editor', 'Mark selected lines as viewed'],
   ],
   [
     { marked: 'viewed', commentable: false, named: false },
-    ['Copy', 'Open in editor', 'Mark selected lines as not viewed'],
+    ['Copy', 'Copy with place', 'Open in editor', 'Mark selected lines as not viewed'],
   ],
-  [{ marked: 'none', commentable: true, named: false }, ['Copy', 'Open in editor', 'Comment']],
+  [
+    { marked: 'none', commentable: true, named: false },
+    ['Copy', 'Copy with place', 'Open in editor', 'Comment'],
+  ],
   [
     { marked: 'viewed', commentable: true, named: false },
-    ['Copy', 'Open in editor', 'Comment', 'Mark selected lines as not viewed'],
+    ['Copy', 'Copy with place', 'Open in editor', 'Comment', 'Mark selected lines as not viewed'],
   ],
 ] as const)('offers what a selection of %o can do', ([selection, labels]) =>
   Effect.gen(function* () {
@@ -129,9 +135,9 @@ it.effect.each([
 );
 
 it.effect.each([
-  [false, false, ['Copy']],
-  [true, false, ['Copy', 'Comment']],
-  [true, true, ['Copy', 'Show definition and uses', 'Comment']],
+  [false, false, ['Copy', 'Copy with place']],
+  [true, false, ['Copy', 'Copy with place', 'Comment']],
+  [true, true, ['Copy', 'Copy with place', 'Show definition and uses', 'Comment']],
 ] as const)(
   'beside the diff, a selection with room for a comment (%s) and on a name (%s) offers %o',
   ([commentable, named, labels]) =>

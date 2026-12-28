@@ -58,6 +58,7 @@ export const drawAlerts = (
     gone,
     baseNotice,
     copyFailed,
+    told,
   }: Ready,
 ): Drawn<HTMLDivElement, 'div'> => {
   const drawProblem = (text: string | undefined, close: typeof ReviewMessage.Type) =>
@@ -99,6 +100,11 @@ export const drawAlerts = (
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
+  const news =
+    told === undefined
+      ? null
+      : h.p.key(told).class('alert', 'calm').attr('role', 'status').children(told);
+
   const deleted = drawDeleted(h, justDeleted, {
     undo: ReviewMessage.PressedUndoDelete(),
     close: ReviewMessage.ClosedDeleted(),
@@ -107,7 +113,9 @@ export const drawAlerts = (
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
   const problems = [...saving, wrongSearch, wrongEditor, failedLoad, unkept];
 
-  return h.div.class('alerts').children(...problems, deleted, copyFailure, otherBase, goneFile);
+  return h.div
+    .class('alerts')
+    .children(...problems, deleted, copyFailure, news, otherBase, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>

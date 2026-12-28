@@ -6,6 +6,7 @@ import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import {
   commentedFile,
+  Covered,
   layouts,
   noFile,
   ReadingPlace,
@@ -14,6 +15,7 @@ import {
 } from '../../core/review.ts';
 import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { Act } from './acts.ts';
+import type { Asked } from './comments/about.ts';
 import { fileLeft } from './kept/fileLeft.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
@@ -222,6 +224,11 @@ const Messages = UiSchema.TaggedEnum({
   PressedEscape: {},
   /** Where the reader was when asked: a line of the new version of a file. */
   LocatedLine: { index: Schema.Int, line: Schema.Int },
+  /** What the reader wants to copy with its place, in the version of the review that shows. */
+  FoundPlaces: {
+    version: Schema.Int,
+    places: Schema.Array(Schema.Struct({ index: Schema.Int, covered: Covered })),
+  },
   /** The name that the reader asked about, or nothing when there is none where they are. */
   AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
@@ -265,7 +272,7 @@ const isSameMarks = (a: Given, b: Given) => {
 
 type Send = (message: typeof Messages.Type) => void;
 
-const reportTo = (send: Send, putOff: (index?: number) => void) => ({
+const reportTo = (send: Send, version: number, putOff: (index?: number) => void) => ({
   putOff,
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
@@ -329,6 +336,9 @@ const reportTo = (send: Send, putOff: (index?: number) => void) => ({
   },
   located: (index: number, line: number) => {
     send(Messages.LocatedLine({ index, line }));
+  },
+  placed: (places: readonly Asked[]) => {
+    send(Messages.FoundPlaces({ version, places }));
   },
   named: (at: typeof NameSpot.Type | undefined, wentOn: boolean) => {
     send(Messages.AskedName({ at, wentOn }));
@@ -467,6 +477,7 @@ const drawReview = (
       view.foldAll(false);
     },
     copy: view.copy,
+    copyPlace: view.copyPlace,
     fileComment: view.fileComment,
     showNote: (index: number) => {
       if (noteId !== undefined) {
@@ -668,7 +679,7 @@ export const RenderDiff = Mount.makeStream(
             node,
             readers,
             given,
-            reportTo(send, (index) => {
+            reportTo(send, given.version, (index) => {
               const file = index === undefined ? undefined : given.files[index];
 
               if (file) {

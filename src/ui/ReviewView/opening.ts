@@ -282,6 +282,8 @@ export const openReview = ({
     folders: { open: false, closed: false },
     foldFolders: { closed: false, sequence: 0 },
     copyFailed: false,
+    copying: undefined,
+    told: undefined,
     paused: undefined,
     editorProblem: undefined,
     copyable: false,

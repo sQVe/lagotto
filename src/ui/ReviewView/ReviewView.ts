@@ -84,6 +84,7 @@ import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
+import { copyingUpdates, passingOf } from './updates/copying/copying.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { namingUpdates, shownName } from './updates/naming.ts';
@@ -168,6 +169,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...markingUpdates,
     ...sortingUpdates,
     ...commentingUpdates,
+    ...copyingUpdates,
     ...choosingUpdates,
     ...choosingBaseUpdates,
     ...loadingUpdates,
@@ -228,6 +230,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
+              FoundPlaces: (found) => ReviewMessage.FoundPlaces({ ...found, by: 'diff' }),
               OfferedCopy: ({ available }) => ReviewMessage.OfferedCopy({ available }),
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
@@ -522,6 +525,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               ReviewMessage.PickedChoices({ changes: { hideAlso: [pattern] } }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             CopiedBeside: () => ReviewMessage.CopiedBeside(),
+            CopiedPlace: () => ReviewMessage.PressedCopyPlace(),
+            CopiedPlaceBeside: () => ReviewMessage.PressedCopyPlaceBeside(),
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
             NamedSelection: () => ReviewMessage.PressedName(),
@@ -710,9 +715,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       Stream.callback<never>(() => Effect.map(Effect.abortSignal, silenceLetters)),
     );
 
+    const passes = passingOf(model);
+
     return [
       ...(visible ? [looks] : []),
       ...(model.choices.letters ? [] : [silence]),
+      ...passes,
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.since ? [] : [finds]),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
@@ -744,6 +752,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.reviewComment, ReviewMessage.RequestedReviewComment()),
           ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),
           ...hotkey(commands.comment, ReviewMessage.PressedComment()),
+          ...hotkey(commands.copyPlace, ReviewMessage.PressedCopyPlace()),
+          ...hotkey(commands.copyComments, ReviewMessage.PressedCopyComments()),
           ...undo,
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.queue, ReviewMessage.ToggledReview({})),

@@ -25,6 +25,7 @@ export const Act = Schema.Literals([
   'collapseAll',
   'expandAll',
   'copy',
+  'copyPlace',
   'comment',
   'fileComment',
   'leaveNote',

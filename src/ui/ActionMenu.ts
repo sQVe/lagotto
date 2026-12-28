@@ -69,6 +69,8 @@ const Events = UiSchema.TaggedEnum({
   CopiedSelection: {},
   /** Copies what is selected beside the diff. */
   CopiedBeside: {},
+  CopiedPlace: {},
+  CopiedPlaceBeside: {},
   CommentedBeside: {},
   MarkedSelection: {},
   CommentedFile: { index: Schema.Int },
@@ -94,6 +96,8 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['beside', (index) => Events.OpenedBeside({ index })],
   ['editor', (index) => Events.PickedEditor({ index })],
   ['editorAtLines', () => Events.PickedEditor({})],
+  ['copyPlace', () => Events.CopiedPlace()],
+  ['copyPlaceBeside', () => Events.CopiedPlaceBeside()],
   ['comment', () => Events.CommentedSelection()],
   ['commentBeside', () => Events.CommentedBeside()],
   ['names', () => Events.NamedSelection()],
@@ -307,6 +311,8 @@ const folderActions = (marked: Marked) => [
 
 const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
+const place = { label: commands.copyPlace.name, keys: keysOf(commands.copyPlace) };
+
 const names = { label: commands.names.name, keys: keysOf(commands.names) };
 
 const selectionActions = (index: number) => {
@@ -330,7 +336,7 @@ const selectionActions = (index: number) => {
   const onName = named ? [{ value: 'names', ...names }] : [];
 
   return [
-    { actions: [copy] },
+    { actions: [copy, { value: 'copyPlace', ...place }] },
     { actions: [editor, ...onName, ...(commentable ? [comment] : []), ...onChanged] },
   ];
 };
@@ -345,6 +351,7 @@ const asideActions = (index: number) => {
     {
       actions: [
         copy,
+        { value: 'copyPlaceBeside', ...place },
         ...(named ? [{ value: 'namesBeside', ...names }] : []),
         ...(commentable ? [comment] : []),
       ],

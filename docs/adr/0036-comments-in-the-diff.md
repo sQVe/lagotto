@@ -75,6 +75,9 @@ too, so that Markdown left open in one comment cannot take in the next. Show �
 the name of a file, because what follows it would read as text of its own. Keep the rest of the name
 exact, so that it can be found. Shorten long code and say by how much.
 
+Copy one comment, or code without a comment, in the same form. Only a copy of all comments counts as
+handing them over, because a reader copies one place to ask about it.
+
 Keep a comment in the list, and in the copied text, when its file leaves the review. The reader
 would otherwise not notice that it is gone. Show it last, with the code it was about in the copied
 text. Let the reader delete it there, because the diff has no place for it, and a file often leaves

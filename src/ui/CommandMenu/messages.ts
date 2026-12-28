@@ -25,6 +25,8 @@ export const HotkeyCommand = Schema.Literals([
   'editor',
   'load',
   'copy',
+  'copyPlace',
+  'copyComments',
   'beside',
   'backInDiff',
   'since',

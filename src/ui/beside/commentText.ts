@@ -1,5 +1,5 @@
 import type { LineRange } from '../../core/lineRanges.ts';
-import type { Code, ShownComment, ShownLinesComment } from '../../core/review.ts';
+import type { Code, Covered, ShownComment, ShownLinesComment } from '../../core/review.ts';
 import { codeSpan, fence, languageOf, longestLine } from './fences.ts';
 
 type Comment = typeof ShownComment.Type;
@@ -44,7 +44,7 @@ const nameCharacters = (ranges: readonly LineRange[], [from, to]: readonly [numb
 
 /** A line that an editor can open after the name of the file, or else a note about the lines. */
 const placeOf = (
-  comment: Exclude<Comment, { kind: 'review' }>,
+  comment: { readonly kind: 'file' } | ({ readonly kind: 'lines' } & typeof Covered.Type),
 ): { line?: string; note?: string } => {
   if (comment.kind === 'file') {
     return { note: 'whole file' };
@@ -90,7 +90,14 @@ const describeChange = (file: File | undefined, isChanged: boolean, gone: string
     : [gone];
 
 /** The part of a heading after the number, such as “`src/a.ts:10:3-6`” or “`src/a.ts` (old 12)”. */
-const describePlace = (comment: Comment, file: File | undefined, gone: string) => {
+const describePlace = (
+  comment:
+    | Pick<Extract<Comment, { kind: 'review' }>, 'kind'>
+    | Pick<Extract<Comment, { kind: 'file' }>, 'kind' | 'path'>
+    | Omit<LinesComment, 'id' | 'text' | 'index'>,
+  file: File | undefined,
+  gone: string,
+) => {
   if (comment.kind === 'review') {
     return 'The whole review';
   }
@@ -142,7 +149,7 @@ const quoteSelected = (selected: Code['new'], language: string) => {
 };
 
 const quoteCode = (
-  { lines, under, characters }: LinesComment,
+  { lines, under, characters }: typeof Covered.Type,
   code: Code,
   language: string,
 ): readonly string[] => {
@@ -192,6 +199,35 @@ const quoteText = (text: string) =>
     .split('\n')
     .map((line) => (line === '' ? '>' : '> ' + line))
     .join('\n');
+
+/** A part of a file with its code, to paste into a question. The question goes below it. */
+export const placeText = (
+  covered: typeof Covered.Type,
+  file: File,
+  code: Code,
+): { readonly name: string; readonly text: string } => {
+  const { line, note } = placeOf({ kind: 'lines', ...covered });
+  const name = line === undefined ? file.path + ' (' + note + ')' : file.path + ':' + line;
+  const described = describePlace({ kind: 'lines', ...covered }, file, '');
+  const quoted = quoteCode(covered, code, languageOf(file.path));
+
+  return { name, text: [described, ...quoted].join('\n\n') + '\n\n' };
+};
+
+/** One comment as it is among the others, without a number. */
+export const oneCommentText = (
+  comment: Comment,
+  { files, code, ...review }: Review,
+): { readonly name: string; readonly text: string } => {
+  const file = comment.kind === 'review' ? undefined : files[comment.index];
+  const quoted = comment.kind === 'lines' ? quoteSubject(comment, file, code.get(comment.id)) : [];
+  const place = describePlace(comment, file, describeAbsence(review));
+
+  return {
+    name: 'the comment',
+    text: [place, ...quoted, quoteText(comment.text)].join('\n\n') + '\n',
+  };
+};
 
 /** The comments as Markdown, to hand to whoever makes the changes. */
 export const commentText = (

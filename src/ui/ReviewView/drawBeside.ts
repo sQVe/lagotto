@@ -64,6 +64,7 @@ const drawFile = (h: H, model: Ready) => {
       SkippedFile: () => undefined,
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
+      FoundPlaces: (found) => ReviewMessage.FoundPlaces({ ...found, by: 'beside' }),
       LocatedLine: (located) =>
         ReviewMessage.LocatedBeside({ index: located.index, line: located.line }),
       AskedName: ({ at, wentOn }) =>
@@ -153,6 +154,8 @@ const drawUnchanged = (h: H, model: Ready) => {
       SkippedFile: () => undefined,
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
+      FoundPlaces: (found) =>
+        ReviewMessage.FoundPlaces({ ...found, by: 'beside', path: place.path }),
       LocatedLine: () => undefined,
       AskedName: ({ at, wentOn }) => ReviewMessage.AskedName({ at: nameIn([place], at), wentOn }),
       MarkedLines: () => undefined,
@@ -244,15 +247,15 @@ const drawBesideButtons = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => 
         .children(drawIcon(h, icons.comment))
     : null;
 
-  const copyTip = copied ? 'Copied ' + plural(count, 'comment') : 'Copy all comments';
+  const copyTip = copied ? 'Copied ' + plural(count, 'comment') : commands.copyComments.name;
   const copyIcon = copied ? icons.check : icons.copy;
 
   const copy =
     isListing && count > 0
       ? button(h, 'icon', ReviewMessage.PressedCopyComments())
           .key('copy')
-          .attr('aria-label', 'Copy all comments')
-          .attrs(tip(copyTip))
+          .attr('aria-label', commands.copyComments.name)
+          .attrs(tip(copyTip, undefined, keysOf(commands.copyComments)))
           .children(drawIcon(h, copyIcon))
       : null;
 
@@ -349,6 +352,7 @@ export const drawBeside = (
         shown: ReviewMessage.PressedShowInDiff(),
         whole: ReviewMessage.TurnedWholeBeside({ index }),
         named: ReviewMessage.PressedNameBeside(),
+        copied: ReviewMessage.PressedCopyPlaceBeside(),
         next: ReviewMessage.SteppedBeside({ direction: 1 }),
         previous: ReviewMessage.SteppedBeside({ direction: -1 }),
         halfDown: ReviewMessage.PressedHalfBeside({ direction: 1 }),

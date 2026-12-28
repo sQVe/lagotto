@@ -3,7 +3,7 @@ import type { Buffer } from 'node:buffer';
 import { eachLine } from './whitespace.ts';
 
 /** The lines of both versions of a file. */
-interface Versions {
+export interface Versions {
   readonly old: readonly string[];
   readonly new: readonly string[];
 }

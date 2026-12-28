@@ -1228,10 +1228,16 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    says. Expect no heading without files. Expect Clear the rest grey while every file in Files is
    viewed in part, and Put back files not read grey while Done has only viewed files. Group files by
    kind, right-click Code and expect only the actions for folders.
-9. In Electron, misspell a word in a comment, wait for its red line and right-click it. Expect the
-   system’s menu with suggestions, Cut, Copy and Paste. Pick a suggestion and expect it in the
-   comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and
-   expect Cut and Copy grey and Paste to work. Right-click a file header, and expect only our menu.
+9. Go to a change with J and press Y. Expect a message with its path and line numbers until the next
+   key, and in the clipboard the same place and its code, with an empty line below. Repeat with a
+   few selected lines, a removed line, a deleted file, an unchanged file beside the diff, a row of
+   the text search, a row of a definition and a comment in the list. Expect the diff to stay where
+   it is. Press Y on a picture and expect “Nothing to copy here.” Press Shift+Y and expect every
+   comment, and without comments “No comments to copy.”
+10. In Electron, misspell a word in a comment, wait for its red line and right-click it. Expect the
+    system’s menu with suggestions, Cut, Copy and Paste. Pick a suggestion and expect it in the
+    comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and
+    expect Cut and Copy grey and Paste to work. Right-click a file header, and expect only our menu.
 
 ## Read the tooltips
 
