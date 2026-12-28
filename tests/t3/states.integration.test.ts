@@ -115,7 +115,15 @@ it.live('finds the same repository on another computer, and does without one tha
 
     expect((yield* find).work).toEqual([
       { state: 'idle', folder: repository },
-      { state: 'works', elsewhere: { computer: 'laptop', repository: git, branch } },
+      {
+        state: 'works',
+        elsewhere: {
+          computer: 'laptop',
+          repository: git,
+          branch,
+          remote: 'github.com/sqve/lagotto',
+        },
+      },
     ]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );

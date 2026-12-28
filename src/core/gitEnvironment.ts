@@ -13,6 +13,8 @@ export const gitEnvironment = {
     GIT_GRAFT_FILE: undefined,
     GIT_CONFIG_PARAMETERS: undefined,
     GIT_CONFIG_COUNT: undefined,
+    // Nobody sees a question that Git asks in a terminal, and it would wait for an answer.
+    GIT_TERMINAL_PROMPT: '0',
     // Avoid locking the index for a refresh that could block the reader's Git commands.
     GIT_OPTIONAL_LOCKS: '0',
   },

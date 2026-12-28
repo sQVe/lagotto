@@ -13,13 +13,21 @@ export const WorkState = Schema.Literals(['asks', 'works', 'idle']);
 
 export type WorkState = typeof WorkState.Type;
 
+/** A branch that has no worktree here, but that another computer can have pushed. */
+export const AwayBranch = Schema.Struct({
+  repository: Schema.String,
+  branch: Schema.String,
+  /** The remote of the repository, by the name that it has on every computer. */
+  remote: Schema.String,
+});
+
+export type AwayBranch = typeof AwayBranch.Type;
+
 /** A thread of T3, by the worktree here or by the branch on another computer. */
 export const Work = Schema.Struct({
   state: WorkState,
   folder: Schema.optionalKey(Schema.String),
-  elsewhere: Schema.optionalKey(
-    Schema.Struct({ computer: Schema.String, repository: Schema.String, branch: Schema.String }),
-  ),
+  elsewhere: Schema.optionalKey(Schema.Struct({ computer: Schema.String, ...AwayBranch.fields })),
 });
 
 export type Work = typeof Work.Type;

@@ -5,7 +5,8 @@ import { Bases, NamedDefault, PickedBase } from './bases.ts';
 import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
 import { LineRanges, Lines } from './lineRanges.ts';
-import { FoundT3 } from './t3/work.ts';
+import { OpenedLast } from './opened/last.ts';
+import { AwayBranch, FoundT3 } from './t3/work.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
@@ -588,25 +589,6 @@ export const ListedBranches = Schema.Struct({
   before: Schema.optionalKey(Schema.String),
 });
 
-/** Reviews that the reader can go back to, the one opened last first. */
-export const OpenedLast = Schema.Struct({
-  reviews: Schema.Array(
-    Schema.Struct({
-      folder: Schema.String,
-      /** The branch, or the folder without one. */
-      name: Schema.String,
-      project: Schema.Struct({ name: Schema.String, path: Schema.String }),
-      /** When it was last opened, in milliseconds. */
-      opened: Schema.Finite,
-      /** Whether it changed since. */
-      isOutdated: Schema.Boolean,
-      /** Whether another branch is checked out there now. */
-      isMoved: Schema.optionalKey(Schema.Literal(true)),
-    }),
-  ),
-  now: Schema.Finite,
-});
-
 export class Reviews extends RpcGroup.make(
   /**
    * Without a folder, it is the one that the host was started with, or else the last review. Without a
@@ -751,6 +733,8 @@ export class Reviews extends RpcGroup.make(
     payload: { repositories: Schema.Array(Schema.String) },
     success: FoundT3,
   }),
+  /** Fetches a pushed branch and makes a worktree of it. Answers with its folder. */
+  Rpc.make('checkOut', { payload: AwayBranch, success: Schema.String, error: ReviewError }),
   /** Takes a code that the reader made in T3. */
   Rpc.make('connectT3', { payload: { code: Schema.String }, error: ReviewError }),
   Rpc.make('disconnectT3', { error: ReviewError }),

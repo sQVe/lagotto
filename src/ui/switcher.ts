@@ -5,13 +5,14 @@ import type { Html } from 'effect/ui/html';
 import { lastOpened, relevantBranches } from '../core/branchList.ts';
 import { ListedBranches } from '../core/review.ts';
 import type { ListedBranch, Repository, Review } from '../core/review.ts';
-import type { Work } from '../core/t3/work.ts';
+import type { AwayBranch, Work } from '../core/t3/work.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
-import { workOn } from './branchWork.ts';
+import { awayBranches, CheckingOut } from './branchWork/awayBranches.ts';
+import { workOn } from './branchWork/branchWork.ts';
 import { commands, openProjectName } from './commands.ts';
 
 type Project = typeof Repository.Type;
@@ -30,6 +31,7 @@ interface SwitcherDialog<M> extends Place {
   readonly entered: M;
   readonly closed: M;
   readonly picked: (folder: string) => M;
+  readonly pickedAway: (away: AwayBranch) => M;
   /** Fills the field with the name of a project. */
   readonly named: (name: string) => M;
   readonly turnedQuiet: M;
@@ -47,11 +49,12 @@ interface Working {
 
 type Listing = Pick<
   typeof Switcher.Type,
-  'found' | 'finding' | 'gaveUp' | 'query' | 'left' | 'showsQuiet' | 'problem'
+  'found' | 'finding' | 'gaveUp' | 'query' | 'left' | 'showsQuiet' | 'problem' | 'checkingOut'
 >;
 
 interface Rows<M> {
   readonly picked: (folder: string) => M;
+  readonly pickedAway: (away: AwayBranch) => M;
   readonly named: (name: string) => M;
   readonly turnedQuiet: M;
   readonly openedProject?: M | undefined;
@@ -137,6 +140,7 @@ export const Switcher = Schema.Struct({
   counted: Schema.Array(Schema.String),
   /** Whether a count is under way, and whether that began before the list opened again. */
   counting: Schema.Literals(['no', 'now', 'before']),
+  checkingOut: Schema.UndefinedOr(CheckingOut),
   /** Whether Enter came before the branches, so that the first one opens once they are known. */
   isEntered: Schema.Boolean,
 });
@@ -154,6 +158,7 @@ export const closedSwitcher: typeof Switcher.Type = {
   left: [],
   counted: [],
   counting: 'no',
+  checkingOut: undefined,
   isEntered: false,
 };
 
@@ -493,6 +498,47 @@ const listAdding = <M>(
 /** Until the host answers, the open project has no folder to act on. */
 const menuOf = (folder: string) => (folder === '' ? {} : { menu: menuForProject(folder) });
 
+/** The branches that only other computers have, which the reader can get. */
+const listAway = <M>(
+  { work, found, query, checkingOut }: Listing & Working,
+  { projects }: Place,
+  { pickedAway }: Rows<M>,
+  headingOf: (project: Project) => string,
+): PaletteGroup<M> => {
+  const words = wordsOf(query);
+  const asked = checkingOut?.problem === undefined ? checkingOut : undefined;
+
+  const rows = awayBranches(work, found).flatMap((away) => {
+    const { repository, branch: name } = away;
+    const project = projects.find(({ folder }) => folder === repository);
+    const status = workOn(work, { repository, folder: '', name });
+    const text = [name, project?.name, status?.says].join(' ').toLowerCase();
+    const isAsked = asked?.repository === repository && asked.branch === name;
+
+    // The reader can have removed the project since the branches were found.
+    if (project === undefined || words.some((word) => !text.includes(word))) {
+      return [];
+    }
+
+    const row = {
+      id: 'away\n' + repository + '\n' + name,
+      label: name,
+      name,
+      ...(!project.current && { note: headingOf(project), keepsNote: true }),
+      marks: { name: marksIn(name, words), note: [] },
+      icon: icons.branch,
+      status,
+      detail: isAsked ? 'Checking out…' : 'Check out here',
+      disabled: asked !== undefined,
+      message: pickedAway(away),
+    };
+
+    return [row];
+  });
+
+  return { name: 'On other computers', commands: rows };
+};
+
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
 export const listGroups = <M>(
   listing: Listing & Working,
@@ -542,7 +588,8 @@ export const listGroups = <M>(
     };
   };
 
-  const rendered = groups.map(drawGroup);
+  const away = listAway(listing, place, rows, headingOf);
+  const rendered = [...groups.map(drawGroup), ...(away.commands.length > 0 ? [away] : [])];
 
   const isBare = rendered.every(({ commands: listed }) => listed.length === 0);
   const saysHow = isBare && problem === undefined;
@@ -627,6 +674,7 @@ export const switcherDialog = <M>(
     entered,
     closed,
     picked,
+    pickedAway,
     named,
     turnedQuiet,
     openedProject,
@@ -639,7 +687,7 @@ export const switcherDialog = <M>(
   const { name } = commands.branches;
 
   const groups = drawn
-    ? listGroups(state, state, { picked, named, turnedQuiet, openedProject })
+    ? listGroups(state, state, { picked, pickedAway, named, turnedQuiet, openedProject })
     : [];
 
   // Without a list there is nothing to pick, so Enter waits for it.
@@ -649,6 +697,7 @@ export const switcherDialog = <M>(
     label: name,
     searches: 'Go to branch or project',
     nothing: describeNothing(state),
+    says: state.checkingOut?.problem,
     open,
     drawn,
     query,

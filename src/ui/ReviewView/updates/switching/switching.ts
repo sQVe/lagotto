@@ -1,31 +1,13 @@
 import { HtmlCommand } from 'effect/ui/html';
 
 import { firstBranch, isReady, isUnread, nextToCount, projectsOf } from '../../../switcher.ts';
-import { FadeSwitcher, FocusDiff, GoToEnd, WaitForProject } from '../../browser.ts';
+import { FadeSwitcher, GoToEnd, WaitForProject } from '../../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { CountLeft, FindBranches } from '../../host.ts';
-import { loadFolder } from '../../versions/loading.ts';
 import { placeOfReader } from '../../versions/newer.ts';
-
-export const goTo = (
-  model: Ready,
-  folder: string,
-): {
-  readonly model: Ready;
-  readonly run: readonly (
-    | ReturnType<typeof FadeSwitcher.make>
-    | ReturnType<typeof FocusDiff.make>
-    | ReturnType<typeof loadFolder>['run'][number]
-  )[];
-} => {
-  const closed = { ...model, switcher: { ...model.switcher, open: false } };
-  const { model: next, run } = loadFolder(closed, folder);
-  // Leaves a comment before it goes away with its review. That would hold back the next keys.
-  const leave = next === closed ? [] : [FocusDiff.make({})];
-
-  return { model: next, run: [FadeSwitcher.make({}), ...leave, ...run] };
-};
+import { gettingStill } from './checkingOut.ts';
+import { goTo } from './goTo.ts';
 
 const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
@@ -88,7 +70,14 @@ const goOn = (model: Ready) => {
 };
 
 const searchFor = (model: Ready, query: string) => {
-  const switcher = { ...model.switcher, query, isEntered: false, gaveUp: false };
+  const switcher = {
+    ...model.switcher,
+    query,
+    isEntered: false,
+    gaveUp: false,
+    checkingOut: gettingStill(model),
+  };
+
   const next = countNext({ ...model, switcher });
   const waits = waitForBefore({ ...model, switcher });
 
@@ -122,6 +111,7 @@ export const switchingUpdates = {
       counting: isCounting ? ('before' as const) : ('no' as const),
       showsQuiet: false,
       isEntered: false,
+      checkingOut: gettingStill(model, { isLeft: true }),
     };
 
     const next = findBranches({ ...model, switcher });

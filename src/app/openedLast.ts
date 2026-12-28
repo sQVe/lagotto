@@ -6,8 +6,8 @@ import { rename } from '../core/choices/choices.ts';
 import type { savedChoices } from '../core/choices/file.ts';
 import { nameRepository } from '../core/choices/repositories.ts';
 import { isStillIn, readName, readState } from '../core/git/worktrees/worktrees.ts';
+import type { OpenedLast } from '../core/opened/last.ts';
 import type { savedReviews } from '../core/openedReviews.ts';
-import type { OpenedLast } from '../core/review.ts';
 import type { Openings } from './openings.ts';
 
 type Visit = Effect.Success<ReturnType<typeof savedReviews>['read']>['latest'][number];
