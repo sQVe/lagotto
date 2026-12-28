@@ -8,7 +8,7 @@ import { keyHints } from '../keyboard/keyHints.ts';
 import { namedMenuGroup } from './menuGroup.ts';
 import { typeLetters } from './menuTyping.ts';
 
-type MenuAttributes = Readonly<Record<'data-menu', string>> &
+export type MenuAttributes = Readonly<Record<'data-menu', string>> &
   Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;
 
 interface Action {
@@ -46,6 +46,7 @@ const MenuKind = Schema.Literals([
   'selection',
   'aside',
   'branch',
+  'project',
 ]);
 
 type MenuKind = typeof MenuKind.Type;
@@ -71,6 +72,12 @@ export const menuForHeading = (path: string): MenuAttributes => ({
   'data-menu-path': path,
 });
 
+/** The menu of a project, with the folder that stands for it. */
+export const menuForProject = (folder: string): MenuAttributes => ({
+  'data-menu': 'project',
+  'data-menu-path': folder,
+});
+
 const localActions = new WeakMap<Pick<HTMLElement, 'dataset'>, () => void>();
 
 export const setMenu = (
@@ -92,7 +99,7 @@ export const setMenu = (
 export const OpenedMenu = Schema.Struct({
   kind: MenuKind,
   index: Schema.Int,
-  /** The path of a folder or a heading. */
+  /** The path of a folder or a heading, or the folder of a project. */
   path: Schema.optionalKey(Schema.String),
   /** Whether it is about what shows beside the diff. */
   aside: Schema.optionalKey(Schema.Literal(true)),

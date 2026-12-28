@@ -82,6 +82,35 @@ it.effect.each([
   }),
 );
 
+it.effect.each(['/.git', '/.bare'])('the menu of a project in the root copies %s as /', (path) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ActionMenu, props);
+    const menu = { kind: 'project' as const, index: 0, path, byKey: false, anchor };
+
+    story.send(ActionMenuMessage.OpenedMenu({ menu })).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action: 'projectPath' }));
+    story.emitted({ _tag: 'StartedCopy' });
+    story.expectExact(CopyText.make({ text: '/' }));
+    story.resolve(CopyText, ActionMenuMessage.CopiedText());
+  }),
+);
+
+it.effect('the menu of a project copies where it is, and leads to its settings', () =>
+  Effect.gen(function* () {
+    const folder = '/code/shop/.git';
+    const story = yield* Story.make(ActionMenu, props);
+    const menu = { kind: 'project' as const, index: 0, path: folder, byKey: false, anchor };
+
+    story.send(ActionMenuMessage.OpenedMenu({ menu })).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action: 'projectPath' }));
+    story.emitted({ _tag: 'StartedCopy' });
+    story.expectExact(CopyText.make({ text: '/code/shop' }));
+    story.resolve(CopyText, ActionMenuMessage.CopiedText());
+    story.send(ActionMenuMessage.PickedAction({ action: 'projectSettings' }));
+    story.emitted({ _tag: 'PickedProjectSettings', folder });
+  }),
+);
+
 it.effect('reports a new menu and a failed copy', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ActionMenu, props);

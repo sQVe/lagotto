@@ -8,6 +8,7 @@ import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
 import {
   CheckFont,
+  FadeSwitcher,
   FocusProject,
   FocusSetting,
   KeepFocus,
@@ -133,36 +134,46 @@ export const choosingUpdates = {
     model.state === 'ready' ? { ...model, fileProblem: undefined } : model,
   ),
   // The closed menu gives the focus back first, so that Settings can give it back to the same place.
-  RequestedSettings: ReviewDefinition.update('RequestedSettings', (context, asked) =>
-    context
-      .set(context.model)
-      .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked))),
-  ),
-  OpenedSettings: ReviewDefinition.update('OpenedSettings', (context, { page, setting }) => {
+  RequestedSettings: ReviewDefinition.update('RequestedSettings', (context, asked) => {
     const { model } = context;
+    const opens = HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked));
 
-    if (model.state !== 'ready') {
-      return model;
+    if (model.state !== 'ready' || !model.switcher.open) {
+      return context.set(model).run(opens);
     }
 
-    const { settings: before, repositories } = model;
-    const here = repositories.find(({ current }) => current)?.folder;
-
-    const settings = {
-      open: true,
-      page: page ?? before.page ?? ('appearance' as const),
-      // Who asks for a page from outside is about to change something for what is on screen.
-      scope: before.open || page === undefined ? undefined : here,
-    };
-
-    const { font } = model.choices;
-
-    const checks = font === '' ? [] : [CheckFont.make({ font })];
-
-    const focus = setting === undefined ? [] : [FocusSetting.make({ setting })];
-
-    return context.set({ ...model, settings }).run(...checks, ...focus);
+    return context
+      .set({ ...model, switcher: { ...model.switcher, open: false } })
+      .run(FadeSwitcher.make({}), opens);
   }),
+  OpenedSettings: ReviewDefinition.update(
+    'OpenedSettings',
+    (context, { page, setting, project }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { settings: before, repositories } = model;
+      const here = repositories.find(({ current }) => current)?.folder;
+
+      const settings = {
+        open: true,
+        page: page ?? before.page ?? ('appearance' as const),
+        // Who asks for a page from outside is about to change something for what is on screen.
+        scope: before.open || page === undefined ? undefined : (project ?? here),
+      };
+
+      const { font } = model.choices;
+
+      const checks = font === '' ? [] : [CheckFont.make({ font })];
+
+      const focus = setting === undefined ? [] : [FocusSetting.make({ setting })];
+
+      return context.set({ ...model, settings }).run(...checks, ...focus);
+    },
+  ),
   PickedScope: ReviewDefinition.update('PickedScope', (context, { scope }) => {
     const { model } = context;
 

@@ -19,7 +19,6 @@ import {
   hotkey,
   keysOf,
   onlyName,
-  openProjectName,
 } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { clearNames } from '../queue.ts';
@@ -36,6 +35,7 @@ import {
 import { listBases, whenRaised } from './basePicker.ts';
 import { describeFolding } from './describeFolding.ts';
 import { describeMoves } from './describeMoves.ts';
+import { describeProject } from './describeProject.ts';
 import { describeShowing } from './describeShowing.ts';
 import { ChangedFile, listFiles, pathIn } from './filePicker.ts';
 import { findCommands, findInList, whenUsable } from './findCommands.ts';
@@ -553,14 +553,7 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedBranch(),
     };
 
-    const openProject = {
-      label: openProjectName,
-      synonyms: synonyms.openProject,
-      icon: icons.folderOpen,
-      disabled: !h.props.picksFolders,
-      message: CommandMenuMessage.PickedOpenProject(),
-    };
-
+    const { openProject, projectSettings } = describeProject(h.props);
     const { foldFiles, foldFolders } = describeFolding(h.props);
 
     const openSetting = Struct.keys(foundSettings).map((setting) => ({
@@ -729,6 +722,7 @@ export const CommandMenu = Html.component({
         ...foldFolders,
         ...whenUsable(openProject),
         openSettings,
+        projectSettings,
         showHotkeys,
         ...openSetting,
         showComments,

@@ -1,9 +1,11 @@
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
 import { drawIcon } from '../icons/iconElement.ts';
 import { icons } from '../icons/icons.ts';
 import { keyHints } from '../keyboard/keyHints.ts';
+import type { MenuAttributes } from './contextMenu.ts';
 import { dialog, dialogFooter } from './dialog.ts';
 import { IgnoreHeldEnter } from './heldEnter.ts';
 import { RestPointer } from './restingPointer.ts';
@@ -37,6 +39,8 @@ interface PaletteCommand<M> {
   readonly opens?: boolean;
   readonly keys?: readonly string[];
   readonly disabled?: boolean;
+  /** Its right-click menu. */
+  readonly menu?: MenuAttributes | undefined;
   readonly message: M;
 }
 
@@ -44,6 +48,8 @@ export interface PaletteGroup<M> {
   readonly name: string;
   /** What a click on the name does, and what the name says it does. */
   readonly picked?: { readonly message: M; readonly says: string };
+  /** The right-click menu of the name. */
+  readonly menu?: MenuAttributes | undefined;
   readonly commands: readonly PaletteCommand<M>[];
 }
 
@@ -66,6 +72,8 @@ interface Palette<M> {
   readonly entered?: M | undefined;
   /** Leaves an inner list. */
   readonly back: M | undefined;
+  /** The window's right-click menu, which nobody can use outside an open dialog. */
+  readonly rightClick?: View.Node<M> | null;
 }
 
 // Every row is in the page, so a review of thousands of files would open slowly.
@@ -74,6 +82,14 @@ export const mostRows = 100;
 // The kit reports no pick when the label equals the typed text. A field cannot hold a line break, so
 // with one in front they always differ.
 const pickMark = '\n';
+
+/** Two groups can share a name, such as a project called Recent. */
+const keyGroups = <M>(groups: readonly PaletteGroup<M>[]) =>
+  groups.map((group, index) => {
+    const isTaken = groups.slice(0, index).some(({ name }) => name === group.name);
+
+    return { ...group, key: isTaken ? group.name + '\n' + index : group.name };
+  });
 
 export const commandPalette = <M>(
   h: Html.H<M>,
@@ -137,21 +153,23 @@ export const commandPalette = <M>(
   };
 
   const search = () => {
-    const matches = palette.groups.flatMap(({ name, commands }) =>
+    const keyed = keyGroups(palette.groups);
+
+    const matches = keyed.flatMap(({ key, commands }) =>
       commands.map((command) => ({
         ...command,
-        group: name,
-        id: command.id ?? name + '\n' + command.label,
+        group: key,
+        id: command.id ?? key + '\n' + command.label,
       })),
     );
 
     const found = matches.slice(0, mostRows);
     const hidden = matches.length - found.length;
     const commands = new Map(found.map((command) => [command.id, command]));
-    const headings = new Map(palette.groups.map(({ name, picked }) => [name, picked]));
+    const headings = new Map(keyed.map((group) => [group.key, group]));
 
-    const drawHeading = (name: string) => {
-      const picked = headings.get(name);
+    const drawHeading = (key: string) => {
+      const { name = key, picked } = headings.get(key) ?? {};
 
       return picked === undefined
         ? name
@@ -160,8 +178,6 @@ export const commandPalette = <M>(
             .attr('type', 'button')
             .attr('tabindex', '-1')
             .attrs(tip(picked.says))
-            // The field keeps the focus, so that the reader can type on.
-            .on('mousedown', () => undefined, { preventDefault: 'always' })
             .on('click', () => picked.message)
             .children(name);
     };
@@ -202,7 +218,7 @@ export const commandPalette = <M>(
             : parts
                 .item({ element: h.div, value })
                 .class('paletteItem')
-                .attrs(cutOff)
+                .attrs({ ...cutOff, ...command.menu })
                 .children(drawRow(command));
         };
 
@@ -214,6 +230,9 @@ export const commandPalette = <M>(
               parts
                 .groupLabel({ element: h.div, group: key })
                 .class('paletteHeading')
+                .attrs(headings.get(key)?.menu ?? {})
+                // The field keeps the focus, so that the reader can type on.
+                .on('mousedown', () => undefined, { preventDefault: 'always' })
                 .children(drawHeading(key)),
               items.map(({ value }) => drawItem(value)),
             ),
@@ -277,5 +296,7 @@ export const commandPalette = <M>(
   const content = palette.drawn ? search() : null;
   const hints = palette.drawn ? footer() : null;
 
-  return dialog(h, palette).class('palette').children(content, hints);
+  return dialog(h, palette)
+    .class('palette')
+    .children(content, hints, palette.rightClick ?? null);
 };

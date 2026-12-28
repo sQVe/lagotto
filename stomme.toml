@@ -368,6 +368,7 @@ imports = [
   "kit/icons",
   "kit/keyboard/keyHints",
   "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
   "kit/overlays/dialog",
   "kit/overlays/heldEnter",
   "kit/overlays/restingPointer",
@@ -1509,6 +1510,7 @@ imports = [
   "core/review",
   "kit/icons",
   "kit/overlays/commandPalette",
+  "kit/overlays/contextMenu",
   "kit/plural",
   "ui/commands",
 ]

@@ -5,8 +5,8 @@ import { HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { ColorCode } from '../DiffView/codeColors.ts';
-import { ReviewMessage } from './definition.ts';
+import { ColorCode } from '../../DiffView/codeColors.ts';
+import { ReviewMessage } from '../definition.ts';
 import { drawPlaces } from './drawPlaces.ts';
 
 const excerpt = ['', 'run', '();'] as const;

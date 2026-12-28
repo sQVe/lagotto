@@ -680,6 +680,38 @@ const projectsAt = (open: string) =>
     current: name === open,
   }));
 
+it.effect('keeps the menu of a project called Recent off the last branches', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const repositories = projectsAt('here').filter(({ current }) => current);
+
+    repositories.push({ folder: '/repos/there', name: 'Recent', path: '~/there', current: false });
+
+    const [one, two] = others.branches;
+    const seen = { at: 1, isOutdated: false };
+    const opened = one && two ? [{ ...one, seen }, two] : [];
+    const recent = { ...others, branches: opened };
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, repositories }));
+    scene.expectMount(ResizePanel({}));
+    scene.click(HtmlLocator.role('button', { name: /topic/u }));
+    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
+
+    for (const repository of ['/repos/here', '/repos/there']) {
+      const answer = repository === '/repos/here' ? { now: 0, branches: [] } : recent;
+
+      scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository, found: answer }));
+    }
+
+    expect(scene.all(Locator.className('paletteHeading'))).toHaveLength(2);
+    expect(scene.all(Locator.attr('data-menu-path', '/repos/there'))).toHaveLength(1);
+
+    scene.resolve(CountLeft, countedLeft('/work/a', 1));
+    scene.resolve(CountLeft, countedLeft('/work/b', 1));
+  }),
+);
+
 const startTwo = Effect.gen(function* () {
   const story = yield* Story.make(ReviewViewNoDeps, {});
 

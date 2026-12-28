@@ -12,7 +12,6 @@ import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
-import { ActionMenu } from '../ActionMenu.ts';
 import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { commands, commandTip, hotkey, keysOf, reloadKey, twoLetters } from '../commands.ts';
@@ -44,6 +43,7 @@ import { afterHotkey } from './afterHotkey.ts';
 import { describeProblem } from './choicesProblem.ts';
 import type { Message, Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
+import { drawActionMenu } from './drawActionMenu.ts';
 import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
 import {
   drawAlerts,
@@ -341,6 +341,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       return h.span.class('project').attr('data-short', isShort).children(name);
     });
 
+    const menu = drawActionMenu(h, model);
+
     // Another branch is another review, so nothing in it goes on from this one.
     const main = reviewRoot(h, model)
       .key([review.repository, review.folder, review.branch].join('\n'))
@@ -474,6 +476,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           named: (name) => ReviewMessage.PickedProject({ name }),
           turnedQuiet: ReviewMessage.TurnedQuiet(),
           openedProject: requestProject(h.props),
+          rightClick: menu.inSwitcher,
         }),
         settingsDialog(h, {
           ...model.settings,
@@ -499,62 +502,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           letters: choices.letters,
           closed: ReviewMessage.ClosedKeyboard(),
         }),
-        ActionMenu(h, {
-          // An open menu is about a file by its number, which another version gives to another file.
-          key: String(model.version),
-          onEmit: {
-            ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
-            TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
-            TurnedWholeBeside: ({ index }) => ReviewMessage.TurnedWholeBeside({ index }),
-            TurnedView: ({ index }) => ReviewMessage.TurnedView({ index }),
-            TurnedViewBeside: ({ index }) => ReviewMessage.TurnedViewBeside({ index }),
-            ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
-            ToggledViewedBeside: ({ index }) => ReviewMessage.ToggledViewed({ index, aside: true }),
-            PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
-            OpenedBeside: ({ index }) => ReviewMessage.OpenedBeside({ index }),
-            PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
-            ToggledReview: ({ _tag, ...about }) => ReviewMessage.ToggledReview(about),
-            PutOff: ({ _tag, ...about }) => ReviewMessage.PutOff(about),
-            PutBack: ({ files }) => ReviewMessage.MovedFiles({ files, to: 'files' }),
-            PickedClear: () => ReviewMessage.PickedClear(),
-            FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
-            HidFiles: ({ pattern }) =>
-              ReviewMessage.PickedChoices({ changes: { hideAlso: [pattern] } }),
-            CopiedSelection: () => ReviewMessage.CopiedSelection(),
-            CopiedBeside: () => ReviewMessage.CopiedBeside(),
-            CopiedPlace: () => ReviewMessage.PressedCopyPlace(),
-            CopiedPlaceBeside: () => ReviewMessage.PressedCopyPlaceBeside(),
-            CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
-            MarkedSelection: () => ReviewMessage.PickedLines(),
-            NamedSelection: () => ReviewMessage.PressedName(),
-            NamedBeside: () => ReviewMessage.PressedNameBeside(),
-            CommentedFile: ({ index }) => ReviewMessage.RequestedFileComment({ index }),
-            CommentedSelection: () => ReviewMessage.RequestedComment(),
-            OpenedMenu: () => ReviewMessage.CompletedNotice(),
-            StartedCopy: () => ReviewMessage.CompletedNotice(),
-            FailedCopy: () => ReviewMessage.FailedCopy(),
-          },
-          props: {
-            folder: review.folder,
-            paths: review.files.map(({ path }) => path),
-            branch: review.branch,
-            closed: model.closed,
-            shown: model.shown,
-            views: model.views,
-            shownBeside: model.shownBeside,
-            viewed: model.viewed,
-            deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
-            alone,
-            listed,
-            waiting,
-            queued: model.queue.map(({ index }) => index),
-            unread,
-            clearable: clearing,
-            selection,
-            folderFolds: model.folders,
-          },
-          fallback: () => h.span('Menus unavailable'),
-        }),
+        menu.inPage,
         drawAlerts(h, model),
       );
 
