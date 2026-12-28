@@ -6,9 +6,10 @@ import { Input } from 'effect/ui/kit';
 import { button } from '../kit/controls/button.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
+import { keyHints } from '../kit/keyboard/keyHints.ts';
 import { PressAgain } from '../kit/keyboard/pressAgain.ts';
 import { tip } from '../kit/overlays/Tooltip.ts';
-import { hotkeysPastMenu } from './commands.ts';
+import { commands, hotkeysPastMenu, keysOf } from './commands.ts';
 import { filterMenu } from './filterMenu.ts';
 import { HiddenBy } from './hiding.ts';
 
@@ -127,6 +128,11 @@ export const FileFilter = Html.component({
             .attrs(tip('Clear search'))
             .children(drawIcon(h, icons.clear));
 
+    const hint =
+      query === ''
+        ? keyHints(h, keysOf(commands.filterFiles)).class('searchHint').attr('aria-hidden', 'true')
+        : null;
+
     const menu = filterMenu(h, {
       ...h.props,
       open: model.open,
@@ -152,6 +158,7 @@ export const FileFilter = Html.component({
         .attr('autocomplete', 'off')
         .attr('spellcheck', 'false')
         .on('keydown', pressKey, { preventDefault: true }),
+      hint,
       clear,
       menu,
     );

@@ -405,9 +405,9 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 
 ## Go through a list
 
-1. Without a list, press N. Expect a message that says how to get one. Press /, search for a word
-   that is in several files and press Enter. Press N until it starts again at the first match, and
-   Shift+N to go back. Expect the marked row to follow and to stay in view.
+1. Without a list, press N. Expect a message that says how to get one. Press Ctrl+F, search for a
+   word that is in several files and press Enter. Press N until it starts again at the first match,
+   and Shift+N to go back. Expect the marked row to follow and to stay in view.
 2. Press Space at a match in a changed line. Expect the change marked as viewed and the diff to
    stay, also when that finishes the file. Press N and expect the next match. At a match in a line
    that did not change, expect “No change to mark here.” Press J, then Space, and expect the diff to
@@ -433,9 +433,11 @@ Use the same fixture, with a word that is in several files, on added, removed an
 2. Type a capital letter and expect only the matches with that capital. Type something with a dot or
    a bracket and expect just that text.
 3. Press Enter and expect the diff at the first match at or after the file you were in, and a count
-   such as “7 of 13”. Press Enter and Shift+Enter and expect the matches in turn, round and round.
-   Click a line and expect it to become the current one. Go to one in a closed file and in a viewed
-   one, and expect the file to open.
+   such as “7 of 13”. Expect the keyboard in the diff, and Enter and Shift+Enter there to go to the
+   matches in turn, round and round, also with Letter keys off. Hold Enter and expect one step.
+   Press Enter on a button in the diff and expect only what the button does. Click a line and expect
+   it to become the current one. Go to one in a closed file and in a viewed one, and expect the file
+   to open.
 4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
    field. Press J and K and expect the next and previous line, also with Caps Lock on. Press
    Backspace in the list. Expect the line that you were at before the first match.
@@ -443,10 +445,9 @@ Use the same fixture, with a word that is in several files, on added, removed an
    focus in the diff. Press Ctrl+F and expect the same search. Press Escape in the field and in the
    list, and expect the same as closing it. Run it from Ctrl+K too. Go to a match deep in a long
    change and close the search. Expect the diff to stay and that change to stay marked, K to go to
-   its start and Space to mark it. Do it again, but type other text before you close it. Press / in
-   the diff, type a word and press Enter at once. Expect the diff at the match, and J, V and
-   Backspace to act on it. Do it again with a word that is not there, and expect to stay in the
-   field. Expect / to type itself in the field, and to work on a keyboard that needs Shift for it.
+   its start and Space to mark it. Do it again, but type other text before you close it. Press
+   Ctrl+F, type a word and press Enter at once. Expect the diff at the match, and J, V and Backspace
+   to act on it. Do it again with a word that is not there, and expect to stay in the field.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
    colors. Expect no colors once the search is closed.
@@ -706,7 +707,12 @@ Read Ctrl as ⌘ on macOS.
    K, V and Space to go on without a stop. Read down a file, press Shift+J twice, then Backspace
    twice, and expect the line you were at. Press Shift+V and P and expect nothing.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
-   selected. Type j, k, n and p and expect them in the field.
+   selected. Type j, k, n and p and expect them in the field. Press / in the diff, in the tree and
+   in the area beside it. Expect the focus in the field that filters the files each time, with its
+   text selected, and / to type itself there. Expect the field to show the key only while it is
+   empty and without the focus. Close the sidebar and press /. Expect it open, with the focus in the
+   field. Make the window 600 pixels wide with a search open and press /. Expect the files in place
+   of the search. Expect / to work on a keyboard that needs Shift for it.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect Next change,
    Next file and Focus right, then clear the field and press Backspace for the first list. Press
    Ctrl+F there and expect no change behind the menu. Press J with Filter files open and expect

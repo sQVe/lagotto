@@ -26,14 +26,16 @@ const lineAt = ({
   return lines[matchAt(lines, at)?.row ?? 0];
 };
 
+export const showsSearch = ({ beside }: Pick<Ready, 'beside'>): boolean =>
+  beside.open && beside.place.kind === 'search';
+
 /** Marks the matches in the diff while the reader sees the search. */
 export const searchIn = ({
   found,
   at,
   beside,
 }: Pick<Ready, 'found' | 'at' | 'beside'>): { readonly search?: Search } => {
-  const isShown = beside.open && beside.place.kind === 'search';
-  const place = found && isShown ? matchAt(found.lines, at) : undefined;
+  const place = found && showsSearch({ beside }) ? matchAt(found.lines, at) : undefined;
 
   return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };

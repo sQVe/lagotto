@@ -15,15 +15,7 @@ import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
 import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
-import {
-  commands,
-  commandTip,
-  hotkey,
-  keysOf,
-  reloadKey,
-  twoLetters,
-  searchSlash,
-} from '../commands.ts';
+import { commands, commandTip, hotkey, keysOf, reloadKey, twoLetters } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { silenceLetters } from '../DiffView/letterKeys.ts';
 import { FileFilter } from '../FileFilter.ts';
@@ -90,7 +82,7 @@ import { namingUpdates, shownName } from './updates/naming.ts';
 import { openingProjectUpdates } from './updates/openingProject.ts';
 import { belongingIn, openingUnchangedUpdates, relatesOf } from './updates/openingUnchanged.ts';
 import { searchingUpdates } from './updates/searching.ts';
-import { searchingTextUpdates } from './updates/searchingText.ts';
+import { enteringOf, searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
 import { showingUpdates } from './updates/showing.ts';
 import { sinceUpdates } from './updates/since.ts';
@@ -718,6 +710,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ...(visible ? [looks] : []),
       ...(model.choices.letters ? [] : [silence]),
       ...passes,
+      ...enteringOf(model),
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.since ? [] : [finds]),
       relatesOf(model),
@@ -737,11 +730,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ),
           ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
           ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
-          ...hotkey(
-            commands.search,
-            ReviewMessage.RequestedSearch({ closes: true, returns: false }),
-          ),
-          ...hotkey(searchSlash, ReviewMessage.RequestedSearch({ closes: false, returns: true })),
+          ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
+          ...hotkey(commands.filterFiles, ReviewMessage.RequestedFilter()),
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),

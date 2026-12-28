@@ -217,7 +217,6 @@ export const openReview = ({
     found: undefined,
     at: 0,
     atMatch: false,
-    returns: false,
     waits: undefined,
     openMatches: [],
     searchProblem: undefined,

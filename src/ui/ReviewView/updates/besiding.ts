@@ -46,11 +46,10 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
   beside: change(model.beside),
 });
 
-/** An Enter in the search that waits for its answer goes with the search, and so does its way back. */
+/** An Enter in the search that waits for its answer goes with the search. */
 const hideBeside = (model: Ready): Ready => ({
   ...withBeside(model, (beside) => ({ ...beside, open: false })),
   waits: undefined,
-  returns: false,
 });
 
 /** The comments open at the file that the reader is in, until they choose another one. */

@@ -10,6 +10,7 @@ import { Submenu } from './submenus.ts';
 export const HotkeyCommand = Schema.Literals([
   'branches',
   'search',
+  'filterFiles',
   'nextChange',
   'previousChange',
   'nextFile',

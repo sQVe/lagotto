@@ -151,8 +151,8 @@ export const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
 /** The text that is selected in the diff, and whether the reader is in the field to search it. */
 export const ReadSelected = Command.make(
   'ReadSelected',
-  { args: { closes: Schema.Boolean, returns: Schema.Boolean } },
-  ({ closes, returns }) =>
+  { args: { closes: Schema.Boolean } },
+  ({ closes }) =>
     Effect.gen(function* () {
       if (document.activeElement?.matches('.textQuery') !== true) {
         ignoreTyping();
@@ -164,7 +164,7 @@ export const ReadSelected = Command.make(
       // What the reader typed stays when they come from there.
       const selected = isInField ? '' : selectedLine();
 
-      return ReviewMessage.PressedSearch({ again: closes && isInField, selected, returns });
+      return ReviewMessage.PressedSearch({ again: closes && isInField, selected });
     }),
 );
 
@@ -177,8 +177,8 @@ export const EnterMatches = Command.make('EnterMatches', { args: {} }, () =>
   Effect.sync(() => focusFirst('.matchList [tabindex="0"]')),
 );
 
-const enterField = () => {
-  const field = document.querySelector<HTMLInputElement>('.textQuery');
+const enterField = (selector: string) => {
+  const field = document.querySelector<HTMLInputElement>(selector);
 
   if (field && document.activeElement !== field) {
     field.focus();
@@ -186,18 +186,18 @@ const enterField = () => {
   }
 };
 
-/** Goes to the field for the text once it is drawn and the closed menu has let go of the focus. */
-export const EnterSearch = Command.make('EnterSearch', { args: {}, mode: 'switch' }, () =>
-  Effect.gen(function* () {
-    // At once when it can, because what the reader types next must not reach the diff.
-    yield* nextFrame;
-    enterField();
-    // The menu that asked for it can have taken the focus back.
-    yield* nextFrame;
-    enterField();
+/** Goes to a field once it is drawn and the closed menu has let go of the focus. */
+const enterDrawnField = Effect.fnUntraced(function* (selector: string) {
+  // At once when it can, because what the reader types next must not reach the diff.
+  yield* nextFrame;
+  enterField(selector);
+  // The menu that asked for it can have taken the focus back.
+  yield* nextFrame;
+  enterField(selector);
+});
 
-    return ReviewMessage.MovedFocus();
-  }),
+export const EnterSearch = Command.make('EnterSearch', { args: {}, mode: 'switch' }, () =>
+  Effect.as(enterDrawnField('.textQuery'), ReviewMessage.MovedFocus()),
 );
 
 /**
@@ -220,7 +220,7 @@ export const GoOnFromSearch = Command.make(
       }
 
       if (isHere) {
-        enterField();
+        enterField('.textQuery');
       }
 
       return ReviewMessage.MovedFocus();
@@ -341,6 +341,37 @@ export const keyPresses = (told: string): Stream.Stream<typeof ReviewMessage.Typ
     }),
   );
 
+const isInDiffItself = () => {
+  const { activeElement } = document;
+
+  return activeElement !== null && activeElement === document.querySelector('.detail .diff');
+};
+
+/**
+ * Enter on the diff, as in the field of the search. Buttons and comments in the diff keep the key.
+ * One long press counts once, also when it began in the field.
+ */
+export const diffEnters: Stream.Stream<typeof ReviewMessage.Type> = Stream.callback<
+  typeof ReviewMessage.Type
+>(
+  Effect.fnUntraced(function* (queue) {
+    const signal = yield* Effect.abortSignal;
+
+    const press = (event: KeyboardEvent) => {
+      const isModified = event.ctrlKey || event.metaKey || event.altKey;
+      const isTaken = event.defaultPrevented || event.repeat || event.isComposing;
+      const isEnter = event.key === 'Enter' && !isModified;
+
+      if (isEnter && !isTaken && isInDiffItself()) {
+        event.preventDefault();
+        Queue.offerUnsafe(queue, ReviewMessage.SteppedMatch({ back: event.shiftKey }));
+      }
+    };
+
+    document.addEventListener('keydown', press, { signal });
+  }),
+);
+
 /** The row that the keyboard is on in a list of lines, if it is on one. */
 const rowInList = () => {
   const { activeElement } = document;
@@ -384,6 +415,17 @@ const isCovered = () => {
 
   return document.elementFromPoint(left + 1, top + 1)?.closest('.beside') != null;
 };
+
+/** Goes to the field that filters the files, also when the area beside the diff lies over it. */
+export const EnterFilter = Command.make('EnterFilter', { args: {}, mode: 'switch' }, () =>
+  Effect.gen(function* () {
+    // What the reader types next must not reach the diff.
+    ignoreTyping();
+    yield* enterDrawnField('.searchQuery');
+
+    return isCovered() ? ReviewMessage.UncoveredDiff() : ReviewMessage.MovedFocus();
+  }),
+);
 
 /** Goes from the file list to the diff and on to the area beside it (1), or back (-1). */
 export const MoveToArea = Command.make(

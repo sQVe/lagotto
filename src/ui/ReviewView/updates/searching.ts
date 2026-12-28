@@ -1,6 +1,6 @@
 import { Outside } from '../../../core/hiddenFiles.ts';
 import { hidesSome, isSearching, narrow } from '../../narrowing.ts';
-import { FocusDiff, FocusList, FocusSearch, KeepFocus } from '../browser.ts';
+import { EnterFilter, FocusDiff, FocusList, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import { endSearch, openFile, refilter, settleFilter } from '../moving.ts';
 import { noFilter } from '../opening.ts';
@@ -20,6 +20,17 @@ export const searchingUpdates = {
     const next = settleFilter(found);
 
     return context.set(next).run(...searchesAfter(model, next));
+  }),
+  RequestedFilter: ReviewDefinition.update('RequestedFilter', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || model.choices.sidebar) {
+      return context.set(model).run(EnterFilter.make({}));
+    }
+
+    const { chosen, save } = choose(model, { sidebar: true });
+
+    return context.set(chosen).run(save, EnterFilter.make({}));
   }),
   PressedEnter: ReviewDefinition.update('PressedEnter', (context) => {
     const { model } = context;
