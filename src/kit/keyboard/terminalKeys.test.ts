@@ -10,6 +10,8 @@ class FakeField extends EventTarget {
   value: string;
   selectionStart: number | null;
   selectionEnd: number | null;
+  readonly clientWidth = 100;
+  scrollLeft = 0;
 
   constructor(value: string, start: number | null, end = start) {
     super();
@@ -36,16 +38,21 @@ class FakeField extends EventTarget {
   }
 }
 
+/** Every letter is 10 wide. */
+const pen = { font: '', measureText: (text: string) => ({ width: text.length * 10 }) };
+
 /** Presses a key in a field, and shows the text with a bar where the cursor is. */
 const press = (field: FakeField, key: string, held: Partial<KeyboardEvent> = {}) => {
   const page = Object.assign(new EventTarget(), {
     execCommand: (command: string) => {
       field.remove(command === 'forwardDelete');
     },
+    createElement: () => ({ getContext: () => pen }),
   });
 
   vi.stubGlobal('document', page);
   vi.stubGlobal('HTMLInputElement', FakeField);
+  vi.stubGlobal('getComputedStyle', () => ({ font: '10px sans-serif' }));
   watchTerminalKeys();
 
   const event = Object.assign(new Event('keydown', { cancelable: true }), {
@@ -111,4 +118,26 @@ test.each([
 
 test('leaves a field without a text cursor alone, such as a checkbox', () => {
   expect(press(new FakeField('on', null), 'w')).toEqual({ text: '|on', taken: false });
+});
+
+test.each([
+  ['Ctrl+W on the first word', 'w', 'x'.repeat(40), 0],
+  ['Ctrl+W on a later word', 'w', 'a'.repeat(20) + ' ' + 'x'.repeat(40), 160],
+  ['Ctrl+U', 'u', 'one ' + 'x'.repeat(40), 0],
+])('%s scrolls back to the cursor in a long text', (_name, key, before, scrolled) => {
+  const field = new FakeField(before + ' and more', before.length);
+
+  field.scrollLeft = before.length * 10 - 50;
+  press(field, key);
+
+  expect(field.scrollLeft).toBe(scrolled);
+});
+
+test('Ctrl+W leaves the text still while the cursor is in view', () => {
+  const field = new FakeField('a'.repeat(20) + ' two more', 24);
+
+  field.scrollLeft = 150;
+  press(field, 'w');
+
+  expect(field.scrollLeft).toBe(150);
 });

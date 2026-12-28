@@ -14,6 +14,23 @@ const run = (command: 'delete' | 'forwardDelete') => {
   document.execCommand(command);
 };
 
+/** Keys and Backspace scroll a field to the cursor, but a command that a script runs does not. */
+const showCursor = (field: HTMLInputElement) => {
+  const pen = document.createElement('canvas').getContext('2d');
+
+  if (!pen) {
+    return;
+  }
+
+  pen.font = getComputedStyle(field).font;
+
+  const { width } = pen.measureText(field.value.slice(0, field.selectionStart ?? 0));
+
+  if (width < field.scrollLeft) {
+    field.scrollLeft = Math.max(0, width - field.clientWidth / 2);
+  }
+};
+
 /** Deletes back to a place, or only what is selected, as Backspace does. */
 const deleteBack = (field: HTMLInputElement, startIn: (before: string) => number) => {
   const { selectionStart, selectionEnd, value } = field;
@@ -23,6 +40,7 @@ const deleteBack = (field: HTMLInputElement, startIn: (before: string) => number
   }
 
   run('delete');
+  showCursor(field);
 };
 
 const acts: Readonly<Record<string, (field: HTMLInputElement) => void>> = {
@@ -31,11 +49,6 @@ const acts: Readonly<Record<string, (field: HTMLInputElement) => void>> = {
   },
   u: (field) => {
     deleteBack(field, () => 0);
-
-    // The browser leaves a long text scrolled to where the cursor was.
-    if (field.selectionStart === 0) {
-      field.scrollLeft = 0;
-    }
   },
   d: () => {
     run('forwardDelete');

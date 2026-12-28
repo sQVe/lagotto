@@ -1,7 +1,6 @@
 import {
   cursorLineEnd,
   deleteCharForward,
-  deleteToLineStart,
   history,
   isolateHistory,
   redo,
@@ -109,37 +108,28 @@ const beforeDrawn = (view: EditorView, place: number) => {
   return Math.min(...starts);
 };
 
-/** Deletes back to a space, or joins the line to the one before when the cursor is at its start. */
-const deleteWord: Command = (view) => {
-  const { main } = view.state.selection;
-  const { from: lineStart, text } = view.state.doc.lineAt(main.from);
-  const before = text.slice(0, main.from - lineStart);
-  const back = before === '' ? Math.max(0, lineStart - 1) : lineStart + startOfWord(before);
-  const from = main.empty ? beforeDrawn(view, back) : main.from;
-
-  view.dispatch({
-    changes: { from, to: main.to },
-    selection: { anchor: from },
-    scrollIntoView: true,
-    userEvent: 'delete.backward',
-  });
-
-  return true;
-};
-
-/** Makes a deletion one step of the history. It would else join what was typed just before it. */
-const asOneStep =
-  (run: Command): Command =>
+/**
+ * Deletes back to a place in the line, or joins the line to the one before when the cursor is at its
+ * start. Each time is one step of the history, which would else join what was typed just before it.
+ */
+const deleteBack =
+  (startIn: (before: string) => number): Command =>
   (view) => {
-    const split = { annotations: isolateHistory.of('full') };
+    const { main } = view.state.selection;
+    const { from: lineStart, text } = view.state.doc.lineAt(main.from);
+    const before = text.slice(0, main.from - lineStart);
+    const back = before === '' ? Math.max(0, lineStart - 1) : lineStart + startIn(before);
+    const from = main.empty ? beforeDrawn(view, back) : main.from;
 
-    view.dispatch(split);
+    view.dispatch({
+      changes: { from, to: main.to },
+      selection: { anchor: from },
+      scrollIntoView: true,
+      userEvent: 'delete.backward',
+      annotations: isolateHistory.of('full'),
+    });
 
-    const isDone = run(view);
-
-    view.dispatch(split);
-
-    return isDone;
+    return true;
   };
 
 const enter = [endQuote, newLine].map((run) => ({ key: 'Enter', run, shift: run }));
@@ -149,8 +139,8 @@ const keys = keymap.of([
   { key: 'Backspace', run: deleteMarkupBackward },
   { key: 'Mod-z', run: undo, shift: redo, preventDefault: true },
   { key: 'Ctrl-y', run: redo, preventDefault: true },
-  { key: 'Ctrl-w', run: asOneStep(deleteWord), preventDefault: true },
-  { key: 'Ctrl-u', run: asOneStep(deleteToLineStart), preventDefault: true },
+  { key: 'Ctrl-w', run: deleteBack(startOfWord), preventDefault: true },
+  { key: 'Ctrl-u', run: deleteBack(() => 0), preventDefault: true },
   { key: 'Ctrl-d', run: deleteCharForward, preventDefault: true },
   { key: 'Ctrl-e', run: cursorLineEnd, preventDefault: true },
   ...standardKeymap,

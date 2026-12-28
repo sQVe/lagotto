@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { attachmentMarkdown } from '../../../../core/attachments/attachments.ts';
 import { markdownField } from './markdownField.ts';
 
 const doNothing = () => {};
@@ -12,6 +13,7 @@ class FakeElement extends EventTarget {
   readonly childNodes: FakeElement[] = [];
   readonly style = {};
   readonly attributes = [];
+  readonly dataset = {};
   parentNode: FakeElement | null = null;
 
   constructor(ownerDocument: FakePage, nodeType: number, nodeValue: string | null = null) {
@@ -45,6 +47,8 @@ class FakeElement extends EventTarget {
   appendChild(child: FakeElement) {
     this.insertBefore(child, null);
   }
+
+  append() {}
 
   getAttribute() {
     return null;
@@ -242,4 +246,14 @@ test.each([
   expect(field.text()).toBe(left);
   ask('historyUndo');
   expect(field.text()).toBe('Keep this ');
+});
+
+test('Ctrl+W deletes an attached picture whole, also with a space in its path', () => {
+  const path = '/home/me/My files/attachments/' + 'a'.repeat(32) + '/shot.png';
+  const picture = attachmentMarkdown({ path, isPicture: true });
+  const { field, press } = openAt('See ' + picture, 4 + picture.length);
+
+  press('w');
+
+  expect(field.text()).toBe('See ');
 });
