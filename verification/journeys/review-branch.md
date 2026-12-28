@@ -354,8 +354,9 @@ Use a branch in a project with files that it leaves alone.
 2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
    header and no Viewed checkbox. Expect the diff to stay where it is.
 3. Select a few lines. Expect no button to comment on them, and Copy to copy them. Select code in
-   the diff and then in this file. Open the View menu, press Escape and Ctrl+C, and expect the code
-   of this file.
+   the diff and then in this file, and expect both to stay marked. Open the View menu, press Escape
+   and Ctrl+C, and expect the code of this file. Press Escape here and expect only the code in the
+   diff marked.
 4. Open another one, then use the arrow. Expect the first file again.
 5. Pick a picture that did not change. Expect a message instead of its text.
 6. Scroll down in the open file. Edit another file in an editor and load the newer changes. Expect

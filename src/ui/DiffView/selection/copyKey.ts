@@ -7,16 +7,23 @@ interface Context {
   readonly copy: () => boolean;
 }
 
-/** The diff whose selection was painted last. Only that one has its selected text marked. */
-let latest: HTMLElement | undefined;
+/** The diffs in which something is selected. The reader selected in the last one last. */
+const chosen = new Set<HTMLElement>();
 
-/** Has to know each time that a diff paints its selection, or has none. */
+/** Has to know each time that the reader selected in a diff, or that nothing is selected there. */
 export const noteSelection = (diff: HTMLElement, isSelected: boolean): void => {
+  chosen.delete(diff);
+
   if (isSelected) {
-    latest = diff;
-  } else if (latest === diff) {
-    latest = undefined;
+    chosen.add(diff);
   }
+};
+
+/** The diff to read the selection from: the one with the focus, or else the latest. */
+export const chosenDiff = (): HTMLElement | undefined => {
+  const diffs = Array.from(chosen);
+
+  return diffs.find((diff) => diff.contains(document.activeElement)) ?? diffs.at(-1);
 };
 
 const isCopy = ({ ctrlKey, metaKey, key }: KeyboardEvent) => {
@@ -55,26 +62,18 @@ export const dropOwnText = (): void => {
  * with the focus goes first, and then the one that the reader selected in last.
  */
 export const watchCopy = ({ diff, signal, copy }: Context): void => {
+  // The window hears a key after the right-click menu, which copies for itself.
   const press = (event: KeyboardEvent) => {
     const isFree = isCopy(event) && !event.defaultPrevented && !isForBrowser(event);
 
-    if (isFree && !hasOwnText() && copy()) {
+    if (!isFree || chosenDiff() !== diff || hasOwnText()) {
+      return;
+    }
+
+    if (copy()) {
       event.preventDefault();
     }
   };
 
-  diff.addEventListener('keydown', press, { signal });
-
-  // The window hears a key after the right-click menu, which copies for itself.
-  globalThis.addEventListener(
-    'keydown',
-    (event) => {
-      const isLatest = (latest ?? diff) === diff;
-
-      if (isLatest) {
-        press(event);
-      }
-    },
-    { signal },
-  );
+  globalThis.addEventListener('keydown', press, { signal });
 };

@@ -171,7 +171,14 @@ const keyAnchor = (element: HTMLElement) => {
 
   const blocks = element.querySelectorAll('.documentRow[data-selected]');
 
-  const visible = [...lines, ...blocks, ...selectedRanges()]
+  const own = selectedRanges().filter(({ startContainer }) => {
+    const root = startContainer.getRootNode();
+    const holding = root instanceof ShadowRoot ? root.host : startContainer;
+
+    return element.contains(holding);
+  });
+
+  const visible = [...lines, ...blocks, ...own]
     .map((range) => range.getBoundingClientRect())
     .findLast(({ top, bottom, left, right }) => {
       const down = top >= whole.top && bottom <= whole.bottom;

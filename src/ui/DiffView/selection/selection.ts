@@ -26,7 +26,7 @@ import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
 import { dropOwnText, noteSelection, watchCopy } from './copyKey.ts';
 import { scrollAtEdge } from './dragEdge.ts';
-import { codePaint } from './painted.ts';
+import { codePaint, unmarkText } from './painted.ts';
 import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
 import type { Endpoint, Passage, SelectedRows } from './passage.ts';
 import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
@@ -203,12 +203,11 @@ export const selection = (
   const offerCopy = () => {
     const available = hasText(selected);
 
-    noteSelection(node, available);
-
     if (available === offered) {
       return;
     }
 
+    noteSelection(node, available);
     offered = available;
     offering(available);
 
@@ -263,8 +262,7 @@ export const selection = (
     selected = undefined;
     paintWhole();
     offerCopy();
-    CSS.highlights.delete('prose');
-    CSS.highlights.delete('review');
+    unmarkText(node);
 
     if (had) {
       selecting();
@@ -278,6 +276,7 @@ export const selection = (
 
   const finishSelecting = () => {
     if (hasText(selected)) {
+      noteSelection(node, true);
       dropOwnText();
     }
 
@@ -310,8 +309,7 @@ export const selection = (
       return;
     }
 
-    CSS.highlights.delete('prose');
-    CSS.highlights.delete('review');
+    unmarkText(node);
     selected = { kind: 'whole', picks, dragging: false, ...(anchor ? { anchor } : {}) };
     paint();
     finishSelecting();
@@ -359,8 +357,7 @@ export const selection = (
     const anchor = start && end ? start : line;
     const picks = [...kept, pickLines(anchor, end ?? line, pages())];
 
-    CSS.highlights.delete('prose');
-    CSS.highlights.delete('review');
+    unmarkText(node);
 
     return { kind: 'whole', anchor, picks, dragging: true };
   };
