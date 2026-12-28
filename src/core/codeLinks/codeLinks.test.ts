@@ -413,6 +413,42 @@ it.effect('follows what a file assigns to its exports, by any name', () =>
   }),
 );
 
+it.effect('follows a function or a class that gets its name where the file exports it', () =>
+  Effect.gen(function* () {
+    const uses = "const run = require('./a');\nrun();\n";
+    const possible = "const { total } = load('./a');\n";
+    const expressions = ['function ‸total() {}', 'function* ‸total() {}', 'class ‸total {}'];
+
+    for (const expression of expressions) {
+      const files = { 'b.js': uses, 'c.js': possible };
+      const found = yield* follow({ ...files, 'a.js': `module.exports = ${expression};\n` });
+
+      expect(found).toMatchObject({
+        defined: ['a.js:1:' + (17 + expression.indexOf('‸'))],
+        used: ['b.js:1:6', 'b.js:2:0'],
+        unsure: ['c.js:1:8'],
+      });
+    }
+
+    // Other code can assign something else, so no use is certain.
+    for (const code of [
+      'module.exports = function ‸total() {};\nmodule.exports = other;\n',
+      'exports = module.exports = function ‸total() {};\n',
+      '(() => { module.exports = class ‸total {}; })();\n',
+    ]) {
+      const same = "const total = require('./a');\ntotal();\n";
+      const found = yield* follow({ 'a.js': code, 'b.js': same });
+
+      expect(found).toMatchObject({ used: [], unsure: ['b.js:1:6', 'b.js:2:0'] });
+    }
+
+    const drawn = { 'a.jsx': 'function ‸Icon() {}\nmodule.exports = <Icon />;\n' };
+    const run = "const view = require('./a.jsx');\n";
+
+    expect((yield* follow({ ...drawn, 'b.js': run }))?.used).toEqual(['a.jsx:2:18']);
+  }),
+);
+
 it.effect('does not follow an import that the code replaces', () =>
   Effect.gen(function* () {
     const load = { 'a.js': 'function load() {}\nmodule.exports = load;\n' };
@@ -536,5 +572,38 @@ it.effect('keeps an error to the statement that has it', () =>
 
     expect(yield* definedAt({ 'a.ts': text })).toEqual(['a.ts:4:11']);
     expect(yield* definedAt({ 'a.ts': lost })).toEqual([]);
+  }),
+);
+
+it.effect('does not follow a conditional assignment to module.exports', () =>
+  Effect.gen(function* () {
+    for (const code of [
+      'function total() {}\nmodule.exports ||= total;',
+      'module.exports ||= function total() {};',
+      'module.exports ??= class total {};',
+    ]) {
+      const found = yield* follow({
+        'a.js': code,
+        'b.js': "const total = require('./a');\n‸total();",
+      });
+
+      expect(found).toMatchObject({ defined: ['b.js:1:6'], from: './a' });
+    }
+  }),
+);
+
+it.effect('lists a name in a broken export only as unknown', () =>
+  Effect.gen(function* () {
+    for (const expression of ['function total() { const x = ; }', 'class total { x = ; }']) {
+      const found = yield* follow({
+        'a.js': 'module.exports = ' + expression,
+        'b.js': "const total = require('./a');\n‸total();",
+      });
+
+      expect(found).toMatchObject({
+        defined: ['b.js:1:6'],
+        unsure: ['a.js:1:' + (17 + expression.indexOf('total'))],
+      });
+    }
   }),
 );
