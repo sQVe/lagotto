@@ -151,8 +151,8 @@ export const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
 /** The text that is selected in the diff, and whether the reader is in the field to search it. */
 export const ReadSelected = Command.make(
   'ReadSelected',
-  { args: { closes: Schema.Boolean } },
-  ({ closes }) =>
+  { args: { closes: Schema.Boolean, returns: Schema.Boolean } },
+  ({ closes, returns }) =>
     Effect.gen(function* () {
       if (document.activeElement?.matches('.textQuery') !== true) {
         ignoreTyping();
@@ -164,7 +164,7 @@ export const ReadSelected = Command.make(
       // What the reader typed stays when they come from there.
       const selected = isInField ? '' : selectedLine();
 
-      return ReviewMessage.PressedSearch({ again: closes && isInField, selected });
+      return ReviewMessage.PressedSearch({ again: closes && isInField, selected, returns });
     }),
 );
 
@@ -198,6 +198,33 @@ export const EnterSearch = Command.make('EnterSearch', { args: {}, mode: 'switch
 
     return ReviewMessage.MovedFocus();
   }),
+);
+
+/**
+ * Does what Enter asked for before there was an answer, unless the reader went elsewhere since.
+ * Without a match, they go back to the field to type something else.
+ */
+export const GoOnFromSearch = Command.make(
+  'GoOnFromSearch',
+  { args: { back: Schema.Boolean, found: Schema.Boolean } },
+  ({ back, found }) =>
+    Effect.gen(function* () {
+      yield* nextFrame;
+      yield* nextFrame;
+
+      const isInDiff = document.activeElement === document.querySelector('.diff');
+      const isHere = isInDiff && document.querySelector('.textQuery') !== null;
+
+      if (isHere && found) {
+        return ReviewMessage.SteppedMatch({ back });
+      }
+
+      if (isHere) {
+        enterField();
+      }
+
+      return ReviewMessage.MovedFocus();
+    }),
 );
 
 /**

@@ -910,6 +910,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       found: undefined,
       at: 0,
       atMatch: false,
+      returns: false,
+      waits: undefined,
       openMatches: [],
       searchProblem: undefined,
       kinds: [],

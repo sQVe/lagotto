@@ -92,7 +92,7 @@ const stop = (event: Event) => {
   event.stopPropagation();
 };
 
-const isLetter = (key: string) => key.length === 1 && key !== ' ';
+const isLetter = (key: string) => key.toLowerCase() !== key.toUpperCase() && key.length === 1;
 
 /** What a key means outside the list. The diff says itself when Escape is not for a selection. */
 const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {

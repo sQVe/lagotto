@@ -22,6 +22,7 @@ import {
   keysOf,
   reloadKey,
   twoLetters,
+  searchSlash,
   undoLetter,
 } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -745,6 +746,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
           ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
           ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
+          ...hotkey(searchSlash, ReviewMessage.RequestedSearch({ closes: false, returns: true })),
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),

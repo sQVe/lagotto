@@ -29,6 +29,7 @@ import {
   EnterDrawn,
   EnterSearch,
   FocusDiff,
+  GoOnFromSearch,
   KeepFocus,
   ReadSelected,
 } from '../browser.ts';
@@ -234,6 +235,129 @@ it.effect('Ctrl+F opens the search with what is selected, and closes it from its
     story.send(ReviewMessage.PressedSearch({ again: true, selected: '' }));
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     expect(story.model).toMatchObject({ text: 'fetch', beside: { open: false } });
+  }),
+);
+
+const slash = ReviewMessage.PressedSearch({ again: false, selected: '', returns: true });
+
+it.effect('after / and Enter the reader is in the diff, at the match', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
+    story.send(ReviewMessage.RequestedSearch({ closes: false, returns: true }));
+    story.expectExact(ReadSelected.make({ closes: false, returns: true }));
+    story.resolve(ReadSelected, slash).resolve(EnterSearch, ReviewMessage.MovedFocus());
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    story.expectExact(FocusDiff.make({})).resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      selected: 0,
+      atMatch: true,
+      act: 'leaveForMatch',
+      beside: { open: true },
+    });
+
+    // Back in the field by hand, Enter goes on from match to match.
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    expect(story.model).toMatchObject({ selected: 2 });
+  }),
+);
+
+/** Presses / and then Enter, before there is an answer. */
+const startEarly = (back: boolean) =>
+  Effect.map(startTextSearch('retry'), (story) => {
+    story.keepPending(SearchText).send(slash).resolve(EnterSearch, ReviewMessage.MovedFocus());
+    story.send(ReviewMessage.SteppedMatch({ back }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    return story;
+  });
+
+it.effect.each([
+  [false, 0],
+  [true, 2],
+] as const)('after / Enter can come before the answer, with Shift %s', ([back, file]) =>
+  Effect.gen(function* () {
+    const story = yield* startEarly(back);
+
+    expect(story.model).toMatchObject({ atMatch: false });
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
+    story.expectExact(GoOnFromSearch.make({ back, found: true }));
+    story.resolve(GoOnFromSearch, ReviewMessage.SteppedMatch({ back }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ selected: file, atMatch: true, returns: false });
+  }),
+);
+
+it.effect('after / a search that finds nothing asks for the field again', () =>
+  Effect.gen(function* () {
+    const story = yield* startEarly(false);
+    const moved = ReviewMessage.MovedFocus();
+
+    story.resolve(SearchText, answer('retry', []));
+    story.expectExact(GoOnFromSearch.make({ back: false, found: false }));
+    story.resolve(GoOnFromSearch, moved);
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    expect(story.model).toMatchObject({ atMatch: false, sequence: 0, returns: true });
+  }),
+);
+
+it.effect('an early Enter no longer counts once the search was closed and opened again', () =>
+  Effect.gen(function* () {
+    const story = yield* startEarly(false);
+
+    story.send(ReviewMessage.PressedBeside());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.send(ReviewMessage.PressedBeside());
+    story.resolve(EnterBeside, ReviewMessage.MovedFocus());
+    story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+    expect(story.model).toMatchObject({ atMatch: false, selected: 0 });
+  }),
+);
+
+it.effect('an early Enter no longer counts once the reader moved the diff or typed on', () =>
+  Effect.gen(function* () {
+    const moved = yield* startEarly(false);
+
+    moved.send(ReviewMessage.PressedNextChange());
+    moved.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+    expect(moved.model).toMatchObject({ atMatch: false, selected: 0 });
+
+    const typed = yield* startEarly(false);
+
+    typed.send(ReviewMessage.TypedText({ text: 'retry()' }));
+    typed.resolve(SearchText, answer('retry()', [foundLine(2, 5)]));
+    expect(typed.model).toMatchObject({ atMatch: false, selected: 0 });
+  }),
+);
+
+it.effect('after a failed search, / and Enter ask again', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, ReviewMessage.FailedSearch({ query: 'retry', message: 'Gone' }));
+    story.send(ReviewMessage.ClosedSearchProblem());
+    story.send(slash).resolve(EnterSearch, ReviewMessage.MovedFocus());
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+    story.expectExact(GoOnFromSearch.make({ back: false, found: true }));
+    story.resolve(GoOnFromSearch, ReviewMessage.MovedFocus());
+  }),
+);
+
+it.effect('after Ctrl+F the reader stays in the field, also after an earlier /', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+    const moved = ReviewMessage.MovedFocus();
+
+    story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+    story.send(slash).resolve(EnterSearch, moved);
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: '' }));
+    story.resolve(EnterSearch, moved);
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    expect(story.model).toMatchObject({ selected: 2, atMatch: true });
   }),
 );
 

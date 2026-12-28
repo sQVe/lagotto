@@ -44,6 +44,12 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
   beside: change(model.beside),
 });
 
+/** An Enter in the search that waits for its answer goes with the search. */
+const hideBeside = (model: Ready): Ready => ({
+  ...withBeside(model, (beside) => ({ ...beside, open: false })),
+  waits: undefined,
+});
+
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
   ...goInto(giveWay(withBeside(model, undoStep), index), index),
@@ -95,9 +101,7 @@ export const besidingUpdates = {
     }
 
     if (model.beside.open) {
-      const hidden = withBeside(model, (beside) => ({ ...beside, open: false }));
-
-      return context.set(hidden).run(FocusDiff.make({}));
+      return context.set(hideBeside(model)).run(FocusDiff.make({}));
     }
 
     const next = withBeside(model, (beside) => showBeside(beside, beside.place));
@@ -106,13 +110,11 @@ export const besidingUpdates = {
   }),
   ClosedBeside: ReviewDefinition.update('ClosedBeside', (context) =>
     context.model.state === 'ready'
-      ? context
-          .set(withBeside(context.model, (beside) => ({ ...beside, open: false })))
-          .run(FocusDiff.make({}))
+      ? context.set(hideBeside(context.model)).run(FocusDiff.make({}))
       : context.model,
   ),
   UncoveredDiff: ReviewDefinition.update('UncoveredDiff', ({ model }) =>
-    model.state === 'ready' ? withBeside(model, (beside) => ({ ...beside, open: false })) : model,
+    model.state === 'ready' ? hideBeside(model) : model,
   ),
   WentBack: ReviewDefinition.update('WentBack', (context) => {
     const { model } = context;

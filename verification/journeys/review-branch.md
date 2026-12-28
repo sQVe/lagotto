@@ -418,7 +418,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
    focus in the diff. Press Ctrl+F and expect the same search. Press Escape in the field and in the
    list, and expect the same as closing it. Run it from Ctrl+K too. Go to a match deep in a long
    change and close the search. Expect the diff to stay and that change to stay marked, K to go to
-   its start and Space to mark it. Do it again, but type other text before you close it.
+   its start and Space to mark it. Do it again, but type other text before you close it. Press / in
+   the diff, type a word and press Enter at once. Expect the diff at the match, and J, V and
+   Backspace to act on it. Do it again with a word that is not there, and expect to stay in the
+   field. Expect / to type itself in the field, and to work on a keyboard that needs Shift for it.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
    colors. Expect no colors once the search is closed.

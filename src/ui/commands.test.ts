@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { commands, hotkey, keysOf, reloadKey, twoLetters } from './commands.ts';
+import { commands, hotkey, keysOf, reloadKey, searchSlash, twoLetters } from './commands.ts';
 
 test('Shift is written before its key', () => {
   const command = { name: 'Example', key: ' ', modified: false, shifted: true };
@@ -53,6 +53,14 @@ test('the reload key of a browser loads changes too, also while typing', () => {
     ctrl: true,
     whileTyping: true,
   });
+});
+
+test('/ works on a keyboard that needs Shift for it, and is a character in a text field', () => {
+  const [slash, ...others] = hotkey(searchSlash, 0);
+
+  expect(others).toEqual([]);
+  expect(slash).toMatchObject({ key: '/', ctrl: false, meta: false, whileTyping: false });
+  expect(slash?.shift).toBeUndefined();
 });
 
 test('Ctrl+D and Ctrl+U stay Ctrl on macOS', () => {
