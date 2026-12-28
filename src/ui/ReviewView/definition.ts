@@ -142,6 +142,13 @@ const foundEdits = {
   files: Schema.Array(EditedFile),
 };
 
+const askedSettings = {
+  page: Schema.optionalKey(Page),
+  setting: Schema.optionalKey(Setting),
+  /** The project whose page opens, if not the one on screen. */
+  project: Schema.optionalKey(Schema.String),
+};
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -272,8 +279,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSave: { ...changedChoices, message: Schema.String },
   ClosedProblem: {},
   ClosedFileProblem: {},
-  RequestedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
-  OpenedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
+  RequestedSettings: askedSettings,
+  OpenedSettings: askedSettings,
   PickedScope: { scope: Schema.UndefinedOr(Schema.String) },
   ClosedSettings: {},
   /** Asked for from a menu, which has to give the focus back first. */

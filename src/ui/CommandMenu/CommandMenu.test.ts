@@ -306,6 +306,17 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('opens the settings of the project on screen', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'project settings');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedSettings', page: 'projects' }]);
+    }),
+  );
+
   it.effect('copies the branch name', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);

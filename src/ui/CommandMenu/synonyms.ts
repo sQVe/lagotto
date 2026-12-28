@@ -125,6 +125,8 @@ export const synonyms = {
   deleteComments:
     'clear comments, remove comments, discard feedback, erase notes, wipe, empty, start over',
   copyBranch: 'current branch, git branch, checkout, clipboard, branch to clipboard',
+  projectSettings:
+    'repository settings, repo options, configure project, project preferences, hide files here',
   openProject: 'add project, folder, repository, repo, new project, clone',
   putBack: 'restore unread, reopen, return to files, unarchive',
   showAll:

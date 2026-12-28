@@ -10,6 +10,9 @@ import { defaultChoices } from '../../core/choices/choices.ts';
 import type { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import type { LagottoFile } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { IgnoreHeldEnter } from '../../kit/overlays/heldEnter.ts';
+import { RestPointer } from '../../kit/overlays/restingPointer.ts';
+import { ActionMenu } from '../ActionMenu.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { FileFilter } from '../FileFilter.ts';
 import {
@@ -22,7 +25,13 @@ import {
   ReadFonts,
 } from '../ReviewView/browser.ts';
 import { ReviewMessage } from '../ReviewView/definition.ts';
-import { FindProject, ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
+import {
+  FindBranches,
+  FindProject,
+  ReadReview,
+  SaveChoices,
+  SaveMarks,
+} from '../ReviewView/host.ts';
 import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 
@@ -563,5 +572,27 @@ it.effect('opens another project from the list, where a folder can be picked', (
     scene.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
     scene.resolve(FindProject, ReviewMessage.FoundProject({ folder: null }));
     scene.expect(settings).toBeAbsent();
+  }),
+);
+
+it.effect('opens on the project that was right-clicked in the switcher', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const switcher = HtmlLocator.role('dialog', { name: 'Go to branch' });
+    const found = { branches: [], now: 0 };
+
+    scene.click(HtmlLocator.role('button', { name: 'lagottotopic' }));
+    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
+
+    for (const repository of ['/code/lagotto/.git', '/code/shop/.git']) {
+      scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository, found }));
+    }
+
+    scene.expect(switcher).toExist();
+    scene.childEmit(ActionMenu, '0', { _tag: 'PickedProjectSettings', folder: '/code/shop/.git' });
+    scene.expect(switcher).toBeAbsent();
+    scene.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(field('shop')).toExist();
   }),
 );

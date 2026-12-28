@@ -359,6 +359,7 @@ it('says why the open project cannot be read, above the others', () => {
 
   expect(groups[0]).toMatchObject({
     name: 'Lagotto',
+    menu: { 'data-menu-path': lagotto.folder },
     commands: [{ name: problem, disabled: true }],
   });
 
@@ -535,4 +536,37 @@ it('does not offer a partial match while a matching project has yet to answer', 
   const finding = [shop.folder];
 
   expect(listIn({ found, finding, query: 'shop' }, '/work/main', { projects })).toEqual([]);
+});
+
+it.each(['', 'e'])('gives every project its own right-click menu, after typing “%s”', (query) => {
+  const store = project('store');
+  const quiet = project('quiet');
+  const old = branch('old', 9, { isAhead: false });
+
+  const found = [
+    foundIn(branches),
+    foundIn([branch('feat/cart', 1)], store),
+    foundIn([old], quiet),
+  ];
+
+  const groups = listIn({ found, query, showsQuiet: true }, '/work/feat-two', {
+    projects: [lagotto, store, quiet],
+  });
+
+  // The dialog leaves out a group without rows.
+  const drawn = groups.filter(({ commands }) => commands.length > 0);
+  const rows = drawn.flatMap(({ commands }) => commands);
+  const folders = [...drawn, ...rows].flatMap(({ menu }) => menu?.['data-menu-path'] ?? []);
+
+  expect(folders.toSorted()).toEqual(['/repos/Lagotto', '/repos/quiet', '/repos/store']);
+});
+
+it('has no menu for the open project before its folder is known', () => {
+  const unknown = project('Branches', { folder: '', current: true });
+
+  const groups = listIn({ found: [foundIn(branches, unknown)] }, '/work/feat-two', {
+    projects: [unknown],
+  });
+
+  expect(groups.map(({ menu }) => menu)).toEqual([undefined, undefined]);
 });

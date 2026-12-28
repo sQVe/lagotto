@@ -7,10 +7,10 @@ import { icons } from '../../../kit/icons/icons.ts';
 import { plural } from '../../../kit/plural.ts';
 import { ReviewMessage } from '../definition.ts';
 import type { Message, Ready } from '../definition.ts';
-import { drawPlaces } from '../drawPlaces.ts';
 import { shownName } from '../updates/naming.ts';
 import { groupsOf, placesOf } from './answers.ts';
 import type { FoundName, NameAnswer } from './answers.ts';
+import { drawPlaces } from './drawPlaces.ts';
 
 type H = Html.H<Message>;
 

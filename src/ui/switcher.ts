@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 import { lastOpened, relevantBranches } from '../core/branchList.ts';
@@ -7,6 +8,7 @@ import type { ListedBranch, Repository, Review } from '../core/review.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
+import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, openProjectName } from './commands.ts';
 
@@ -31,6 +33,7 @@ interface SwitcherDialog<M> extends Place {
   readonly turnedQuiet: M;
   /** Asks for a folder, where that can be done. */
   readonly openedProject?: M | undefined;
+  readonly rightClick: View.Node<M> | null;
 }
 
 type Listing = Pick<
@@ -54,6 +57,8 @@ interface BranchRow {
 interface BranchGroup {
   readonly name: string;
   readonly project?: Project;
+  /** The folder of the project that the name is about. */
+  readonly about?: string;
   readonly items: readonly BranchRow[];
 }
 
@@ -279,6 +284,7 @@ const listQuiet = <M>(
     name: project.name,
     note: project.path,
     icon: icons.folder,
+    menu: menuForProject(project.folder),
     message: named(headingOf(project)),
   }));
 
@@ -373,7 +379,7 @@ const searchGroups = (
 
     return {
       rank: first === undefined || isCurrent(first) ? -1 : (best ?? 0),
-      group: { name, items: sorted.map(matched) },
+      group: { name, about: project.folder, items: sorted.map(matched) },
     };
   });
 
@@ -427,6 +433,7 @@ const browseGroups = ({
     return {
       name: headingOf(project),
       project,
+      about: project.folder,
       items: shown.map((branch) => ({ branch })),
     };
   });
@@ -472,6 +479,9 @@ const listAdding = <M>(
   return [...(saysHow ? [hint] : []), ...hidden, adding];
 };
 
+/** Until the host answers, the open project has no folder to act on. */
+const menuOf = (folder: string) => (folder === '' ? {} : { menu: menuForProject(folder) });
+
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
 export const listGroups = <M>(
   listing: Listing,
@@ -487,13 +497,14 @@ export const listGroups = <M>(
   const leftIn = new Map(listing.left.map(({ folder, left }) => [folder, left]));
   const quiet: Project[] = [];
 
-  const drawGroup = ({ name, project, items }: BranchGroup): PaletteGroup<M> => {
+  const drawGroup = ({ name, project, about = '', items }: BranchGroup): PaletteGroup<M> => {
     if (project && !project.current && items.length === 0) {
       quiet.push(project);
     }
 
     return {
       name,
+      ...menuOf(about),
       ...(project && { picked: { message: rows.named(name), says: 'Show all its branches' } }),
       commands: items.map(({ branch, words = [], note }) => {
         const unviewed = leftIn.get(branch.folder);
@@ -534,7 +545,7 @@ export const listGroups = <M>(
       message: rows.turnedQuiet,
     };
 
-    const failed = { name: headingOf(open), commands: [command] };
+    const failed = { name: headingOf(open), ...menuOf(open.folder), commands: [command] };
 
     // Enter picks the first match, so an error goes below search results.
     return searching ? [...rendered, failed] : [failed, ...rendered];
@@ -596,6 +607,7 @@ export const switcherDialog = <M>(
     named,
     turnedQuiet,
     openedProject,
+    rightClick,
     ...state
   }: typeof Switcher.Type & SwitcherDialog<M>,
 ): Html.Element<M, never, Html.EventsOf<'dialog'>, HTMLDialogElement, 'dialog'> => {
@@ -622,5 +634,6 @@ export const switcherDialog = <M>(
     entered: waits,
     closed,
     back: undefined,
+    rightClick,
   });
 };

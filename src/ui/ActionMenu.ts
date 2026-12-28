@@ -8,7 +8,14 @@ import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import type { ActionGroup } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
-import { commands, copyBranchName, hotkey, keysOf, onlyName } from './commands.ts';
+import {
+  commands,
+  copyBranchName,
+  hotkey,
+  keysOf,
+  onlyName,
+  projectSettingsName,
+} from './commands.ts';
 import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
@@ -73,6 +80,7 @@ const Events = UiSchema.TaggedEnum({
   HidFiles: { pattern: Schema.String },
   FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
+  PickedProjectSettings: { folder: Schema.String },
   /** Copies what is selected beside the diff. */
   CopiedBeside: {},
   CopiedPlace: {},
@@ -148,6 +156,7 @@ const labels = {
   selection: 'Selection',
   aside: 'Selection',
   branch: 'Branch',
+  project: 'Project',
 };
 
 /** What a menu acts on: every selected file, when it opens on one of them, or else only the file. */
@@ -366,6 +375,11 @@ const asideActions = (index: number) => {
   ];
 };
 
+const projectActions = [
+  { actions: [{ value: 'projectSettings', label: projectSettingsName + '…' }] },
+  { actions: [{ value: 'projectPath', label: 'Copy folder path' }] },
+];
+
 const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>
   aside ? fileBesideActions(index, marked) : fileActions(index, marked);
 
@@ -402,6 +416,10 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked): readonly ActionGro
     return asideActions(menu.index);
   }
 
+  if (menu.kind === 'project') {
+    return projectActions;
+  }
+
   return [{ actions: [{ value: 'branch', label: copyBranchName }] }];
 };
 
@@ -423,6 +441,8 @@ const copyable = ({ folder, path, branch }: Copyable) =>
     ['path', folder + '/' + path],
     ['name', path.slice(path.lastIndexOf('/') + 1)],
     ['branch', branch],
+    // A project goes by its Git folder, which people know by the folder around it.
+    ['projectPath', path.replace(/[/\\]\.(?:git|bare)$/u, '') || '/'],
   ]);
 
 export const ActionMenu = Html.component({
@@ -488,6 +508,8 @@ export const ActionMenu = Html.component({
         case 'hide':
         case 'hideAlike':
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
+        case 'projectSettings':
+          return context.emit(Events.PickedProjectSettings({ folder: path }));
         case 'putBack':
           return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
         default:

@@ -1294,6 +1294,13 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
     system’s menu with suggestions, Cut, Copy and Paste. Pick a suggestion and expect it in the
     comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and
     expect Cut and Copy grey and Paste to work. Right-click a file header, and expect only our menu.
+11. Add a second repository and press Ctrl+O. Right-click its name above its branches. Expect
+    Project settings… and Copy folder path, and copy the path. Expect the whole path, without ~.
+    Expect the list to stay open. Open the menu again and press Escape twice. Expect first the menu
+    and then the list to close. Repeat after typing a part of its name, and on a project behind
+    “more projects”. Pick Project settings… and expect the list gone and Settings on the page of
+    that project, not the one on screen. Right-click a branch in the list and expect no menu. Press
+    Ctrl+K, type `project settings`, press Enter and expect the page of the project on screen.
 
 ## Read the tooltips
 

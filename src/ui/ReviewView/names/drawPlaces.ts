@@ -1,12 +1,12 @@
 import type { Html } from 'effect/ui/html';
 
-import { showHidden } from '../../core/hiddenCharacters.ts';
-import type { NamedPlace } from '../../core/review.ts';
-import { plainButton } from '../../kit/controls/button.ts';
-import { oneLine } from '../../kit/oneLine.ts';
-import { tip } from '../../kit/overlays/Tooltip.ts';
-import { ColorCode, shortLead } from '../DiffView/codeColors.ts';
-import type { Message } from './definition.ts';
+import { showHidden } from '../../../core/hiddenCharacters.ts';
+import type { NamedPlace } from '../../../core/review.ts';
+import { plainButton } from '../../../kit/controls/button.ts';
+import { oneLine } from '../../../kit/oneLine.ts';
+import { tip } from '../../../kit/overlays/Tooltip.ts';
+import { ColorCode, shortLead } from '../../DiffView/codeColors.ts';
+import type { Message } from '../definition.ts';
 
 type H = Html.H<Message>;
 
