@@ -298,6 +298,18 @@ it.effect('stays at a place that Space marked, until the reader goes on', () =>
     story.send(ReviewMessage.PickedLines());
     expect(staysNow()).toBe(true);
 
+    // What only reads or comments on the place leaves the reader there.
+    for (const message of [
+      ReviewMessage.PressedCopyPlace(),
+      ReviewMessage.CopiedSelection(),
+      ReviewMessage.PressedName(),
+      ReviewMessage.PickedEditor({}),
+      ReviewMessage.PressedComment(),
+    ]) {
+      story.send(message);
+      expect(staysNow()).toBe(true);
+    }
+
     story.send(ReviewMessage.PressedNextChange());
     expect(staysNow()).toBe(false);
   }),

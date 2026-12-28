@@ -6,7 +6,7 @@ import { EnterBeside, EnterDrawn, FocusDiff, ReadMatchRow } from '../browser.ts'
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { FindName } from '../host.ts';
-import { moveDiff } from '../moving.ts';
+import { askDiff, moveDiff } from '../moving.ts';
 import { answerWith, isAbout, nameInMatch, placesOf, wentTo } from '../names/answers.ts';
 import type { FoundName, NameAnswer } from '../names/answers.ts';
 import { searchesAfter } from '../sending.ts';
@@ -96,9 +96,7 @@ export const goToNamed = (
 /** Finds where a name is defined and used, and lists that beside the diff. */
 export const namingUpdates = {
   PressedName: ReviewDefinition.update('PressedName', ({ model }) =>
-    model.state === 'ready'
-      ? { ...model, act: 'name', target: model.selected, sequence: model.sequence + 1 }
-      : model,
+    model.state === 'ready' ? askDiff(model, 'name', model.selected) : model,
   ),
   PressedNameBeside: ReviewDefinition.update('PressedNameBeside', (context) => {
     const { model } = context;

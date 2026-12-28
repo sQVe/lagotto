@@ -58,8 +58,8 @@ export interface Moving {
   readonly enter: (index: number, change: 'first' | 'last') => void;
   /** Goes to the current match, or to the goal, which is in this file. */
   readonly toMatch: (index: number, goal?: Search) => void;
-  /** Ends a search without a scroll. The change with its match stays the current one. */
-  readonly leaveMatch: () => void;
+  /** Ends a search without a scroll. The reader stays at the line and the change of its match. */
+  readonly leaveMatch: (line?: Search['lines'][number]) => void;
   /** Goes to the next change (1) or the previous one (-1), from the highlighted one. */
   readonly step: (direction: 1 | -1) => void;
   /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
@@ -228,7 +228,7 @@ export const moving = ({
       choose({ index, match: 'found', ...(goal && { goal }) });
       settle();
     },
-    leaveMatch(): void {
+    leaveMatch(line): void {
       const { chosen } = spot;
 
       if (!chosen?.match) {
@@ -244,6 +244,13 @@ export const moving = ({
       if (stop && !isPending(stop)) {
         chosen.change = stops.numberOf(stop);
         announcing.passOver();
+      }
+
+      // A changed row of a document has no line to find it by.
+      const isInDocument = stop !== undefined && stop.block.rows === undefined;
+
+      if (line && !chosen.goal && !isInDocument) {
+        chosen.aim = { side: line.kind === 'removed' ? 'left' : 'right', line: line.line };
       }
     },
     step(direction): void {

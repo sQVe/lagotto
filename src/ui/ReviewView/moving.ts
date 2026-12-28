@@ -245,6 +245,17 @@ export const leaveVisit = (model: Ready): Ready => {
   return before === undefined ? goToNearest(left) : moveTo(left, 'visit', before);
 };
 
+/** Keeps the reader at a place that a list led to, after something that does not move them. */
+export const stayPlaced = (model: Ready, next: Ready): Ready =>
+  model.placed === model.sequence ? { ...next, placed: next.sequence } : next;
+
+/** Asks the diff for something that leaves the reader where they are. */
+export const askDiff = (
+  model: Ready,
+  act: 'copy' | 'copyPlace' | 'locate' | 'name',
+  target: number = model.target,
+): Ready => stayPlaced(model, { ...model, act, target, sequence: model.sequence + 1 });
+
 export const stepChange = (model: Ready, direction: 1 | -1): Ready => ({
   ...model,
   act: 'step' as const,

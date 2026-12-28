@@ -55,7 +55,12 @@ const loadAgain = (
   const told: { file?: number; lines: number[]; followed?: number } = { lines: [] };
 
   // SAFETY: Moving only sets what is chosen, and nobody scrolls here.
-  const spot = { chosen: undefined, current: 0, checkChosen: () => undefined } as ReadingSpot;
+  const spot = {
+    chosen: undefined,
+    current: 0,
+    checkChosen: () => undefined,
+    stopSettling: () => undefined,
+  } as ReadingSpot;
 
   const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
 
@@ -320,4 +325,18 @@ test('half a page and the ends stay within the review', () => {
   move.toEnd(-1);
   expect(node.scrollTop).toBe(0);
   expect(told.followed).toBe(1);
+});
+
+test('a search that ends leaves the reader at the line of its match, also without a change', () => {
+  const { move, spot } = loadAgain({ picked: undefined, change: undefined });
+  const line = { file: 0, line: 3, count: 1 };
+
+  move.toMatch(0);
+  move.leaveMatch({ ...line, kind: 'unchanged' });
+  expect(spot.chosen).toMatchObject({ index: 0, aim: { side: 'right', line: 3 } });
+  expect(spot.chosen?.match).toBeUndefined();
+
+  move.toMatch(0);
+  move.leaveMatch({ ...line, kind: 'removed' });
+  expect(spot.chosen?.aim).toEqual({ side: 'left', line: 3 });
 });

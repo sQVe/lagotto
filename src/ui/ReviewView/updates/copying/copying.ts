@@ -8,6 +8,7 @@ import { CopyPlace, keyPresses, ReadPlaceRow, WaitForNotice } from '../../browse
 import { ReviewDefinition } from '../../definition.ts';
 import type { PlaceToCopy, Ready, ReviewMessage } from '../../definition.ts';
 import { ReadPlaces } from '../../host.ts';
+import { askDiff } from '../../moving.ts';
 import { placesOf } from '../../names/answers.ts';
 import { tell } from '../../sending.ts';
 import { shownName } from '../naming.ts';
@@ -110,13 +111,7 @@ export const passingOf = ({
 export const copyingUpdates = {
   PressedCopyPlace: ReviewDefinition.update('PressedCopyPlace', ({ model }) =>
     model.state === 'ready'
-      ? {
-          ...model,
-          copying: 'diff',
-          act: 'copyPlace',
-          target: model.selected,
-          sequence: model.sequence + 1,
-        }
+      ? { ...askDiff(model, 'copyPlace', model.selected), copying: 'diff' }
       : model,
   ),
   PressedCopyPlaceBeside: ReviewDefinition.update('PressedCopyPlaceBeside', (context) => {

@@ -4,7 +4,7 @@ import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts
 import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { moveTo } from '../moving.ts';
+import { moveTo, stayPlaced } from '../moving.ts';
 import { goAfter, saveChanges, tell } from '../sending.ts';
 import { afterSave, refuseLoad } from '../versions/loading.ts';
 
@@ -106,10 +106,7 @@ export const markingUpdates = {
       return model;
     }
 
-    const next = moveTo(model, 'part', model.selected);
-
-    // Space from the menu stays at the place that a list led to, as the key does.
-    return model.placed === model.sequence ? { ...next, placed: next.sequence } : next;
+    return stayPlaced(model, moveTo(model, 'part', model.selected));
   }),
   FoundNoChange: ReviewDefinition.update('FoundNoChange', (context) =>
     context.model.state === 'ready'

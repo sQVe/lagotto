@@ -6,6 +6,7 @@ import { withLeft } from '../../viewed.ts';
 import { CopyBranch, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import { OpenInEditor } from '../host.ts';
+import { askDiff } from '../moving.ts';
 import { searchesFor } from '../sending.ts';
 
 /** Shows more or less of the diff, and opens or copies from it. */
@@ -92,7 +93,7 @@ export const showingUpdates = {
     return context.set(next).run(...searchesFor(next));
   }),
   CopiedSelection: ReviewDefinition.update('CopiedSelection', ({ model }) =>
-    model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
+    model.state === 'ready' ? askDiff(model, 'copy') : model,
   ),
   OfferedCopy: ReviewDefinition.update('OfferedCopy', ({ model }, { available }) =>
     model.state === 'ready' ? { ...model, copyable: available } : model,
@@ -125,7 +126,7 @@ export const showingUpdates = {
       return model;
     }
 
-    return { ...model, act: 'locate', target: index ?? -1, sequence: model.sequence + 1 };
+    return askDiff(model, 'locate', index ?? -1);
   }),
   LocatedLine: ReviewDefinition.update('LocatedLine', (context, { index, line }) => {
     const { model } = context;

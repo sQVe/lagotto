@@ -734,7 +734,7 @@ export const viewport = (
     search(next): void {
       // The reader went to a match of this search, and to none of the next one.
       if (searching && next?.query !== searching.query) {
-        move.leaveMatch();
+        move.leaveMatch(searching.lines[searching.row]);
       }
 
       searching = next;
