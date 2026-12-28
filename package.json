@@ -55,7 +55,7 @@
     "style:fix": "stomme-style --fix",
     "test": "vp test",
     "typecheck": "effect-tsgo tsc --noEmit",
-    "css:check": "stylelint \"src/**/*.css\"",
+    "css:check": "stylelint \"{src,tools}/**/*.css\"",
     "dev": "node scripts/dev.ts",
     "dev:desktop": "install-electron && node scripts/dev.ts --desktop",
     "fixture": "node scripts/createFixture.ts",

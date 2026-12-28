@@ -4,6 +4,10 @@
     "@fontsource-variable/ibm-plex-sans",
     "@fontsource/ibm-plex-mono"
   ],
-  "entry": ["src/app/{hostProcess,main,preload,renderer}.ts"],
-  "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+  "entry": [
+    "src/**/*.cases.ts",
+    "src/app/{hostProcess,main,preload,renderer}.ts",
+    "tools/uiLibrary/uiLibrary.ts"
+  ],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "tools/**/*.ts"]
 }

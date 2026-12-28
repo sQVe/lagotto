@@ -48,6 +48,15 @@ within 18000–20999.
 Run **Fixture** or `pnpm fixture` for a disposable repository with known changes. Pass its printed
 path to either runner. See [verification](../verification/README.md) for the journey and cleanup.
 
+## See the components
+
+Run `pnpm dev` and open `/tools/uiLibrary/` at the address that it prints. Pick a component to see
+it in all its states. You can use each one, and Reset brings back how it began. Press the name of a
+state to see it alone. A script can wait until `data-library` on `#library` is `ready` or `failed`.
+
+To add a component, put its examples beside it in `<component>.cases.ts`.
+[ADR 0050](adr/0050-ui-library.md) says why the page exists.
+
 ## Update a branch
 
 Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,
