@@ -79,3 +79,21 @@ it.effect('refuses a file that is too large, and keeps nothing of it', () =>
     expect(yield* files.readDirectory(data)).toEqual([]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('says where the copy cannot go and what to check', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const data = yield* files.makeTempDirectoryScoped();
+
+    yield* files.writeFileString(data + '/attachments', 'in the way');
+
+    expect(yield* Effect.flip(attachFile(data, 'build.log', text))).toMatchObject({
+      message:
+        'Lagotto could not save a copy in ' +
+        data +
+        '/attachments. Check that you may change the folder and that the disk has room.',
+    });
+
+    expect(yield* files.readFileString(data + '/attachments')).toBe('in the way');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
