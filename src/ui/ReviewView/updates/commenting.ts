@@ -5,7 +5,7 @@ import { changeComment, dropComments, failSave, finishSave, undoDelete } from '.
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { moveTo, goInto } from '../moving.ts';
+import { moveTo, goInto, stayPlaced } from '../moving.ts';
 import { saveComments, searchesAfter } from '../sending.ts';
 import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
@@ -59,7 +59,7 @@ export const commentingUpdates = {
       return model;
     }
 
-    const next = startOver(moveTo(model, 'comment', model.selected));
+    const next = startOver(stayPlaced(model, moveTo(model, 'comment', model.selected)));
 
     return context.set(next.model).run(...next.run);
   }),

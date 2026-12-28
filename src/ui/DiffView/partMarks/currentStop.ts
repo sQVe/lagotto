@@ -1,4 +1,4 @@
-import type { Layout } from '../layout/place.ts';
+import type { Layout, Spot } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { Block } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
@@ -36,6 +36,8 @@ export interface Chosen {
   match?: 'found' | 'panned';
   /** The place to go to when that is not the current match. */
   goal?: Search;
+  /** The line that something outside the diff led to. */
+  aim?: Spot;
   /** How far below the top the header stays, when it does not go to the top. */
   below?: number;
   settling: boolean;

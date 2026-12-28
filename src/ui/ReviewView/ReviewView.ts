@@ -96,7 +96,7 @@ import { selectingUpdates } from './updates/selecting.ts';
 import { showingUpdates } from './updates/showing.ts';
 import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
-import { steppingUpdates } from './updates/stepping.ts';
+import { steppingUpdates } from './updates/stepping/stepping.ts';
 import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching/switching.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
@@ -235,6 +235,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
               SkippedFile: ({ index }) => ReviewMessage.SkippedFile({ index }),
+              FoundNoChange: () => ReviewMessage.FoundNoChange(),
               PassedChanges: ({ index, direction }) =>
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),
@@ -281,6 +282,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               act: model.act,
               target: model.target,
               sequence: model.sequence,
+              stays: model.placed === model.sequence,
             },
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
@@ -748,6 +750,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+          ...hotkey(commands.nextPlace, ReviewMessage.PressedPlace({ back: false })),
+          ...hotkey(commands.previousPlace, ReviewMessage.PressedPlace({ back: true })),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
           ...hotkey(commands.reviewComment, ReviewMessage.RequestedReviewComment()),
           ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),

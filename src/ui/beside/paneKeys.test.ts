@@ -112,6 +112,7 @@ test.each([
 test.each([
   ['r', true],
   ['u', true],
+  ['n', true],
   ['w', false],
   ['q', false],
   ['v', false],
@@ -121,6 +122,10 @@ test.each([
 
 test.each(['J', 'K', 'R', 'C'])('Shift and %s do nothing in the area', (key) => {
   expect(pressInList(key, { shiftKey: true })).toEqual({ row: 1, asked: [], reachesReview: false });
+});
+
+test('Shift+N goes back through the list from the area too', () => {
+  expect(pressInList('N', { shiftKey: true })).toEqual({ row: 1, asked: [], reachesReview: true });
 });
 
 test('Y copies in the area, and Shift+Y copies the comments of the whole review', () => {

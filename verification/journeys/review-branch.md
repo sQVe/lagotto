@@ -395,6 +395,23 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 11. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
     here”.
 
+## Go through a list
+
+1. Without a list, press N. Expect a message that says how to get one. Press /, search for a word
+   that is in several files and press Enter. Press N until it starts again at the first match, and
+   Shift+N to go back. Expect the marked row to follow and to stay in view.
+2. Press Space at a match in a changed line. Expect the change marked as viewed and the diff to
+   stay, also when that finishes the file. Press N and expect the next match. At a match in a line
+   that did not change, expect “No change to mark here.” Press J, then Space, and expect the diff to
+   go on by itself again. Press Backspace and expect the place from before the first N.
+3. Press D on a name that is used in several files, also in one that did not change. Press N to the
+   end of the list. Expect the other file in place of the list and then the list again, and “End of
+   the list.” at the last row. Close the area and press N. Expect only the list back at its row.
+4. Write three comments in two files and open their list. Press N and Shift+N there and in the diff,
+   and expect each comment in turn, the keyboard in the diff and no stop at a comment about the
+   whole review. Turn Letters off in Settings, and expect Next place in list in Ctrl+K to do the
+   same.
+
 ## Search the text
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.
@@ -674,7 +691,7 @@ Read Ctrl as ⌘ on macOS.
    Files at the bottom of the diff for some seconds. Press Shift+J again and expect the first of
    Files. Press Shift+K twice and expect the same on the way back, with “Start of Files”. Expect J,
    K, V and Space to go on without a stop. Read down a file, press Shift+J twice, then Backspace
-   twice, and expect the line you were at. Press Shift+V, N and P and expect nothing.
+   twice, and expect the line you were at. Press Shift+V and P and expect nothing.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
    selected. Type j, k, n and p and expect them in the field.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect Next change,

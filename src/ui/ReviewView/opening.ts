@@ -284,6 +284,7 @@ export const openReview = ({
     copyFailed: false,
     copying: undefined,
     told: undefined,
+    placed: undefined,
     paused: undefined,
     editorProblem: undefined,
     copyable: false,

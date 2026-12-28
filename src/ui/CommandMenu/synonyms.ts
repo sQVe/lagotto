@@ -35,6 +35,10 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   nextFile: 'following file, move forward, skip file, down file, next document, advance, next path',
   previousFile:
     'last file, go back, move up, prior file, previous document, backward, previous path',
+  nextPlace:
+    'quickfix, next result, next match, next use, next reference, next comment, cnext, following result',
+  previousPlace:
+    'quickfix, previous result, previous match, previous use, previous reference, previous comment, cprevious',
   halfDown: 'scroll down, page down, screen down, move down, further',
   halfUp: 'scroll up, page up, screen up, move up',
   start: 'top, beginning, first line, home, scroll to top, jump to top',

@@ -16,6 +16,12 @@ import { forProject } from './projectChoices.ts';
 
 type Searches = readonly ReturnType<typeof SearchText.make>[];
 
+/** Tells the reader something until the next key. The same words show again after the same key. */
+export const tell = (model: Ready, words: string): Ready => ({
+  ...model,
+  told: sayAgain(words, model.told ?? ''),
+});
+
 export const choose = (
   model: Ready,
   changes: typeof ChoiceChanges.Type,

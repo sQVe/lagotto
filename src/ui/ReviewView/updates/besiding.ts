@@ -5,6 +5,7 @@ import {
   actBeside,
   chooseComment,
   chosenComment,
+  commentFrom,
   goBack,
   hasLeft,
   leaveDiff,
@@ -36,7 +37,7 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { NoteCopy, ReadCommentCode } from '../host.ts';
 import { moveDiff, goInto } from '../moving.ts';
-import { searchesAfter } from '../sending.ts';
+import { searchesAfter, tell } from '../sending.ts';
 import { startOver } from '../versions/loading.ts';
 import { readShown } from './openingUnchanged.ts';
 
@@ -51,6 +52,20 @@ const hideBeside = (model: Ready): Ready => ({
   waits: undefined,
   returns: false,
 });
+
+/** The comments open at the file that the reader is in, until they choose another one. */
+export const openAtFile = (model: Ready): Ready => {
+  const { place } = model.beside;
+  const { order, selected } = model;
+
+  if (place.kind !== 'comments' || place.at !== undefined) {
+    return model;
+  }
+
+  const near = commentFrom(listComments(model.comments, order), order, selected);
+
+  return near ? withBeside(model, (beside) => chooseComment(beside, near.id)) : model;
+};
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
@@ -68,7 +83,8 @@ const editReview = (model: Ready, id: string): Ready => {
   }));
 };
 
-const showComment = (model: Ready): Ready => {
+/** Goes to the chosen comment. `by` says what moved the diff, so that Back undoes it all at once. */
+export const showComment = (model: Ready, by?: string): Ready => {
   const comment = chosenComment(model.beside, listComments(model.comments, model.order));
 
   if (comment?.kind === 'review') {
@@ -80,16 +96,18 @@ const showComment = (model: Ready): Ready => {
     const { selected } = model;
     const beside = chooseComment(model.beside, comment.id);
 
-    if (hasLeft(beside, comment.id)) {
+    const moved = by ?? comment.id;
+
+    if (hasLeft(beside, moved)) {
       return { ...next, beside, act: 'showNote' };
     }
 
-    return { ...next, act: 'leaveNote', beside: leaveDiff(beside, selected, comment.id) };
+    return { ...next, act: 'leaveNote', beside: leaveDiff(beside, selected, moved) };
   }
 
   // A comment can outlive its file.
   return comment?.kind === 'lines' && model.review.files[comment.index]
-    ? moveDiff(model, comment.index, spotOf(comment), comment.id)
+    ? moveDiff(model, comment.index, spotOf(comment), by ?? comment.id)
     : model;
 };
 
@@ -106,7 +124,7 @@ export const besidingUpdates = {
       return context.set(hideBeside(model)).run(FocusDiff.make({}));
     }
 
-    const next = withBeside(model, (beside) => showBeside(beside, beside.place));
+    const next = openAtFile(withBeside(model, (beside) => showBeside(beside, beside.place)));
 
     return context.set(next).run(...readShown(next), EnterBeside.make({}));
   }),
@@ -201,8 +219,10 @@ export const besidingUpdates = {
     context.model.state === 'ready'
       ? context
           .set(
-            withBeside(context.model, (beside) =>
-              showBeside(beside, { kind: 'comments', at: undefined }),
+            openAtFile(
+              withBeside(context.model, (beside) =>
+                showBeside(beside, { kind: 'comments', at: undefined }),
+              ),
             ),
           )
           .run(EnterBeside.make({}))
@@ -337,7 +357,7 @@ export const besidingUpdates = {
     }
 
     if (model.comments.length === 0) {
-      return context.set({ ...model, told: 'No comments to copy.' }).run(WaitForNotice.make({}));
+      return context.set(tell(model, 'No comments to copy.')).run(WaitForNotice.make({}));
     }
 
     const comments = model.comments.map(toSave).filter((comment) => comment.kind === 'lines');

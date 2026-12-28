@@ -225,6 +225,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     returns: Schema.Boolean,
   },
   TypedText: { text: Schema.String },
+  /** Asked for the next or previous place in the list beside the diff. */
+  PressedPlace: { back: Schema.Boolean },
   SteppedMatch: { back: Schema.Boolean },
   EnteredMatches: {},
   LeftMatches: {},
@@ -277,6 +279,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
   SkippedFile: { index: Schema.Int },
+  FoundNoChange: {},
   PickedViewed: {},
   MarkedLines: {
     picked: Schema.Array(
@@ -428,7 +431,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedPlaces: {},
   CopiedPlace: { name: Schema.String },
   /** The reader pressed a key, so what was said last can go. */
-  PassedNotice: {},
+  /** A key was pressed after the reader was told this. */
+  PassedNotice: { told: Schema.String },
 });
 
 const ReviewModel = Schema.Union([
@@ -664,8 +668,10 @@ const ReviewModel = Schema.Union([
     copyFailed: Schema.Boolean,
     /** Whose answer the last copy waits for. Any other answer is for an older one. */
     copying: Schema.UndefinedOr(Schema.Literals(['diff', 'beside', 'places', 'comments'])),
-    /** What was just copied, or why nothing was. */
+    /** What was just copied, or why a key did nothing. */
     told: Schema.UndefinedOr(Schema.String),
+    /** The move that went to a place in a list, while the reader has not gone on from there. */
+    placed: Schema.UndefinedOr(Schema.Int),
     /** Where a step to the next or previous file stopped at the end of a list. */
     paused: Schema.UndefinedOr(
       Schema.Struct({

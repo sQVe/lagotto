@@ -140,6 +140,21 @@ export const chosenComment = (
 ): Comment | undefined =>
   place.kind === 'comments' ? (listed.find(({ id }) => id === place.at) ?? listed[0]) : undefined;
 
+/** The first comment in a file from the current one on, or else the first one. */
+export const commentFrom = (
+  listed: readonly Comment[],
+  order: readonly number[],
+  current: number,
+): Comment | undefined => {
+  const places = new Map(order.map((index, place) => [index, place]));
+  const here = places.get(current) ?? 0;
+
+  const isFrom = (comment: Comment) =>
+    comment.kind !== 'review' && (places.get(comment.index) ?? -1) >= here;
+
+  return listed.find(isFrom) ?? listed[0];
+};
+
 const linesAbove = 20;
 
 /** Where a comment is about, close enough to its end that the comment itself is in view too. */
@@ -290,6 +305,33 @@ export const undoStep = (beside: Beside): Beside => {
     ? { ...beside, back: beside.back.toSpliced(beside.back.lastIndexOf(step), 1) }
     : beside;
 };
+
+/** The last list that the area showed, which it can show now or have behind something else. */
+export const lastList = ({ place, back }: Pick<Beside, 'place' | 'back'>): Place | undefined =>
+  [...back.filter(isPlace), place].findLast(
+    ({ kind }) => kind === 'search' || kind === 'names' || kind === 'comments',
+  );
+
+/**
+ * Shows a list again that is behind something else. A file that did not change goes, because the
+ * reader came there from the list. The steps in the diff still count as one.
+ */
+export const bringBack = (beside: Beside, list: Place): Beside => {
+  if (isSamePlace(beside.place, list)) {
+    return beside.open ? beside : settleBeside({ ...beside, open: true });
+  }
+
+  const others = beside.back.toSpliced(beside.back.lastIndexOf(list), 1);
+  const back = beside.place.kind === 'unchanged' ? others : [...others, beside.place];
+
+  return settleBeside({ ...beside, open: true, place: list, back });
+};
+
+/** Goes to a line of a file that did not change, and keeps the steps in the diff as one. */
+export const stepToLine = (beside: Beside, line: typeof NamedPlace.Type): Beside => ({
+  ...showLine(beside, line),
+  back: [...beside.back, beside.place].slice(-mostKept),
+});
 
 export const shareOf = ({ place, shares }: Pick<Beside, 'place' | 'shares'>): number =>
   shares[place.kind];

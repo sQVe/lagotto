@@ -8,6 +8,8 @@ export const afterHotkey = {
   previousChange: ReviewMessage.PressedPreviousChange(),
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
+  nextPlace: ReviewMessage.PressedPlace({ back: false }),
+  previousPlace: ReviewMessage.PressedPlace({ back: true }),
   halfDown: ReviewMessage.PressedHalf({ direction: 1 }),
   halfUp: ReviewMessage.PressedHalf({ direction: -1 }),
   start: ReviewMessage.PressedEnd({ direction: -1 }),

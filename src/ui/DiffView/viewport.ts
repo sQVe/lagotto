@@ -49,6 +49,7 @@ import { paneFrame } from './paneFrame.ts';
 import { changeMarks } from './partMarks/changeMarks.ts';
 import { currentStop } from './partMarks/currentStop.ts';
 import { partMarks } from './partMarks/partMarks.ts';
+import { placeStop } from './partMarks/placeStop.ts';
 import { pointedChange, watchPointer } from './partMarks/pointing.ts';
 import { pressing } from './partMarks/pressing.ts';
 import { selectedButtons } from './partMarks/selectedButtons.ts';
@@ -530,13 +531,11 @@ export const viewport = (
     report,
     selection: { now: selected, select: selecting.select, clear, read: buttons.read },
     stops: {
-      chosen: reading.chosen,
-      match: reading.match,
+      ...reading,
       current: reading.now,
-      after: stops.after,
-      at: stops.at,
+      ...stops,
+      around: placeStop({ ...arranged, stops }),
       firstIn: (index) => stops.all()[stops.firstIn(index)],
-      numberOf: stops.numberOf,
     },
     moveTo: move.toChange,
     pastMarked: move.pastMarked,
@@ -686,6 +685,7 @@ export const viewport = (
       buttons.show();
       presses.answer();
     },
+    stay: presses.stay,
     pick: move.pick,
     turnFile: move.pressFile,
     part: presses.pressPart,
@@ -734,7 +734,7 @@ export const viewport = (
     search(next): void {
       // The reader went to a match of this search, and to none of the next one.
       if (searching && next?.query !== searching.query) {
-        move.leaveMatch();
+        move.leaveMatch(searching.lines[searching.row]);
       }
 
       searching = next;

@@ -8,7 +8,9 @@ import { CopyPlace, keyPresses, ReadPlaceRow, WaitForNotice } from '../../browse
 import { ReviewDefinition } from '../../definition.ts';
 import type { PlaceToCopy, Ready, ReviewMessage } from '../../definition.ts';
 import { ReadPlaces } from '../../host.ts';
+import { askDiff } from '../../moving.ts';
 import { placesOf } from '../../names/answers.ts';
+import { tell } from '../../sending.ts';
 import { shownName } from '../naming.ts';
 import { placeAlone, placeOfMatch, placeOfName, placesIn } from './placesToCopy.ts';
 
@@ -103,19 +105,13 @@ const isUnread = ({ beside: { place }, unchanged }: Ready) =>
 export const passingOf = ({
   told,
 }: Pick<Ready, 'told'>): readonly Subscription.Subscription<typeof ReviewMessage.Type>[] =>
-  told === undefined ? [] : [Subscription.make('told', true, () => keyPresses)];
+  told === undefined ? [] : [Subscription.make('told', told, () => keyPresses(told))];
 
 /** Copies places with their code, or one comment. */
 export const copyingUpdates = {
   PressedCopyPlace: ReviewDefinition.update('PressedCopyPlace', ({ model }) =>
     model.state === 'ready'
-      ? {
-          ...model,
-          copying: 'diff',
-          act: 'copyPlace',
-          target: model.selected,
-          sequence: model.sequence + 1,
-        }
+      ? { ...askDiff(model, 'copyPlace', model.selected), copying: 'diff' }
       : model,
   ),
   PressedCopyPlaceBeside: ReviewDefinition.update('PressedCopyPlaceBeside', (context) => {
@@ -144,7 +140,7 @@ export const copyingUpdates = {
     const { comment, place } = commentToCopy(model);
 
     if (!comment) {
-      return context.set({ ...model, told: 'No comments to copy.' }).run(WaitForNotice.make({}));
+      return context.set(tell(model, 'No comments to copy.')).run(WaitForNotice.make({}));
     }
 
     if (place) {
@@ -212,7 +208,8 @@ export const copyingUpdates = {
           .run(WaitForNotice.make({}))
       : context.model,
   ),
-  PassedNotice: ReviewDefinition.update('PassedNotice', ({ model }) =>
-    model.state === 'ready' ? { ...model, told: undefined } : model,
+  // The same key can have told the reader something else by now.
+  PassedNotice: ReviewDefinition.update('PassedNotice', ({ model }, { told }) =>
+    model.state === 'ready' && model.told === told ? { ...model, told: undefined } : model,
   ),
 };

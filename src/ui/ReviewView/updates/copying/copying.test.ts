@@ -51,7 +51,7 @@ it.effect('says what was copied, until the next key', () =>
       .resolve(CopyPlace, ReviewMessage.CopiedPlace({ name: 'one.ts:3' }));
 
     expect(story.model).toMatchObject({ told: 'Copied one.ts:3' });
-    story.send(ReviewMessage.PassedNotice());
+    story.send(ReviewMessage.PassedNotice({ told: 'Copied one.ts:3' }));
     expect(story.model).toMatchObject({ told: undefined });
     story.resolve(WaitForNotice, passed);
   }),

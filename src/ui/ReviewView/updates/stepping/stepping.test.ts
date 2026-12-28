@@ -11,13 +11,13 @@ import {
   mixed,
   pressSpace,
   startWithFour,
-} from '../../../../tests/reviewStories.ts';
-import { ResizePanel } from '../../../kit/controls/resizer.ts';
-import { FileFilter } from '../../FileFilter.ts';
-import { WaitForNotice } from '../browser.ts';
-import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveChoices, SaveMarks } from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
+} from '../../../../../tests/reviewStories.ts';
+import { ResizePanel } from '../../../../kit/controls/resizer.ts';
+import { FileFilter } from '../../../FileFilter.ts';
+import { WaitForNotice } from '../../browser.ts';
+import { ReviewMessage } from '../../definition.ts';
+import { ReadReview, SaveChoices, SaveMarks } from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 it.effect('Shift+J and Shift+K follow the files listed, in their order, and stop at the ends', () =>
   Effect.gen(function* () {
@@ -85,11 +85,10 @@ it.effect('a letter with Shift does nothing when no command uses it', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
-    for (const key of ['V', 'E', 'R', 'N', 'P']) {
+    for (const key of ['V', 'E', 'R', 'P']) {
       scene.fireDocument('keydown', { key, shift: true }).expectIgnored();
     }
 
-    scene.fireDocument('keydown', { key: 'n' }).expectIgnored();
     scene.fireDocument('keydown', { key: 'p' }).expectIgnored();
   }),
 );

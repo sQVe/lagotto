@@ -1,10 +1,11 @@
 import { reachable } from '../../fileSelection.ts';
 import { finishedIn } from '../../narrowing.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
+import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { moveTo } from '../moving.ts';
-import { goAfter, saveChanges } from '../sending.ts';
+import { moveTo, stayPlaced } from '../moving.ts';
+import { goAfter, saveChanges, tell } from '../sending.ts';
 import { afterSave, refuseLoad } from '../versions/loading.ts';
 
 /** Where the diff goes on, which stays with its own file while the reader marks another beside it. */
@@ -100,8 +101,17 @@ export const markingUpdates = {
       return context.set(saving).run(...searches, save);
     },
   ),
-  PickedLines: ReviewDefinition.update('PickedLines', ({ model }) =>
-    model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
+  PickedLines: ReviewDefinition.update('PickedLines', ({ model }) => {
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    return stayPlaced(model, moveTo(model, 'part', model.selected));
+  }),
+  FoundNoChange: ReviewDefinition.update('FoundNoChange', (context) =>
+    context.model.state === 'ready'
+      ? context.set(tell(context.model, 'No change to mark here.')).run(WaitForNotice.make({}))
+      : context.model,
   ),
   // Only the diff knows whether the reader sees the file, so it turns the mark itself.
   PickedViewed: ReviewDefinition.update('PickedViewed', ({ model }) =>
