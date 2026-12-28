@@ -9,7 +9,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import { awayOn, workOn } from '../branchWork/branchWork.ts';
+import { workOn } from '../branchWork/branchWork.ts';
 import { baseName, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
@@ -24,6 +24,7 @@ import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { statusNames } from './opening.ts';
 import { describePause, pauseIn } from './pausing.ts';
+import { elsewhereOf, pushedNow } from './versions/pushed.ts';
 
 type H = Html.H<Message>;
 
@@ -449,7 +450,7 @@ export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, '
     return null;
   }
 
-  const away = awayOn(work, { repository, folder, name });
+  const away = elsewhereOf({ review, work });
 
   const note =
     away === undefined
@@ -496,18 +497,27 @@ export const drawOtherBase = (
 /** The button that loads newer changes, in the sidebar or without it. */
 export const drawLoad = (
   h: H,
-  { newer, load, choices }: Ready,
+  model: Ready,
 ): {
   mark?: string;
   inSidebar?: Drawn<HTMLButtonElement, 'button'>;
   alone?: Drawn<HTMLButtonElement, 'button'>;
 } => {
-  if (!newer) {
+  const { newer, load, choices } = model;
+  const from = pushedNow(model)?.computer;
+
+  if (!newer && from === undefined) {
     return {};
   }
 
   const isLoading = load.step !== 'none' && load.view === 'newest';
-  const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
+
+  const drawn = loadButton(h, {
+    newer: newer ?? { files: [], added: 0 },
+    from,
+    isLoading,
+    pressed: ReviewMessage.ClickedLoad(),
+  });
 
   return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };
 };

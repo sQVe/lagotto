@@ -56,7 +56,9 @@ export const loadingUpdates = {
       return model.state === 'ready' ? keepLeft(model, newer.review) : model;
     }
 
-    const [next, closing] = closeForLoad(model, showRead(model, newer));
+    const [loaded, closing] = closeForLoad(model, showRead(model, newer));
+    // The problem says it instead.
+    const next = loaded.loadProblem === undefined ? loaded : { ...loaded, reached: '' };
     const notices = next.gone === undefined ? [] : [WaitForNotice.make({})];
 
     // Another review is drawn from the start, and takes the focus with it.
@@ -133,6 +135,17 @@ export const loadingUpdates = {
     const reached = isNew ? sayNews(model, { isNew }) : model.reached;
 
     return context.set({ ...listed, newer: found, reached }).run(...listing);
+  }),
+  FoundPushed: ReviewDefinition.update('FoundPushed', ({ model }, { version, pushed }) => {
+    if (model.state !== 'ready' || model.version !== version) {
+      return model;
+    }
+
+    const next = { ...model, pushed: pushed ?? undefined };
+
+    return pushed?.commit === model.pushed?.commit
+      ? next
+      : { ...next, reached: sayNews(model, { isNew: pushed !== null }) };
   }),
   TurnedVisible: ReviewDefinition.update('TurnedVisible', ({ model }, { visible }) =>
     model.state === 'ready' ? { ...model, visible } : model,

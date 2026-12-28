@@ -24,6 +24,7 @@ import {
 } from '../opening.ts';
 import { choicesFor } from '../projectChoices.ts';
 import { historyAfter } from './historyAfter.ts';
+import { pushedAfter } from './pushed.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
   path +
@@ -224,6 +225,7 @@ export const showNewer = (
     comments,
     place,
     chosen,
+    notTaken,
   }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
 ): Ready => {
   const { choices } = model;
@@ -231,8 +233,9 @@ export const showNewer = (
   const current = {
     version,
     load: { step: 'none' as const, version, view: 'newest' as const },
-    loadProblem: undefined,
+    loadProblem: notTaken,
     newer: undefined,
+    pushed: pushedAfter(model, notTaken),
     ...choicesFor(model, chosen),
   };
 
@@ -268,6 +271,9 @@ export const showNewer = (
       unsaved: model.unsaved,
       saving: model.saving,
       ...current,
+      // Both are about the review before.
+      loadProblem: undefined,
+      pushed: undefined,
       visited: visitedAfter(model, review.folder),
       baseNotice: describeBase(model, review),
       reached: 'Loaded ' + nameReview(review),

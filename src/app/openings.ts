@@ -34,6 +34,8 @@ export interface Openings {
   readonly openFolder: (folder: string, ask: AskBase) => Reading;
   /** Lets the page ask for a worktree that the reader picked, also in a new repository. */
   readonly allow: (worktree: { readonly folder: string; readonly repository: string }) => void;
+  /** The repository of a worktree that was read and is still there. */
+  readonly repositoryIn: (folder: string) => Effect.Effect<string | undefined, never, Services>;
   /** Remembers a review that the page got. */
   readonly wentTo: (review: Pick<OpenReview, 'root' | 'repository'>) => void;
   /** Lists the branches of a repository, so that the page can ask for them. */
@@ -181,6 +183,17 @@ export const openings = (
     allow: ({ folder, repository }) => {
       listed.set(folder, repository);
     },
+    repositoryIn: Effect.fn('repositoryIn')(function* (folder: string) {
+      const repository = opened.get(folder);
+
+      if (repository === undefined) {
+        return undefined;
+      }
+
+      const isThereStill = yield* Effect.orElseSucceed(isStillIn(folder, repository), () => false);
+
+      return isThereStill ? repository : undefined;
+    }),
     wentTo: (review) => {
       opened.set(review.root, review.repository);
       first ??= review.repository;

@@ -445,6 +445,15 @@ export const host = Effect.fn('host')(function* (
     opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
 
   const findBranches = branchLists({ opening, visits, comments, isAdded });
+  const rootOf = (client: number) => sessions.get(client)?.loaded.review.root;
+
+  const { take, ...asksOfT3 } = withT3({
+    t3,
+    opening,
+    isAdded,
+    rootOf,
+  });
+
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -627,13 +636,18 @@ export const host = Effect.fn('host')(function* (
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
     findOpened: () => openedLast({ opening, visits: listedVisits, choices, home: folders.home }),
-    readReview: ({ folder, base: picked, previous }, { client }) => {
+    readReview: ({ folder, base: picked, previous, pushed }, { client }) => {
       const { ask, save } = askFor(picked);
 
       const reading =
         folder === undefined ? opening.openLast(ask) : opening.openFolder(folder, ask);
 
-      return open(client.id, reviews.load(reading), 'whole', save, previous);
+      const opened = open(client.id, reviews.load(reading), 'whole', save, previous);
+
+      return Effect.zipWith(take(folder, pushed), opened, (taken, all) => ({
+        ...all,
+        ...taken,
+      }));
     },
     showLoaded: ({ id, view, previous }, { client }) =>
       open(client.id, reviews.share(id), view, undefined, previous),
@@ -723,7 +737,7 @@ export const host = Effect.fn('host')(function* (
 
       return session ? openInEditor(session, place) : reviewGone;
     },
-    ...withT3({ t3, opening, isAdded }),
+    ...asksOfT3,
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
     findName: (at, { client }) => sessions.get(client.id)?.review.findName(at) ?? reviewGone,

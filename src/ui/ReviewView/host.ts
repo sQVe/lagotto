@@ -14,6 +14,7 @@ import {
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
+import { PushedBranch } from '../../core/t3/work.ts';
 import { isSendingComment, isStartingComment } from '../DiffView/comments/comments.ts';
 import { Pages } from '../DiffView/pageReaders.ts';
 import type { PageSource } from '../DiffView/pageReaders.ts';
@@ -103,22 +104,26 @@ const askSince = Effect.fn('askSince')(function* (client: Client) {
   };
 });
 
-const readNow = Effect.fn('readNow')(function* (
-  client: Client,
-  asked: {
-    readonly folder: string;
-    readonly base?: typeof PickedBase.Type;
-    readonly previous?: typeof PreviousMarks.Type;
-  },
-) {
-  const opened = yield* client.readReview(asked);
+/** A fetch can take long, and the reader can go on reading meanwhile. */
+const readNow = Effect.fn('readNow')(
+  function* (
+    client: Client,
+    asked: Parameters<Client['readReview']>[0] & { readonly folder: string },
+  ) {
+    const opened = yield* client.readReview(asked);
 
-  // The review can be in another project now, which hides other files.
-  return {
-    ...opened,
-    chosen: Struct.omit(yield* client.readChoices(), ['problem', 'settingsProblem']),
-  };
-}, Effect.timeout('30 seconds'));
+    // The review can be in another project now, which hides other files.
+    return {
+      ...opened,
+      chosen: Struct.omit(yield* client.readChoices(), ['problem', 'settingsProblem']),
+    };
+  },
+  (read, _, { pushed }) => {
+    const longest = pushed === undefined ? '30 seconds' : '6 minutes';
+
+    return Effect.timeout(read, longest);
+  },
+);
 
 /** Reads the whole review, and its edits since an earlier load, before either is shown. */
 export const readWithEdits = Effect.fn('readWithEdits')(function* (
@@ -173,6 +178,7 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     folder: Schema.String,
     base: Schema.optionalKey(PickedBase),
     previous: Schema.optionalKey(PreviousMarks),
+    pushed: Schema.optionalKey(PushedBranch),
     /** Whether the reader asked for another review, so that a new comment without text can go. */
     leaves: Schema.optionalKey(Schema.Literal(true)),
     editsOf: Schema.optionalKey(EditsOf),

@@ -10,6 +10,8 @@ import { commands, keysOf } from '../commands.ts';
 
 interface LoadButton<M> {
   readonly newer: FoundChanges;
+  /** The computer that pushed work which is not here. */
+  readonly from?: string | undefined;
   readonly isLoading: boolean;
   readonly pressed: M;
 }
@@ -20,16 +22,19 @@ export const hasNews = ({ branch, files, added }: FoundChanges): boolean =>
 /** Says that the review is out of date, and loads the changes. */
 export const loadButton = <M>(
   h: Html.H<M>,
-  { newer: { branch, files, added }, isLoading, pressed }: LoadButton<M>,
+  { newer, from, isLoading, pressed }: LoadButton<M>,
 ): Html.Element<M, never, Html.Events, HTMLButtonElement, 'button'> => {
   const { name } = commands.load;
+  const { branch, files, added } = newer;
   const count = files.length + added;
   // Another branch is another review, so counting its files would say little.
   const unlisted = added === count ? 'not listed yet' : added + ' not listed yet';
   const about = added === 0 ? '' : ', ' + unlisted;
   const changed = plural(count, 'file') + ' changed since you loaded' + about;
-  const reason = branch === undefined ? changed : branch + ' is checked out now';
-  const number = branch === undefined ? String(count) : '';
+  const here = branch === undefined ? changed : branch + ' is checked out now';
+  const pushed = from === undefined ? [] : ['New work is pushed from ' + from];
+  const reason = [...pushed, ...(hasNews(newer) ? [here] : [])].join('. ');
+  const number = branch === undefined && count > 0 ? String(count) : '';
   const action = isLoading ? 'Loading changes…' : name;
   const detail = isLoading ? 'You can keep reading' : reason;
   const keys = isLoading ? undefined : keysOf(commands.load);

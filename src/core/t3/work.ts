@@ -13,13 +13,17 @@ export const WorkState = Schema.Literals(['asks', 'works', 'idle']);
 
 export type WorkState = typeof WorkState.Type;
 
-/** A branch that has no worktree here, but that another computer can have pushed. */
-export const AwayBranch = Schema.Struct({
-  repository: Schema.String,
+/** A branch that another computer can push to. */
+export const PushedBranch = Schema.Struct({
   branch: Schema.String,
   /** The remote of the repository, by the name that it has on every computer. */
   remote: Schema.String,
 });
+
+export type PushedBranch = typeof PushedBranch.Type;
+
+/** A branch that has no worktree here, but that another computer can have pushed. */
+export const AwayBranch = Schema.Struct({ repository: Schema.String, ...PushedBranch.fields });
 
 export type AwayBranch = typeof AwayBranch.Type;
 
