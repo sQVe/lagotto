@@ -140,31 +140,32 @@ it.effect('undo of one removed line adds only that line back after a reload', ()
 
     move(story, undo);
     expect(story.model).toMatchObject({ viewed: [], parts: [{ ...picked[0], left: 4 }] });
+    move(story, redo);
+    expect(story.model).toMatchObject({ viewed: [], parts: [] });
   }),
 );
+
+const quietFiles = initial.files.map((file) =>
+  Object.assign({}, file, {
+    quiet: {
+      first: 0,
+      pages: [1],
+      additions: 2,
+      deletions: 0,
+      shown: linesFrom([], [1, 2]),
+      all: linesFrom([], [1, 2, 3, 4, 5]),
+      starts: { quiet: [[1, 1] as const], whole: [[1, 1] as const] },
+    },
+  }),
+);
+
+const quietReview = { ...initial, files: quietFiles };
 
 it.effect('counts only marked lines when other changes are hidden', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
-    const files = initial.files.map((file) =>
-      Object.assign({}, file, {
-        quiet: {
-          first: 0,
-          pages: [1],
-          additions: 2,
-          deletions: 0,
-          shown: linesFrom([], [1, 2]),
-          all: linesFrom([], [1, 2, 3, 4, 5]),
-          starts: { quiet: [[1, 1] as const], whole: [[1, 1] as const] },
-        },
-      }),
-    );
-
-    story.resolve(
-      ReadReview,
-      ReviewMessage.LoadedReview({ ...loaded, review: { ...initial, files } }),
-    );
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: quietReview }));
 
     move(story, mark(1));
     move(story, undo);
@@ -221,5 +222,42 @@ it.effect('a viewed picture can be undone after returning from the new edits', (
     story.send(press).resolve(ShowLoaded, back).resolve(UseVersion, used);
     move(story, undo);
     expect(story.model).toMatchObject({ viewed: [] });
+  }),
+);
+
+it.effect('redo finishes a quiet file when only hidden marks were lost elsewhere', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: quietReview }));
+    move(story, mark(3));
+    const picked = [{ index: 0, lines: linesFrom([], [1, 2]), quiet: true }];
+    move(story, ReviewMessage.MarkedLines({ picked, viewed: true, go: false }));
+    const reload = ReviewMessage.LoadedAgain({ ...clearedElsewhere, review: quietReview });
+
+    story.send(ReviewMessage.RequestedLoad()).resolve(ReadAgain, reload).resolve(UseVersion, used);
+    move(story, undo);
+    move(story, redo);
+    expect(story.model).toMatchObject({ viewed: [0], parts: [] });
+  }),
+);
+
+it.effect('undo of a file mark keeps just the earlier marks still present', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, mark(1, 2));
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+    const parts = [{ index: 0, lines: linesFrom([], [2, 3, 4, 5]), left: 1 }];
+    const reload = ReviewMessage.LoadedAgain({ ...clearedElsewhere, marks: { ...marks, parts } });
+
+    story.send(ReviewMessage.RequestedLoad()).resolve(ReadAgain, reload).resolve(UseVersion, used);
+    move(story, undo);
+
+    expect(story.model).toMatchObject({
+      viewed: [],
+      parts: [{ index: 0, lines: linesFrom([], [2]), left: 4 }],
+    });
+
+    move(story, redo);
+    expect(story.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 1 }] });
   }),
 );

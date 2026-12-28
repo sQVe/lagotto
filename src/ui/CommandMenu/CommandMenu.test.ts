@@ -249,6 +249,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.click(option(/^Clear the rest/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedClear' }]);
 
+      const before = yield* openList(queueList);
+      yield* before.type(search, 'restore cleared');
+      yield* before.expect(option(/^Undo/u)).toHaveAttribute('aria-disabled', 'true');
+
       const cleared = yield* openList(queueList, { clearable: 0, undo: 'Cleared 1 file' });
 
       yield* cleared.expect(option(/^Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
