@@ -31,7 +31,8 @@ that place.
 
 Keys and clicks work meanwhile, so the browser must never fade the page itself, which would take the
 clicks. With another base, and when newer changes load, the code on screen stays until the new code
-is drawn, and is then replaced at once. Only a review that had no files fades its first ones in.
+is drawn, for at most two seconds, and is then replaced at once. Only a review that had no files
+fades its first ones in.
 
 Keep these fades with reduced motion, except that the veil then goes away at once, because nothing
 changes size, shape or place. Motion that is only for fun, such as the logo's, stays off then.
