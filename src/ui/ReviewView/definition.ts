@@ -205,12 +205,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   TypedQuery: { query: Schema.String },
   /** `closes` says that it closes the search when the reader is in its field. */
-  RequestedSearch: { closes: Schema.Boolean, returns: Schema.optionalKey(Schema.Boolean) },
+  RequestedSearch: { closes: Schema.Boolean, returns: Schema.Boolean },
   /** `selected` is what is selected in the diff. `returns` says that Enter goes back to the diff. */
   PressedSearch: {
     again: Schema.Boolean,
     selected: Schema.String,
-    returns: Schema.optionalKey(Schema.Boolean),
+    returns: Schema.Boolean,
   },
   TypedText: { text: Schema.String },
   SteppedMatch: { back: Schema.Boolean },

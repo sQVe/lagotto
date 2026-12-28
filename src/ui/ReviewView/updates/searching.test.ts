@@ -223,16 +223,21 @@ it.effect('Ctrl+F opens the search with what is selected, and closes it from its
     const moved = ReviewMessage.MovedFocus();
 
     story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
-    story.send(ReviewMessage.RequestedSearch({ closes: true }));
-    story.resolve(ReadSelected, ReviewMessage.PressedSearch({ again: false, selected: '' }));
+    story.send(ReviewMessage.RequestedSearch({ closes: true, returns: false }));
+
+    story.resolve(
+      ReadSelected,
+      ReviewMessage.PressedSearch({ again: false, selected: '', returns: false }),
+    );
+
     story.resolve(EnterSearch, moved);
     expect(story.model).toMatchObject({ text: 'retry', beside: { open: true } });
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'fetch' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'fetch', returns: false }));
     story.resolve(EnterSearch, moved).resolve(SearchText, answer('fetch', []));
     expect(story.model).toMatchObject({ text: 'fetch', beside: { place: { kind: 'search' } } });
 
-    story.send(ReviewMessage.PressedSearch({ again: true, selected: '' }));
+    story.send(ReviewMessage.PressedSearch({ again: true, selected: '', returns: false }));
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     expect(story.model).toMatchObject({ text: 'fetch', beside: { open: false } });
   }),
@@ -303,6 +308,20 @@ it.effect('after / a search that finds nothing asks for the field again', () =>
   }),
 );
 
+it.effect('Enter stays in the field once the area was closed and opened again without /', () =>
+  Effect.gen(function* () {
+    const story = yield* startEarly(false);
+    const moved = ReviewMessage.MovedFocus();
+
+    story.resolve(SearchText, answer('retry', []));
+    story.resolve(GoOnFromSearch, moved);
+    story.send(ReviewMessage.PressedBeside()).resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.send(ReviewMessage.PressedBeside()).resolve(EnterBeside, moved);
+
+    expect(story.model).toMatchObject({ returns: false });
+  }),
+);
+
 it.effect('an early Enter no longer counts once the search was closed and opened again', () =>
   Effect.gen(function* () {
     const story = yield* startEarly(false);
@@ -354,7 +373,7 @@ it.effect('after Ctrl+F the reader stays in the field, also after an earlier /',
 
     story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
     story.send(slash).resolve(EnterSearch, moved);
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: '' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: '', returns: false }));
     story.resolve(EnterSearch, moved);
     story.send(ReviewMessage.SteppedMatch({ back: false }));
     expect(story.model).toMatchObject({ selected: 2, atMatch: true });
@@ -368,12 +387,12 @@ it.effect('a search for another word in a closed area has nothing behind it', ()
 
     const search = (selected: string) =>
       story
-        .send(ReviewMessage.PressedSearch({ again: false, selected }))
+        .send(ReviewMessage.PressedSearch({ again: false, selected, returns: false }))
         .resolve(EnterSearch, moved);
 
     const close = () =>
       story
-        .send(ReviewMessage.PressedSearch({ again: true, selected: '' }))
+        .send(ReviewMessage.PressedSearch({ again: true, selected: '', returns: false }))
         .resolve(FocusDiff, ReviewMessage.FocusedDiff());
 
     story.resolve(SearchText, answer('retry', []));
@@ -543,7 +562,12 @@ it.effect('shows the matches beside the diff, and says how many there are', () =
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(CommandMenu, { _tag: 'PickedHotkey', id: 'search' });
-    scene.resolve(ReadSelected, ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
+
+    scene.resolve(
+      ReadSelected,
+      ReviewMessage.PressedSearch({ again: false, selected: 'retry', returns: false }),
+    );
+
     scene.resolve(EnterSearch, ReviewMessage.MovedFocus());
     scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 2 }));
 

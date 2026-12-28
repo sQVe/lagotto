@@ -44,10 +44,11 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
   beside: change(model.beside),
 });
 
-/** An Enter in the search that waits for its answer goes with the search. */
+/** An Enter in the search that waits for its answer goes with the search, and so does its way back. */
 const hideBeside = (model: Ready): Ready => ({
   ...withBeside(model, (beside) => ({ ...beside, open: false })),
   waits: undefined,
+  returns: false,
 });
 
 /** Goes back to where the reader was in the diff. */

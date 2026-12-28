@@ -29,14 +29,12 @@ const searchFor = (model: Ready, text: string) => {
 
 /** Searches the text of the changes beside the diff, which moves only to a match that is asked for. */
 export const searchingTextUpdates = {
-  RequestedSearch: ReviewDefinition.update(
-    'RequestedSearch',
-    (context, { closes, returns = false }) =>
-      context.set(context.model).run(ReadSelected.make({ closes, returns })),
+  RequestedSearch: ReviewDefinition.update('RequestedSearch', (context, { closes, returns }) =>
+    context.set(context.model).run(ReadSelected.make({ closes, returns })),
   ),
   PressedSearch: ReviewDefinition.update(
     'PressedSearch',
-    (context, { again, selected, returns = false }) => {
+    (context, { again, selected, returns }) => {
       const { model } = context;
 
       if (model.state !== 'ready') {
@@ -47,7 +45,7 @@ export const searchingTextUpdates = {
 
       if (again) {
         return context
-          .set({ ...model, beside: { ...beside, open: false } })
+          .set({ ...model, beside: { ...beside, open: false }, returns: false })
           .run(FocusDiff.make({}));
       }
 
