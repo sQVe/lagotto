@@ -6,7 +6,7 @@ import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
 import { LineRanges, Lines } from './lineRanges.ts';
 import { OpenedLast } from './opened/last.ts';
-import { AwayBranch, FoundT3 } from './t3/work.ts';
+import { AwayBranch, FoundT3, PushedBranch } from './t3/work.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
@@ -548,6 +548,8 @@ const OpenedReview = Schema.Struct({
   comments: Comments,
   /** Where the reader was in it, when they were there before. */
   place: Schema.optionalKey(ReadingPlace),
+  /** Why it lacks what another computer pushed. */
+  notTaken: Schema.optionalKey(Schema.String),
 });
 
 /** A worktree of the repository, by the branch that is checked out there. */
@@ -599,6 +601,8 @@ export class Reviews extends RpcGroup.make(
       folder: Schema.optionalKey(Schema.String),
       base: Schema.optionalKey(PickedBase),
       previous: Schema.optionalKey(PreviousMarks),
+      /** Takes in what another computer pushed to this branch first. */
+      pushed: Schema.optionalKey(PushedBranch),
     },
     success: OpenedReview,
     error: Schema.Union([ReviewError, NothingOpen]),
@@ -732,6 +736,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('findT3', {
     payload: { repositories: Schema.Array(Schema.String) },
     success: FoundT3,
+  }),
+  /** Finds the commit that was pushed to the branch on screen and is not here, if any. */
+  Rpc.make('findPushed', {
+    payload: PushedBranch,
+    success: Schema.NullOr(Schema.String),
+    error: ReviewError,
   }),
   /** Fetches a pushed branch and makes a worktree of it. Answers with its folder. */
   Rpc.make('checkOut', { payload: AwayBranch, success: Schema.String, error: ReviewError }),

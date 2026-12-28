@@ -321,6 +321,7 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
     load: { ...newest.load, ...Struct.pick(model.load, ['left']) },
     gone: undefined,
     newer: moveNews(model, same),
+    pushed: model.pushed,
     baseNotice: model.baseNotice,
     bases: model.bases,
     startsAt: undefined,

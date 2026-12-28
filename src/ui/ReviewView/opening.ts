@@ -231,6 +231,7 @@ export const openReview = ({
     switcher: closedSwitcher,
     visited: [],
     newer: undefined,
+    pushed: undefined,
     visible: true,
     gone: undefined,
     groups: countKinds(files),

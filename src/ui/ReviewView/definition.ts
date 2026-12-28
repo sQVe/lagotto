@@ -35,7 +35,7 @@ import {
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
-import { AwayBranch, Work } from '../../core/t3/work.ts';
+import { AwayBranch, PushedBranch, Work } from '../../core/t3/work.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
 import { Act } from '../DiffView/acts.ts';
@@ -162,6 +162,13 @@ const askedSettings = {
   project: Schema.optionalKey(Schema.String),
 };
 
+/** A commit that is pushed, and where from. */
+const FoundCommit = Schema.Struct({
+  ...PushedBranch.fields,
+  commit: Schema.String,
+  computer: Schema.String,
+});
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -183,6 +190,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   RequestedLoad: {},
   ClickedLoad: {},
   LookedAgain: { version: Schema.Int, found: FoundChanges },
+  /** Asked the remote for what another computer pushed. */
+  FoundPushed: { version: Schema.Int, pushed: Schema.NullOr(FoundCommit) },
   TurnedVisible: { visible: Schema.Boolean },
   LoadedAgain: {
     version: Schema.Int,
@@ -190,6 +199,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     marks: Marks,
     comments: Comments,
     place: Schema.optional(ReadingPlace),
+    notTaken: Schema.optionalKey(Schema.String),
     /** What was chosen for the project of another review. */
     chosen: Schema.optionalKey(
       Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
@@ -573,6 +583,8 @@ const ReviewModel = Schema.Union([
     visited: Schema.Array(Schema.String),
     /** What changed since this version was read, as far as the last look says. */
     newer: Schema.UndefinedOr(FoundChanges),
+    /** What another computer pushed that is not here. */
+    pushed: Schema.UndefinedOr(FoundCommit),
     /** Whether anybody can see the window. */
     visible: Schema.Boolean,
     /** The file that the reader was in, for a moment after a load without it. */

@@ -100,6 +100,7 @@ import { historyKeys, nextRedo, undoingUpdates } from './updates/undoing/undoing
 import { askingOf } from './versions/asking.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
+import { askingPushed } from './versions/pushed.ts';
 import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
@@ -667,6 +668,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     return [
       ...askingOf(model),
+      ...askingPushed(model),
       ...followingT3(model),
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.choices.letters ? [] : [silence]),
