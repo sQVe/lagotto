@@ -97,6 +97,16 @@ export const removingUpdates = {
       .set({ ...model, problem: message, switcher: { ...model.switcher, open: false } })
       .run(FadeSwitcher.make({}));
   }),
+  FailedRestore: ReviewDefinition.update('FailedRestore', (context, { removed, message }) => {
+    const { model } = context;
+
+    // Offers it again, unless another project was removed meanwhile.
+    return model.state === 'loading'
+      ? model
+      : context
+          .set({ ...model, removed: model.removed ?? removed, problem: message })
+          .run(WaitForRemoved.make({}));
+  }),
   PickedRestore: ReviewDefinition.update('PickedRestore', (context) => {
     const { model } = context;
 

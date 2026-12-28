@@ -358,3 +358,23 @@ it.effect('saves marks before it removes the project on screen', () =>
     expect(story.model).toMatchObject({ repositories: [api, shop, web], unsavedMarks: changed });
   }),
 );
+
+it.effect('offers Undo again when it did not work', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const removed = { project: api };
+    const message = 'The disk is full.';
+
+    story
+      .send(ReviewMessage.PickedRemove({ project: api.folder }))
+      .resolve(RemoveProject, ReviewMessage.RemovedProject({ project: api.folder, ...nothing }))
+      .resolve(LeaveRemoved, ReviewMessage.MovedFocus())
+      .keepPending(WaitForRemoved)
+      .send(ReviewMessage.PickedRestore())
+      .resolve(LeaveRemoved, ReviewMessage.MovedFocus())
+      .resolve(RestoreProject, ReviewMessage.FailedRestore({ removed, message }));
+
+    expect(story.model).toMatchObject({ removed, problem: message });
+    story.resolve(WaitForRemoved, ReviewMessage.PassedRemoved());
+  }),
+);

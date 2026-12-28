@@ -218,6 +218,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Taken off the list, with the reviews to go to when it was on screen. */
   RemovedProject: { project: Schema.String, ...OpenedLast.fields },
   FailedRemoval: { message: Schema.String },
+  FailedRestore: { removed: Removed, message: Schema.String },
   PickedRestore: {},
   RestoredProject: { removed: Removed },
   ClosedRemoved: {},

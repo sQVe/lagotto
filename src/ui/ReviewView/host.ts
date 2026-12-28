@@ -230,17 +230,19 @@ export class RemoveProject extends Command.Service<RemoveProject>()('lagotto/ui/
       const { apart } = yield* Connections;
 
       const remove = Effect.fnUntraced(function* (client: Client, repository: string) {
-        yield* client.setRemoved({ repository, isRemoved: true });
+        yield* client
+          .setRemoved({ repository, isRemoved: true })
+          .pipe(Effect.timeout('30 seconds'));
 
         // It is off the list by now, so the start page has to do without these.
-        return yield* client
-          .findOpened()
-          .pipe(Effect.orElseSucceed(() => ({ reviews: [], now: 0 })));
+        return yield* client.findOpened().pipe(
+          Effect.timeout('30 seconds'),
+          Effect.orElseSucceed(() => ({ reviews: [], now: 0 })),
+        );
       });
 
       return ({ project }) =>
         apart((client) => remove(client, project)).pipe(
-          Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: (found) => ReviewMessage.RemovedProject({ project, ...found }),
             onFailure: (error) => ReviewMessage.FailedRemoval({ message: explain(error) }),
@@ -265,7 +267,7 @@ export class RestoreProject extends Command.Service<RestoreProject>()('lagotto/u
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.RestoredProject({ removed }),
-            onFailure: (error) => ReviewMessage.FailedRemoval({ message: explain(error) }),
+            onFailure: (error) => ReviewMessage.FailedRestore({ removed, message: explain(error) }),
           }),
         );
       };
