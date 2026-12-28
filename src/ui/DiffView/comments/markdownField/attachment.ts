@@ -1,8 +1,8 @@
 import { WidgetType } from '@codemirror/view';
-import { HtmlSubscription } from 'effect/ui/html';
 
 import { iconElement } from '../../../../kit/icons/iconElement.ts';
 import { icons } from '../../../../kit/icons/icons.ts';
+import { enlarge } from '../../../../kit/overlays/enlargedPicture.ts';
 import { setTip } from '../../../../kit/overlays/Tooltip.ts';
 
 /** Reads an attached picture as an address for the page. */
@@ -13,44 +13,6 @@ interface Attached {
   readonly name: string;
   readonly isPicture: boolean;
 }
-
-/** Shows a picture in its own size, or as wide as the window. A long one scrolls. */
-const enlarge = (address: string, name: string) => {
-  const dialog = document.createElement('dialog');
-  const image = document.createElement('img');
-
-  dialog.className = 'enlargedPicture';
-  dialog.ariaLabel = name;
-  dialog.tabIndex = -1;
-  image.src = address;
-  image.alt = name;
-  dialog.append(image);
-
-  dialog.addEventListener('click', () => {
-    dialog.close();
-  });
-
-  dialog.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      dialog.close();
-    }
-  });
-
-  document.body.append(dialog);
-  dialog.showModal();
-
-  // The hotkeys only know of dialogs that the view opened itself.
-  const release = HtmlSubscription.holdModal(dialog);
-
-  dialog.addEventListener('close', () => {
-    release();
-    dialog.remove();
-  });
-
-  // So that the arrow keys scroll a long picture.
-  dialog.focus();
-};
 
 const chip = (name: string) => {
   const element = document.createElement('span');
@@ -111,7 +73,11 @@ export class Attachment extends WidgetType {
       button.append(image);
 
       button.addEventListener('click', () => {
-        enlarge(address, name);
+        const large = document.createElement('img');
+
+        large.src = address;
+        large.alt = name;
+        enlarge(large, { name });
       });
     };
 

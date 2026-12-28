@@ -5,8 +5,8 @@ export const rowHeights = {
   fileGap: 12,
   fileRow: 23,
   gap: 28,
-  image: 240,
-  picture: 200,
+  image: 400,
+  picture: 360,
 } as const;
 
 export const pixels = (height: number): string => height + 'px';

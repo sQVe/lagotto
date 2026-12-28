@@ -12,6 +12,7 @@
 @import '../kit/overlays/menu.css' layer(kit);
 @import '../kit/overlays/optionMenu.css' layer(kit);
 @import '../kit/overlays/dialog.css' layer(kit);
+@import '../kit/overlays/enlargedPicture.css' layer(kit);
 @import '../kit/overlays/commandPalette.css' layer(kit);
 @import '../kit/controls/switch.css' layer(kit);
 @import '../kit/controls/select.css' layer(kit);

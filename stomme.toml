@@ -381,6 +381,10 @@ imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup", "kit/overlays/menu
 path = "src/kit/overlays/dialog.ts"
 imports = ["kit/keyboard/keyHints"]
 
+[modules."kit/overlays/enlargedPicture"]
+path = "src/kit/overlays/enlargedPicture.ts"
+imports = []
+
 [modules."kit/overlays/heldEnter"]
 path = "src/kit/overlays/heldEnter.ts"
 imports = []
@@ -661,6 +665,7 @@ imports = [
   "kit/controls/button",
   "kit/icons",
   "kit/overlays/Tooltip",
+  "kit/overlays/enlargedPicture",
   "kit/style/rowHeights",
   "ui/DiffView/gaps",
   "ui/DiffView/kept",
@@ -1002,6 +1007,7 @@ public = [
 imports = [
   "core/lineRanges",
   "kit/overlays/Tooltip",
+  "kit/overlays/enlargedPicture",
   "kit/style/rowHeights",
   "ui/DiffView/gaps",
   "ui/DiffView/layout/rowLines",

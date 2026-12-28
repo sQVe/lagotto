@@ -1,3 +1,5 @@
+import { enlarge } from '../../../kit/overlays/enlargedPicture.ts';
+import type { Size } from '../../../kit/overlays/enlargedPicture.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { Row } from './markdown.ts';
@@ -37,20 +39,51 @@ const drawImage = (address: string, alt: string) => {
   return image;
 };
 
-const addPicture = (node: HTMLElement, label: string, ...content: (HTMLElement | string)[]) => {
+const addPicture = (node: HTMLElement, label: string, frame: HTMLElement) => {
   const figure = document.createElement('figure');
   const caption = document.createElement('figcaption');
-  const frame = document.createElement('div');
 
   figure.className = 'picture';
-  frame.className = 'pictureFrame';
-  frame.style.height = pixels(rowHeights.picture);
   caption.textContent = label;
-  frame.append(...content);
   figure.append(caption, frame);
   node.append(figure);
 
   return { figure, caption };
+};
+
+/** A button for a picture. It does nothing until `opens` says how large the picture is. */
+const enlarger = (label: string, ...content: HTMLElement[]) => {
+  const button = document.createElement('button');
+
+  button.type = 'button';
+  button.className = 'pictureFrame';
+  button.ariaLabel = 'Enlarge ' + label;
+  button.style.height = pixels(rowHeights.picture);
+  button.disabled = true;
+  button.append(...content);
+
+  return button;
+};
+
+/** Gives the button the shape of its picture, also where the row is too narrow for the full height. */
+const opens = (
+  button: HTMLButtonElement,
+  { width, height }: Size,
+  copy: () => HTMLCanvasElement | HTMLImageElement,
+  name: string,
+) => {
+  if (width === 0 || height === 0) {
+    return;
+  }
+
+  button.style.width = pixels((rowHeights.picture * width) / height);
+  button.style.height = 'auto';
+  button.style.aspectRatio = width + ' / ' + height;
+  button.disabled = false;
+
+  button.addEventListener('click', () => {
+    enlarge(copy(), { name, fillsFrom: { width, height } });
+  });
 };
 
 // An SVG can be tiny and a photo huge. Small icons need enlarging, and photos need a limit.
@@ -62,13 +95,12 @@ const largest = 2048;
  * image at that scale, to line up with the marks.
  */
 const compare = (
+  { width, height }: Size,
   before: HTMLImageElement,
   after: HTMLImageElement,
   backdrop: HTMLCanvasElement,
   canvas: HTMLCanvasElement,
 ) => {
-  const width = Math.max(before.naturalWidth, after.naturalWidth);
-  const height = Math.max(before.naturalHeight, after.naturalHeight);
   const longest = Math.max(width, height);
   const scale = Math.min(largest, Math.max(smallest, longest)) / longest;
 
@@ -81,7 +113,7 @@ const compare = (
   const context = canvas.getContext('2d', { willReadFrequently: true });
 
   if (!context || !faint) {
-    return undefined;
+    throw new Error('Cannot draw on a canvas');
   }
 
   const draw = (target: CanvasRenderingContext2D, image: HTMLImageElement) => {
@@ -109,6 +141,25 @@ const compare = (
   return changed;
 };
 
+/** The marks on the faint picture, as one picture. */
+const joinMarks = (backdrop: HTMLCanvasElement, marks: HTMLCanvasElement) => {
+  const joined = document.createElement('canvas');
+
+  joined.width = marks.width;
+  joined.height = marks.height;
+
+  const context = joined.getContext('2d');
+
+  if (context) {
+    context.globalAlpha = Number(getComputedStyle(backdrop).opacity);
+    context.drawImage(backdrop, 0, 0);
+    context.globalAlpha = 1;
+    context.drawImage(marks, 0, 0);
+  }
+
+  return joined;
+};
+
 const describe = (before: HTMLImageElement, after: HTMLImageElement) => {
   if (before.src === after.src) {
     return 'The picture is unchanged.';
@@ -131,7 +182,14 @@ const addNote = (text: string) => {
   return note;
 };
 
-const unavailable = 'Cannot draw this picture.';
+const unavailable = () => {
+  const frame = document.createElement('div');
+
+  frame.className = 'pictureFrame';
+  frame.textContent = 'Cannot draw this picture.';
+
+  return frame;
+};
 
 const addVersion = (node: HTMLElement, label: string, source: string | undefined) => {
   if (source === undefined) {
@@ -139,25 +197,30 @@ const addVersion = (node: HTMLElement, label: string, source: string | undefined
   }
 
   if (source === '') {
-    addPicture(node, label, unavailable);
+    addPicture(node, label, unavailable());
 
     return undefined;
   }
 
   const image = drawImage(source, label);
-  const { caption } = addPicture(node, label, image);
+  const frame = enlarger(label, image);
+  const { figure, caption } = addPicture(node, label, frame);
 
   image.addEventListener('error', () => {
-    image.replaceWith(unavailable);
+    figure.replaceChildren(caption, unavailable());
   });
 
-  // An SVG scales, so its size in pixels says nothing.
-  if (!source.startsWith(svgType)) {
-    image.addEventListener('load', () => {
-      caption.textContent = label + ' · ' + image.naturalWidth + ' × ' + image.naturalHeight;
+  image.addEventListener('load', () => {
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+
+    opens(frame, size, () => drawImage(source, label), label);
+
+    // An SVG scales, so its size in pixels says nothing.
+    if (!source.startsWith(svgType)) {
+      caption.textContent = label + ' · ' + size.width + ' × ' + size.height;
       setTip(caption, caption.textContent);
-    });
-  }
+    }
+  });
 
   return image;
 };
@@ -177,15 +240,30 @@ export const renderPictures = (
 
   const backdrop = document.createElement('canvas');
   const marks = document.createElement('canvas');
-  const { figure } = addPicture(node, 'Changed pixels in orange', backdrop, marks);
+  const label = 'Changed pixels in orange';
+  const frame = enlarger(label, backdrop, marks);
+  const { figure } = addPicture(node, label, frame);
 
   backdrop.className = 'pictureBackdrop';
 
   Promise.all([old.decode(), next.decode()])
     .then(() => {
-      if (!signal.aborted && compare(old, next, backdrop, marks) === 0) {
-        figure.replaceWith(addNote(describe(old, next)));
+      if (signal.aborted) {
+        return;
       }
+
+      const size = {
+        width: Math.max(old.naturalWidth, next.naturalWidth),
+        height: Math.max(old.naturalHeight, next.naturalHeight),
+      };
+
+      if (compare(size, old, next, backdrop, marks) === 0) {
+        figure.replaceWith(addNote(describe(old, next)));
+
+        return;
+      }
+
+      opens(frame, size, () => joinMarks(backdrop, marks), label);
     })
     .catch(() => {
       figure.remove();

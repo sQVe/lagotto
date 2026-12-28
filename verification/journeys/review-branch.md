@@ -1584,3 +1584,7 @@ pixels, and empty an SVG. Run both hosts as above.
    two that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
    picture.” for the other. In a narrow window, no caption should cover the next picture.
 5. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.
+6. Click the old, the new and the marked picture of a file. Expect each as large as the window, and
+   a very long one as wide as it is, with the rest below. Close them with Escape, Enter and a click.
+   Press V while one is open and expect no file marked. Close it, press Space and expect the change
+   marked and no picture open. Open one with Tab and Enter too.
