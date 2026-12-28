@@ -7,7 +7,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import { baseName } from '../commands.ts';
+import { baseName, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
 import { drawSniffingDog } from '../Logo.ts';
@@ -236,12 +236,13 @@ export const drawPause = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> 
     return null;
   }
 
-  const { place, next, keys } = describePause(paused);
+  const { place, next, command } = describePause(paused);
+  const run = model.choices.letters ? keyHints(h, keysOf(command)) : 'Run ' + command.name;
 
   return h.p
     .class('listEnd')
     .attr('aria-hidden', 'true')
-    .children(h.strong(place), keyHints(h, keys), 'again for ' + next);
+    .children(h.strong(place), run, ' again for ' + next);
 };
 
 export const drawHeading = (

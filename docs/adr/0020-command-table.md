@@ -72,6 +72,11 @@ branch to compare with have none, because they are picked about once. Both are i
 Undo with U as well as Ctrl+Z, because U is what a hand used to Vim presses right after a mistake.
 The menu shows Ctrl+Z, which other programs taught. W shows only new edits.
 
+Speech input can press single letters by accident, so a setting turns them off, as WCAG 2.1.4 asks.
+Then / and ? do nothing either, and no hint shows a key that does nothing. The command menu still
+runs every command. Stop the letters in one place, before anything hears them, so that no new hotkey
+can forget the setting. An open menu still uses letters to find a row, because it runs nothing.
+
 Load newer changes with R, because a reader is expected to do it often while an agent works. Q, for
 queue, adds a file to the queue, and Shift+Q moves it to the end. Both stay on one key, so that a
 hand learns one place.
@@ -102,13 +107,15 @@ The Markdown button writes the keys of the command menu itself.
 The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
 work there. The command menu therefore does not show them.
 
-Speech input can press single letters by accident, and they cannot be turned off, so WCAG 2.1.4 is
-not met. A new reader learns of the command menu only from tooltips and documentation.
+A new reader learns of the command menu only from tooltips and documentation.
 
 Somebody has to write the other words for each new command. The type checker asks for them. When
 nothing fits, a command that shares one word with what was typed can still show on the first list.
 
 ## Alternatives considered
+
+A second set of hotkeys for readers who use Vim would mean two sets to learn, show and test. The one
+set takes from Vim only what hands press while they read.
 
 S for the queue is easier to reach than Q, but no word in the app starts with it.
 

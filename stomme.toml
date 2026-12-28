@@ -783,6 +783,10 @@ imports = [
 path = "src/ui/DiffView/layout/textWidth.ts"
 imports = []
 
+[modules."ui/DiffView/letterKeys"]
+path = "src/ui/DiffView/letterKeys.ts"
+imports = ["ui/DiffView/spaceKey"]
+
 [modules."ui/DiffView/matchMarks"]
 path = "src/ui/DiffView/matchMarks.ts"
 imports = [
@@ -1282,6 +1286,7 @@ imports = [
   "ui/DiffView/codeColors",
   "ui/DiffView/comments",
   "ui/DiffView/gaps",
+  "ui/DiffView/letterKeys",
   "ui/DiffView/pageReaders",
   "ui/DiffView/selection",
   "ui/DiffView/strayTyping",
@@ -1442,6 +1447,7 @@ imports = [
   "kit/plural",
   "kit/style/codeStyle",
   "ui/ViewMenu",
+  "ui/commands",
   "ui/filterMenu",
   "ui/hiding",
 ]

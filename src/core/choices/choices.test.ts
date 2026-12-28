@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from 'vitest';
 
 import {
@@ -80,6 +82,7 @@ test('reads back the settings it writes', () => {
     syntaxTheme: 'solarized',
     editor: 'kitty nvim +{line} {file}',
     commentKey: 'enter',
+    letters: false,
   } as const;
 
   expect(parseSettings(formatSettings(saved))).toEqual({ state: 'saved', saved });
@@ -93,9 +96,21 @@ test.for([
   ['{"version":3,"editor":"ed {file}"}', { state: 'saved', saved: { editor: 'ed {file}' } }],
   ['{"version":3,"commentKey":"enter"}', { state: 'damaged' }],
   ['{"version":4,"commentKey":"enter"}', { state: 'saved', saved: { commentKey: 'enter' } }],
-  ['{"version":5}', { state: 'newer' }],
+  ['{"version":4,"letters":false}', { state: 'damaged' }],
+  ['{"version":5,"letters":false}', { state: 'saved', saved: { letters: false } }],
+  ['{"version":6}', { state: 'newer' }],
 ] as const)('reads the settings in %s', ([text, parsed]) => {
   expect(parseSettings(text)).toEqual(parsed);
+});
+
+test.for([
+  [4, {}],
+  [5, { letters: false }],
+] as const)('keeps every setting of a file of version %s', ([version, added]) => {
+  const text = readFileSync(`src/core/choices/fixtures/settingsVersion${version}.json`, 'utf8');
+  const shared = { wrap: false, oneFile: true, editor: 'zed {file}:{line}', commentKey: 'enter' };
+
+  expect(parseSettings(text)).toEqual({ state: 'saved', saved: { ...shared, ...added } });
 });
 
 test('keeps what other repositories hide when one of them changes', () => {

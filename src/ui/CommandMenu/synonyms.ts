@@ -97,6 +97,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
     'enter, shift enter, return key, new line, submit comment, send comment, finish comment, comment hotkey, comment shortcut, line break',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, choose editor, terminal, program',
+  letters:
+    'single key, one key, disable hotkeys, disable shortcuts, turn off keys, speech input, dictation, voice control, accessibility, vim, wcag',
   hide: 'ignore files, exclude, glob, wildcard, gitignore, pattern, skip files, omit paths, filter out, hide extension, mask files',
 };
 

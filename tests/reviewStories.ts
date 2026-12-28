@@ -54,6 +54,7 @@ export const choices = (grouping: 'folder' | 'kind'): typeof Choices.Type => ({
   tabWidth: 4,
   syntaxTheme: 'lagotto',
   commentKey: 'shiftEnter',
+  letters: true,
   editor: '',
 });
 

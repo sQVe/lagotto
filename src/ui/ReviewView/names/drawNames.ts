@@ -135,7 +135,7 @@ const drawFound = (h: H, answer: FoundName) => {
 const describeSide = ({ at }: FoundName) =>
   at?.side === 'before' ? 'This is the code before the change.' : '';
 
-const say = (answer: NameAnswer | undefined) => {
+const say = (answer: NameAnswer | undefined, letters: boolean) => {
   if (answer?.state === 'found') {
     return [describeSide(answer), describe(answer.found)].filter(Boolean).join(' ');
   }
@@ -144,8 +144,10 @@ const say = (answer: NameAnswer | undefined) => {
     return answer.problem;
   }
 
+  const again = letters ? ', then press D.' : ', then ask again.';
+
   return answer?.state === 'nothing'
-    ? 'No name to look up here. Click or search for a name in TypeScript or JavaScript, then press D.'
+    ? 'No name to look up here. Click or search for a name in TypeScript or JavaScript' + again
     : 'Looking…';
 };
 
@@ -165,7 +167,7 @@ export const drawNames = (
     .class('besideTop')
     .children(
       h.h2.class('besideHeading').children(heading),
-      h.p.class('textStatus').attr('role', role).children(say(answer)),
+      h.p.class('textStatus').attr('role', role).children(say(answer, model.choices.letters)),
       list,
     );
 };

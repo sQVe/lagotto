@@ -51,6 +51,8 @@ export const Choices = Schema.Struct({
   /** The command that opens a file in the reader's editor, as they wrote it. */
   editor: Schema.String,
   commentKey: CommentKey,
+  /** Whether letters and signs without Ctrl or ⌘ run commands. */
+  letters: Schema.Boolean,
 });
 
 export const defaultChoices: typeof Choices.Type = {
@@ -70,6 +72,7 @@ export const defaultChoices: typeof Choices.Type = {
   syntaxTheme: 'lagotto',
   editor: '',
   commentKey: 'shiftEnter',
+  letters: true,
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
@@ -198,13 +201,21 @@ const settingNames = [
   'syntaxTheme',
   'editor',
   'commentKey',
+  'letters',
 ] as const;
 
 const SavedSettings = Schema.Struct(Struct.pick(ChoiceChanges.fields, settingNames));
 
-const settingVersions = { beforeOneFile: 1, oneFile: 2, editor: 3, commentKey: 4 } as const;
+const settingVersions = {
+  beforeOneFile: 1,
+  oneFile: 2,
+  editor: 3,
+  commentKey: 4,
+  letters: 5,
+} as const;
 
-const sinceCommentKey = ['commentKey'] as const;
+const sinceLetters = ['letters'] as const;
+const sinceCommentKey = [...sinceLetters, 'commentKey'] as const;
 const sinceEditor = [...sinceCommentKey, 'editor'] as const;
 const sinceOneFile = [...sinceEditor, 'oneFile'] as const;
 
@@ -214,9 +225,10 @@ export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
   Struct.pick(changes, settingNames);
 
 export const { parse: parseSettings, format: formatSettings } = savedFormat(
-  settingVersions.commentKey,
+  settingVersions.letters,
   new Map<number, Schema.Decoder<SavedSettings>>([
-    [settingVersions.commentKey, SavedSettings],
+    [settingVersions.letters, SavedSettings],
+    [settingVersions.commentKey, SavedSettings.mapFields(Struct.omit(sinceLetters))],
     [settingVersions.editor, SavedSettings.mapFields(Struct.omit(sinceCommentKey))],
     [settingVersions.oneFile, SavedSettings.mapFields(Struct.omit(sinceEditor))],
     [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(sinceOneFile))],

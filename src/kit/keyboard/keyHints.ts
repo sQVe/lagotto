@@ -20,11 +20,18 @@ export const drawKey = <M>(h: Html.H<M>, key: string): View.Input<M> => {
     : [drawIcon(h, symbol).class('keySymbol'), h.span.class('keyName').children(key)];
 };
 
-/** The keys to press together, each drawn as a key. */
+const letter = /^[\p{L}/?]$/u;
+
+/** The keys to press together, each drawn as a key. Letters alone hide while they are turned off. */
 export const keyHints = <M>(
   h: Html.H<M>,
   keys: readonly string[],
-): Html.Element<M, never, Html.Events, HTMLSpanElement, 'span'> =>
-  h.span
+): Html.Element<M, never, Html.Events, HTMLSpanElement, 'span'> => {
+  const isLetter = keys.every((key) => key === 'Shift' || letter.test(key));
+  const mark = isLetter ? '' : undefined;
+
+  return h.span
     .class('keyHints')
+    .attr('data-letters', mark)
     .children(keys.map((key) => h.kbd.class('keyHint').children(drawKey(h, key))));
+};
