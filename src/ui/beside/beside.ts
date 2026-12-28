@@ -39,6 +39,8 @@ export const Beside = Schema.Struct({
   place: Place,
   /** What it showed before, the last one at the end. */
   back: Schema.Array(Schema.Union([Place, Left])),
+  /** How many times the reader went to an end of the file that shows, which Back undoes first. */
+  ends: Schema.Int,
   /** How much wider than the area the diff is, for each kind of thing. */
   shares: Schema.Struct({
     comments: Schema.Finite,
@@ -52,6 +54,9 @@ export const Beside = Schema.Struct({
     'open',
     'line',
     'step',
+    'half',
+    'leaveForEnd',
+    'return',
     'turnWhole',
     'turnView',
     'locate',
@@ -78,6 +83,7 @@ export const closedBeside: Beside = {
   open: false,
   place: { kind: 'comments', at: undefined },
   back: [],
+  ends: 0,
   shares: {
     comments: listShare,
     search: wideShare,
@@ -161,7 +167,7 @@ const settleBeside = (beside: Beside): Beside => {
   const { place, sequence } = beside;
   const target = place.kind === 'file' ? place.index : 0;
 
-  return { ...beside, act: 'open', target, named: undefined, sequence: sequence + 1 };
+  return { ...beside, act: 'open', target, named: undefined, ends: 0, sequence: sequence + 1 };
 };
 
 const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
@@ -292,6 +298,17 @@ export const actBeside = (beside: Beside, act: Beside['act'], target: number): B
   sequence: beside.sequence + 1,
 });
 
+/** Goes to the end of the file that shows (1) or its start (-1). */
+export const leaveForEndBeside = (beside: Beside, direction: 1 | -1): Beside => ({
+  ...actBeside(beside, 'leaveForEnd', direction),
+  ends: beside.ends + 1,
+});
+
+export const returnFromEnd = (beside: Beside): Beside => ({
+  ...actBeside(beside, 'return', 0),
+  ends: beside.ends - 1,
+});
+
 /**
  * Moves the files to their numbers in a newer version, without those that are gone. A file that was
  * left alone can have changed since.
@@ -332,6 +349,7 @@ export const moveBeside = (
     ...beside,
     place: place ?? closedBeside.place,
     back: isGone ? [] : back,
+    ends: 0,
     open: beside.open && !isGone,
   };
 };

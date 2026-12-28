@@ -683,6 +683,13 @@ Read Ctrl as ⌘ on macOS.
    dimmed while nothing is selected. Select a word and run Search text in changes. Expect the word
    selected in the field beside the diff, with the focus there. Type another word, run it again and
    expect that word to stay.
+5. Press J to a change, then Ctrl+D and Ctrl+U. Expect the diff to move half a page, and the same
+   change highlighted while a part of it is on screen. Press Ctrl+D until it is gone and expect the
+   first change on screen. Press Shift+G and expect the real end of a long review, and Backspace to
+   go back to the line you were at. Do the same with G G. Press G once, then V, and expect nothing.
+   Press G and D and expect the definition. Go to a comment, a match and a file with the keyboard
+   and press the same keys. Expect them to move through that list. Click a file in the tree and
+   press Ctrl+D. Expect the diff to move. On macOS, expect Ctrl and not ⌘ for half a page.
 
 ## Open a file in an editor
 

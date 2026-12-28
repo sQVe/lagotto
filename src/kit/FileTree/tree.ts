@@ -28,6 +28,7 @@ import {
   sectionAt,
 } from './rows/rows.ts';
 import { treeIcons } from './rows/words.ts';
+import { scrolling } from './scrolling.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
@@ -481,9 +482,19 @@ export const drawTree = (
   /** Whether the focus moves because of an arrow, and not because of a click. */
   let isStepping = false;
 
+  const rowAfter = scrolling(tree, node);
+
   const step = (event: KeyboardEvent) => {
-    isStepping = isMovingKey(event);
-    isReaching = isReachingKey(event);
+    // After a click on a file, the keys for scrolling are for the diff that shows it.
+    const row = isPointing() || focusedRow() === undefined ? undefined : rowAfter(event);
+
+    isStepping = row !== undefined || isMovingKey(event);
+    isReaching = row !== undefined || isReachingKey(event);
+
+    if (row) {
+      tree.scrollToPath(row.path, { focus: true, offset: 'nearest' });
+      shadow?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+    }
   };
 
   /** Goes to the file that an arrow leads to. Among several selected files only the focus moves. */

@@ -3,7 +3,14 @@ import { sayAgain } from '../../reload/announce.ts';
 import { nextUnviewed } from '../../viewed.ts';
 import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { leaveForFile, leaveVisit, stepChange, stepFile } from '../moving.ts';
+import {
+  leaveForEnd,
+  leaveForFile,
+  leaveVisit,
+  scrollHalf,
+  stepChange,
+  stepFile,
+} from '../moving.ts';
 import { pauseBefore } from '../pausing.ts';
 import { goAfter, searchesAfter } from '../sending.ts';
 
@@ -15,6 +22,13 @@ export const steppingUpdates = {
   PressedPreviousChange: ReviewDefinition.update('PressedPreviousChange', ({ model }) =>
     model.state === 'ready' ? stepChange(model, -1) : model,
   ),
+  PressedHalf: ReviewDefinition.update('PressedHalf', ({ model }, { direction }) =>
+    model.state === 'ready' ? scrollHalf(model, direction) : model,
+  ),
+  PressedEnd: ReviewDefinition.update('PressedEnd', ({ model }, { direction }) =>
+    model.state === 'ready' ? leaveForEnd(model, direction) : model,
+  ),
+  MistookLetter: ReviewDefinition.update('MistookLetter', ({ model }) => model),
   ReachedChange: ReviewDefinition.update('ReachedChange', ({ model }, { index, line, removed }) => {
     if (model.state !== 'ready') {
       return model;

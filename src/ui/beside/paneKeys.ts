@@ -2,10 +2,13 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 
 import { rowAfterKey } from '../../kit/keyboard/rowKeys.ts';
+import { scrollKeys } from '../../kit/keyboard/scrollKeys.ts';
+import type { Scrolled } from '../../kit/keyboard/scrollKeys.ts';
 import { commands, undoLetter } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
 
 type Pressed =
+  | Scrolled
   | 'reviewComment'
   | 'closed'
   | 'back'
@@ -34,14 +37,41 @@ const rows = '.besideComment, .matchFile, .matchLine';
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
+/** The row half the height of the list away, or the last one that way. */
+const rowHalfAway = (list: Element, buttons: readonly Element[], row: number, way: 1 | -1) => {
+  const tops = buttons.map((button) => button.getBoundingClientRect().top);
+  const goal = (tops[row] ?? 0) + (way * list.clientHeight) / 2;
+
+  if (way > 0) {
+    const last = tops.findLastIndex((top) => top <= goal);
+
+    return Math.max(Math.min(row + 1, tops.length - 1), last);
+  }
+
+  const first = tops.findIndex((top) => top >= goal);
+
+  return Math.min(Math.max(row - 1, 0), first);
+};
+
+const rowFor = (list: Element, buttons: readonly Element[], row: number, key: string) => {
+  if (key === 'halfDown' || key === 'halfUp') {
+    const way = key === 'halfDown' ? 1 : -1;
+
+    return rowHalfAway(list, buttons, Math.max(0, row), way);
+  }
+
+  const moved = { j: 'ArrowDown', k: 'ArrowUp', start: 'Home', end: 'End' }[key] ?? key;
+
+  return rowAfterKey(moved, row, buttons.length);
+};
+
 const walk = (list: Element, key: string) => {
   const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>(rows));
   const active = document.activeElement;
   // The button to delete a comment stands beside the row itself.
   const own = active?.closest('.besideRow')?.querySelector('.besideComment') ?? active;
   const row = own instanceof HTMLButtonElement ? buttons.indexOf(own) : -1;
-  const moved = { j: 'ArrowDown', k: 'ArrowUp' }[key] ?? key;
-  const next = rowAfterKey(moved, row, buttons.length);
+  const next = rowFor(list, buttons, row, key);
 
   if (next === undefined) {
     return false;
@@ -52,11 +82,14 @@ const walk = (list: Element, key: string) => {
   return true;
 };
 
-const isForOthers = (event: KeyboardEvent) => {
-  const isModified = event.ctrlKey || event.metaKey || event.altKey;
-  const isTaken = event.defaultPrevented || event.isComposing;
+const isTaken = (event: KeyboardEvent) =>
+  event.defaultPrevented || event.isComposing || isForField(event);
 
-  return isModified || isTaken || isForField(event);
+const isModified = (event: KeyboardEvent) => event.ctrlKey || event.metaKey || event.altKey;
+
+const stop = (event: Event) => {
+  event.preventDefault();
+  event.stopPropagation();
 };
 
 const isLetter = (key: string) => key.length === 1 && key !== ' ';
@@ -98,8 +131,7 @@ const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Press
   const pressed = hasWalked ? undefined : meaningOf(key, event);
 
   if (hasWalked || pressed) {
-    event.preventDefault();
-    event.stopPropagation();
+    stop(event);
   } else if (isLetter(key) && !shared.has(key)) {
     // The other letters act on the diff, which the reader is not in.
     event.stopPropagation();
@@ -114,8 +146,30 @@ export const press = (
   area: HTMLElement,
   event: KeyboardEvent,
   send: (pressed: Pressed) => void,
+  readScroll: ReturnType<typeof scrollKeys> = scrollKeys(),
 ): void => {
-  if (isForOthers(event)) {
+  // Also a key that something else took ends what G started.
+  const scrolled = readScroll(event);
+
+  if (isTaken(event)) {
+    return;
+  }
+
+  const list = isIn(event, lists) ? area.querySelector(lists) : null;
+
+  if (scrolled !== undefined) {
+    stop(event);
+
+    const isMeant = scrolled !== 'waits' && scrolled !== 'mistaken';
+
+    if (isMeant && !(list && walk(list, scrolled))) {
+      send(scrolled);
+    }
+
+    return;
+  }
+
+  if (isModified(event)) {
     return;
   }
 
@@ -132,8 +186,10 @@ export const PaneKeys = Mount.makeStream('PaneKeys', { args: {} }, (area: HTMLEl
         Queue.offerUnsafe(queue, pressed);
       };
 
+      const readScroll = scrollKeys();
+
       const listen = (event: KeyboardEvent) => {
-        press(area, event, send);
+        press(area, event, send, readScroll);
       };
 
       area.addEventListener('keydown', listen, { signal });

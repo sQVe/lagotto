@@ -47,6 +47,8 @@ interface Context {
 /** Draws the review at the place it is scrolled to. */
 export interface ReviewDrawing {
   readonly draw: () => void;
+  /** Stays at the end of the review while its last pages are drawn, until the reader does something. */
+  readonly followEnd: () => void;
   /** Draws next time, also when nothing seems to have changed. */
   readonly forget: () => void;
   /** Whether what was drawn last is still where the plan has it. */
@@ -87,7 +89,7 @@ export const reviewDrawing = ({
 }: Context): ReviewDrawing => {
   const { scrollPosition, seek, resize } = scroller;
   const followEnd = passedEnd(leftEnd);
-  const goOnToEnd = endKey({ root, signal, scroller });
+  const ends = endKey({ root, signal, scroller });
   const pending = new Set<Mounted>();
   let isScheduled = false;
   let direction: 1 | -1 = 1;
@@ -229,7 +231,7 @@ export const reviewDrawing = ({
         top = scroller.read(physicalTop);
       }
 
-      if (goOnToEnd()) {
+      if (ends.goOn()) {
         physicalTop = node.scrollTop;
         top = scroller.read(physicalTop);
         updateScroll(top);
@@ -251,6 +253,7 @@ export const reviewDrawing = ({
 
       drawVisible(visible, top, physicalTop, height);
     },
+    followEnd: ends.follow,
     forget(): void {
       lastPlan = undefined;
     },

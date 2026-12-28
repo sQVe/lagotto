@@ -94,6 +94,19 @@ it.effect('a letter with Shift does nothing when no command uses it', () =>
   }),
 );
 
+it.effect('going to an end can be taken back, and half a page cannot', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    story.send(ReviewMessage.PressedHalf({ direction: 1 }));
+    expect(story.model).toMatchObject({ act: 'half', target: 1, beside: { back: [] } });
+    story.send(ReviewMessage.PressedEnd({ direction: 1 }));
+    expect(story.model).toMatchObject({ act: 'leaveForEnd', target: 1 });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ act: 'return', selected: 0, beside: { back: [] } });
+  }),
+);
+
 it.effect('J and K are handled when nothing is being typed', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

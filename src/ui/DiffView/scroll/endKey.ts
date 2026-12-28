@@ -8,6 +8,13 @@ interface Context {
   readonly scroller: Pick<Scroller, 'maximum' | 'seek'>;
 }
 
+interface EndKey {
+  /** The reader went to the end in another way than with End. */
+  readonly follow: () => void;
+  /** Goes on to the new end, and says whether it did. */
+  readonly goOn: () => boolean;
+}
+
 /** After any of these, the reader no longer waits for the end. A new width holds the line at the top. */
 const otherInputs = ['keydown', 'pointerdown', 'wheel', 'resize'];
 
@@ -20,9 +27,9 @@ const scrollsToEnd = (event: KeyboardEvent) => {
 
 /**
  * Makes End go to the real end of the review. The last pages are only as high as guessed until they
- * are drawn, which moves the end away. Returns what goes on to the new end, and says whether it did.
+ * are drawn, which moves the end away.
  */
-export const endKey = ({ root, signal, scroller: { maximum, seek } }: Context): (() => boolean) => {
+export const endKey = ({ root, signal, scroller: { maximum, seek } }: Context): EndKey => {
   /** The end that the reader went to, until they do something else. */
   let end: number | undefined;
 
@@ -44,14 +51,19 @@ export const endKey = ({ root, signal, scroller: { maximum, seek } }: Context): 
     { signal },
   );
 
-  return () => {
-    const hasMoved = end !== undefined && end !== maximum();
-
-    if (hasMoved) {
+  return {
+    follow(): void {
       end = maximum();
-      seek(end);
-    }
+    },
+    goOn(): boolean {
+      const hasMoved = end !== undefined && end !== maximum();
 
-    return hasMoved;
+      if (hasMoved) {
+        end = maximum();
+        seek(end);
+      }
+
+      return hasMoved;
+    },
   };
 };

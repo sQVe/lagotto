@@ -751,6 +751,8 @@ export const viewport = (
     remember: jump.remember,
     goBack: jump.goBack,
     step: move.step,
+    half: move.half,
+    toEnd: move.toEnd,
     first(index): void {
       move.enter(index, 'first');
     },

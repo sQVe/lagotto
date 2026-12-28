@@ -9,6 +9,10 @@ interface Command {
   /** Pressed together with Ctrl, or with ⌘ on macOS. */
   readonly modified: boolean;
   readonly shifted?: boolean;
+  /** Pressed together with Ctrl on macOS too, where ⌘ with this key means something else. */
+  readonly control?: boolean;
+  /** Pressed two times in a row. */
+  readonly twice?: boolean;
 }
 
 export const onlyName = 'Show only this file';
@@ -42,6 +46,10 @@ export const commands = {
   previousChange: { name: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', key: 'j', modified: false, shifted: true },
   previousFile: { name: 'Previous file', key: 'k', modified: false, shifted: true },
+  halfDown: { name: 'Half a page down', key: 'd', modified: false, control: true },
+  halfUp: { name: 'Half a page up', key: 'u', modified: false, control: true },
+  start: { name: 'Go to start', key: 'g', modified: false, twice: true },
+  end: { name: 'Go to end', key: 'g', modified: false, shifted: true },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
   reviewComment: { name: 'Comment on whole review', key: 'c', modified: true, shifted: true },
@@ -76,25 +84,33 @@ export const undoLetter = {
 } as const satisfies Command;
 
 export const keysOf = (
-  { key, modified, shifted = false }: Command,
+  { key, modified, shifted = false, control = false, twice = false }: Command,
   onMac: boolean = mac,
 ): readonly string[] => {
   const modifier = onMac ? '⌘' : 'Ctrl';
   const name = key === ' ' ? 'Space' : key;
   const written = name.length === 1 ? name.toUpperCase() : name;
 
-  return [...(modified ? [modifier] : []), ...(shifted ? ['Shift'] : []), written];
+  return [
+    ...(modified ? [modifier] : []),
+    ...(control ? ['Ctrl'] : []),
+    ...(shifted ? ['Shift'] : []),
+    ...(twice ? [written] : []),
+    written,
+  ];
 };
 
 export const commandTip = (command: Command): ReturnType<typeof tip> =>
   tip(command.name, undefined, keysOf(command));
+
+const bothCases = (key: string) => Array.from(new Set([key, key.toUpperCase()]));
 
 /**
  * Caps Lock changes the letter a key types, so match both. A key pressed together with a modifier
  * types nothing, so it works in a text field too.
  */
 export const hotkey = <M>(
-  { key, modified, shifted }: Command,
+  { key, modified, shifted, control = false }: Command,
   message: M,
   {
     onMac = mac,
@@ -102,16 +118,44 @@ export const hotkey = <M>(
     whileTyping = modified,
   }: { onMac?: boolean; whileModal?: boolean; whileTyping?: boolean } = {},
 ): readonly HtmlKeyboard.Shortcut<M>[] =>
-  Array.from(new Set([key, key.toUpperCase()]), (typed) => ({
+  Array.from(bothCases(key), (typed) => ({
     key: typed,
     message,
-    ctrl: modified && !onMac,
+    ctrl: modified ? !onMac : control,
     meta: modified && onMac,
     // A letter with Shift is another key. With Ctrl or ⌘ too, only a command that names Shift needs it.
     ...(shifted === undefined && modified ? {} : { shift: shifted ?? false }),
     whileTyping,
     whileModal,
   }));
+
+/**
+ * Two letters in a row. What was started with the first one ends with any other letter, also with
+ * Shift, so that a mistake does nothing. List these after the first letter with Shift.
+ */
+export const twoLetters = <M>(
+  first: string,
+  meanings: Readonly<Record<string, M>>,
+  mistaken: M,
+): readonly HtmlKeyboard.Sequence<M>[] => {
+  const row = (second: string, message: M) =>
+    bothCases(first).flatMap((one) =>
+      bothCases(second).map((other) => ({ keys: [one, other] as const, message })),
+    );
+
+  const letters = Object.values<Command>(commands)
+    .filter(({ key, modified, control }) => key.length === 1 && !modified && control !== true)
+    .map(({ key }) => key);
+
+  const others = [...new Set([...letters, undoLetter.key])].filter((key) => !(key in meanings));
+
+  return [
+    ...Object.entries(meanings).flatMap(([key, message]) =>
+      Array.from(row(key, message), (keys) => ({ ...keys, shift: false })),
+    ),
+    ...others.filter((key) => key !== ' ').flatMap((key) => row(key, mistaken)),
+  ];
+};
 
 /** The hotkeys that an open menu closes for, because they go on to another list or field. */
 export const hotkeysPastMenu = <M>(

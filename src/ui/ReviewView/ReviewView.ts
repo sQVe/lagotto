@@ -15,7 +15,15 @@ import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
 import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
-import { commands, commandTip, hotkey, keysOf, reloadKey, undoLetter } from '../commands.ts';
+import {
+  commands,
+  commandTip,
+  hotkey,
+  keysOf,
+  reloadKey,
+  twoLetters,
+  undoLetter,
+} from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
@@ -98,6 +106,10 @@ const afterHotkey = {
   previousChange: ReviewMessage.PressedPreviousChange(),
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
+  halfDown: ReviewMessage.PressedHalf({ direction: 1 }),
+  halfUp: ReviewMessage.PressedHalf({ direction: -1 }),
+  start: ReviewMessage.PressedEnd({ direction: -1 }),
+  end: ReviewMessage.PressedEnd({ direction: 1 }),
   viewedChange: ReviewMessage.PickedLines(),
   reviewComment: ReviewMessage.PickedReviewComment(),
   fileComment: ReviewMessage.RequestedFileComment({}),
@@ -719,8 +731,19 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       drops,
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
-      HtmlSubscription.shortcuts(
+      HtmlSubscription.keySequences(
         [
+          ...hotkey(commands.end, ReviewMessage.PressedEnd({ direction: 1 })),
+          ...twoLetters<Message>(
+            commands.start.key,
+            {
+              [commands.start.key]: ReviewMessage.PressedEnd({ direction: -1 }),
+              [commands.names.key]: ReviewMessage.PressedName(),
+            },
+            ReviewMessage.MistookLetter(),
+          ),
+          ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
+          ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
           ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),

@@ -244,6 +244,22 @@ export const stepChange = (model: Ready, direction: 1 | -1): Ready => ({
   sequence: model.sequence + 1,
 });
 
+export const scrollHalf = (model: Ready, direction: 1 | -1): Ready => ({
+  ...model,
+  act: 'half',
+  target: direction,
+  sequence: model.sequence + 1,
+});
+
+/** Goes to the end of the diff (1) or its start (-1), which Back undoes. */
+export const leaveForEnd = (model: Ready, direction: 1 | -1): Ready => ({
+  ...model,
+  act: 'leaveForEnd',
+  target: direction,
+  sequence: model.sequence + 1,
+  beside: leaveDiff(model.beside, model.selected, 'end'),
+});
+
 export const stepFile = (
   model: Ready,
   distance: number,

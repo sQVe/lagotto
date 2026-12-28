@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { commands, hotkey, keysOf, reloadKey } from './commands.ts';
+import { commands, hotkey, keysOf, reloadKey, twoLetters } from './commands.ts';
 
 test('Shift is written before its key', () => {
   const command = { name: 'Example', key: ' ', modified: false, shifted: true };
@@ -53,4 +53,30 @@ test('the reload key of a browser loads changes too, also while typing', () => {
     ctrl: true,
     whileTyping: true,
   });
+});
+
+test('Ctrl+D and Ctrl+U stay Ctrl on macOS', () => {
+  expect(keysOf(commands.halfDown, true)).toEqual(['Ctrl', 'D']);
+
+  expect(hotkey(commands.halfDown, 0, { onMac: true })[0]).toMatchObject({
+    ctrl: true,
+    meta: false,
+    whileTyping: false,
+  });
+});
+
+test('G is written twice when it has to be pressed twice', () => {
+  expect(keysOf(commands.start)).toEqual(['G', 'G']);
+});
+
+test('after G, only another G or D means something', () => {
+  const rows = twoLetters('g', { g: 'start', d: 'definition' }, 'nothing');
+  const find = (key: string) => rows.find(({ keys }) => keys[0] === 'g' && keys[1] === key);
+
+  expect(find('g')?.message).toBe('start');
+  expect(find('D')?.message).toBe('definition');
+
+  for (const key of ['v', 'q', 'j', 'u']) {
+    expect(find(key)?.message).toBe('nothing');
+  }
 });

@@ -329,6 +329,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   UncoveredDiff: {},
   WentBack: {},
   WentBackInDiff: {},
+  /** Half a page down (1) or up (-1). */
+  PressedHalf: { direction: Schema.Literals([1, -1]) },
+  /** To the end of the diff (1) or its start (-1). */
+  PressedEnd: { direction: Schema.Literals([1, -1]) },
+  /** The same for what shows beside the diff. */
+  PressedHalfBeside: { direction: Schema.Literals([1, -1]) },
+  WentToEndBeside: { direction: Schema.Literals([1, -1]) },
+  /** A letter that means nothing after the one before it. */
+  MistookLetter: {},
   ReturnedBeside: {},
   ShowedComments: {},
   /** Typed to find a file. */

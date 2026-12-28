@@ -201,6 +201,23 @@ it.effect('the diff goes back from anywhere, and the area stays as it is', () =>
   }),
 );
 
+it.effect('Back in the area first undoes going to an end of its file', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.OpenedBeside({ index: 1 })).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.WentToEndBeside({ direction: 1 }));
+    expect(story.model).toMatchObject({ beside: { act: 'leaveForEnd', target: 1 } });
+
+    story.send(ReviewMessage.WentBack());
+    expect(story.model).toMatchObject({ beside: { act: 'return', place: file } });
+
+    story.send(ReviewMessage.WentBack()).resolve(EnterBeside, moved);
+    expect(story.model).toMatchObject({ beside: { place: { kind: 'comments' } } });
+  }),
+);
+
 it.effect('once the area is closed, the diff goes back past what opened there since', () =>
   Effect.gen(function* () {
     const story = yield* start;

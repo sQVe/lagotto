@@ -15,14 +15,21 @@ interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan'>;
   readonly spot: ReadingSpot;
-  readonly scroller: Pick<Scroller, 'seek'>;
+  readonly scroller: Pick<Scroller, 'maximum' | 'scrollPosition' | 'seek' | 'viewHeight'>;
   readonly stops: Pick<StopList, 'all' | 'firstIn' | 'numberOf'>;
   readonly reading: Pick<
     CurrentStop,
-    'chosen' | 'fromScreen' | 'isBelowScreen' | 'isWhole' | 'match' | 'now' | 'topFor'
+    | 'chosen'
+    | 'fromScreen'
+    | 'isBelowScreen'
+    | 'isPartlyShown'
+    | 'isWhole'
+    | 'match'
+    | 'now'
+    | 'topFor'
   >;
   readonly announcing: Announcing;
-  readonly screen: Pick<ReviewDrawing, 'draw' | 'forget'>;
+  readonly screen: Pick<ReviewDrawing, 'draw' | 'followEnd' | 'forget'>;
   readonly cancelSwap: () => void;
   readonly settling: Pick<Settling, 'settle'>;
   readonly clearSelection: () => void;
@@ -54,6 +61,10 @@ export interface Moving {
   readonly leaveMatch: () => void;
   /** Goes to the next change (1) or the previous one (-1), from the highlighted one. */
   readonly step: (direction: 1 | -1) => void;
+  /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
+  readonly half: (direction: 1 | -1) => void;
+  /** Goes to the end of the review (1) or its start (-1). */
+  readonly toEnd: (direction: 1 | -1) => void;
   /** Marks the current file. When it is off screen, the reader has to see it first. */
   readonly pressFile: () => void;
 }
@@ -63,11 +74,11 @@ export const moving = ({
   node,
   laid,
   spot,
-  scroller: { seek },
+  scroller: { maximum, scrollPosition, seek, viewHeight },
   stops,
   reading,
   announcing,
-  screen: { draw, forget },
+  screen: { draw, followEnd, forget },
   cancelSwap,
   settling: { settle },
   clearSelection,
@@ -262,6 +273,41 @@ export const moving = ({
       } else {
         report.passed(spot.chosen?.index ?? spot.current, direction);
       }
+    },
+    half(direction): void {
+      cancelSwap();
+      spot.checkChosen();
+
+      const stop = reading.now();
+      const top = scrollPosition() + (direction * viewHeight()) / 2;
+
+      spot.lost = undefined;
+      spot.chosen = undefined;
+      seek(Math.min(maximum(), Math.max(0, top)));
+
+      if (stop && !isPending(stop) && reading.isPartlyShown(stop)) {
+        const { index } = stop.block;
+
+        spot.chosen = { index, change: stops.numberOf(stop), settling: false, ...here() };
+      }
+
+      draw();
+    },
+    toEnd(direction): void {
+      clearSelection();
+      cancelSwap();
+      spot.lost = undefined;
+      spot.chosen = undefined;
+
+      const end = direction > 0 ? maximum() : 0;
+
+      seek(end);
+
+      if (direction > 0) {
+        followEnd();
+      }
+
+      draw();
     },
     pressFile(): void {
       if (announcing.isHeldBack()) {

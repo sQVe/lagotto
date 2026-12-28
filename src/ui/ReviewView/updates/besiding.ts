@@ -7,6 +7,8 @@ import {
   goBack,
   hasLeft,
   leaveDiff,
+  leaveForEndBeside,
+  returnFromEnd,
   listComments,
   returnToPlace,
   setShare,
@@ -114,6 +116,11 @@ export const besidingUpdates = {
   ),
   WentBack: ReviewDefinition.update('WentBack', (context) => {
     const { model } = context;
+
+    if (model.state === 'ready' && model.beside.ends > 0) {
+      return withBeside(model, returnFromEnd);
+    }
+
     const last = model.state === 'ready' ? model.beside.back.at(-1) : undefined;
 
     if (model.state !== 'ready' || !last) {
@@ -263,6 +270,16 @@ export const besidingUpdates = {
   SteppedBeside: ReviewDefinition.update('SteppedBeside', ({ model }, { direction }) =>
     model.state === 'ready'
       ? withBeside(model, (beside) => actBeside(beside, 'step', direction))
+      : model,
+  ),
+  PressedHalfBeside: ReviewDefinition.update('PressedHalfBeside', ({ model }, { direction }) =>
+    model.state === 'ready'
+      ? withBeside(model, (beside) => actBeside(beside, 'half', direction))
+      : model,
+  ),
+  WentToEndBeside: ReviewDefinition.update('WentToEndBeside', ({ model }, { direction }) =>
+    model.state === 'ready'
+      ? withBeside(model, (beside) => leaveForEndBeside(beside, direction))
       : model,
   ),
   TurnedWholeBeside: ReviewDefinition.update('TurnedWholeBeside', ({ model }, { index }) =>
