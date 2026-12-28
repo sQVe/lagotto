@@ -192,6 +192,17 @@ it.effect('stays when the thread works on the branch on screen', () =>
   }),
 );
 
+it.effect('cannot be turned on before Lagotto is connected to T3', () =>
+  Effect.gen(function* () {
+    const { scene, openSettings } = yield* start;
+    const follow = { state: 'never' } as const;
+
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'off', work: [], follow }));
+    openSettings();
+    scene.expect(turner).toBeDisabled();
+  }),
+);
+
 it.effect('takes a code once, and goes to what is open now', () =>
   Effect.gen(function* () {
     const { scene, answer, openSettings, expectOpening } = yield* start;

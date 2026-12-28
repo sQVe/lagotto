@@ -166,11 +166,16 @@ const drawFollow = <M>(h: Html.H<M>, page: T3Page<M>): View.Content<M> => {
     });
 
   const turn = () =>
-    switchControl(h, { id, label: followName, on: state !== 'off', turned: turnedFollow });
+    switchControl(h, {
+      id,
+      label: followName,
+      on: canStart && state !== 'off',
+      turned: turnedFollow,
+      disabled: !canStart,
+    });
 
   const text = canStart ? aboutFollow[state] : whatFollows + ' Connect to T3 first.';
-  const control = needsCode ? start() : turn();
-  const shown = canStart ? control : null;
+  const control = canStart && needsCode ? start() : turn();
 
   return h.div
     .class('setting')
@@ -182,7 +187,7 @@ const drawFollow = <M>(h: Html.H<M>, page: T3Page<M>): View.Content<M> => {
           h.p.class('settingAbout').children(text),
           drawProblem(h, problem),
         ),
-      shown,
+      control,
     );
 };
 

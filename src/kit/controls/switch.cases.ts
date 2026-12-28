@@ -13,4 +13,7 @@ export const examples: readonly Example[] = [
   example('on', 'Orange, with the knob on the right.', true, (h, on, turned) =>
     switchControl(h, { id: 'example-on', label: 'Wrap long lines', on, turned }),
   ),
+  example('disabled', 'Faded, and does nothing when pressed.', false, (h, on, turned) =>
+    switchControl(h, { id: 'example-disabled', label: 'Follow T3', on, turned, disabled: true }),
+  ),
 ];

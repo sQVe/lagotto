@@ -7,14 +7,15 @@ interface SwitchControl<M> {
   readonly label: string;
   readonly on: boolean;
   readonly turned: (on: boolean) => M;
+  readonly disabled?: boolean;
 }
 
 export const switchControl = <M>(
   h: Html.H<M>,
-  { id, label, on, turned }: SwitchControl<M>,
+  { id, label, on, turned, disabled = false }: SwitchControl<M>,
 ): View.Content<M> =>
   Switch(h, {
-    props: { checked: on },
+    props: { checked: on, disabled },
     onToggle: ({ checked }) => turned(checked),
     view: (parts) =>
       parts
