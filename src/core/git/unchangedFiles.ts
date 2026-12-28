@@ -236,9 +236,15 @@ export const unchangedFiles = ({
     // One at a time, because the pages of a file follow each other.
     open: (path) => opening.withPermit(load(path)),
     read: (path) =>
-      Effect.map(opening.withPermit(load(path)), () =>
-        versionsIn(patches.get(path) ?? Buffer.alloc(0)),
-      ),
+      Effect.gen(function* () {
+        yield* opening.withPermit(load(path));
+
+        const patch = patches.get(path);
+
+        return patch
+          ? versionsIn(patch)
+          : yield* Effect.die(new Error('A read file has no patch.'));
+      }),
     fileOf: (page) => added.findLast(({ first }) => page >= first)?.file,
   };
 };

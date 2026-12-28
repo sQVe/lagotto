@@ -167,6 +167,10 @@ export const startComments = (
       once(async (isHere) => {
         const about = await subjects.aboutPlaces().catch(() => undefined);
 
+        if (!isHere()) {
+          return;
+        }
+
         if (!about) {
           report.copying('failed');
 
@@ -178,9 +182,7 @@ export const startComments = (
           covered: files[index]?.kind === 'deleted' ? aboutDeleted(covered) : covered,
         }));
 
-        if (isHere()) {
-          report.placed(places);
-        }
+        report.placed(places);
       });
     },
     fallbackFile,

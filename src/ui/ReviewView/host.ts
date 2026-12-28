@@ -481,7 +481,7 @@ export class ReadPlaces extends Command.Service<ReadPlaces>()('lagotto/ui/ReadPl
       });
 
       return ({ version, places }) =>
-        Effect.forEach(places, read).pipe(
+        Effect.forEach(places, read, { concurrency: 8 }).pipe(
           // The browser allows a copy only shortly after the press.
           Effect.timeout('3 seconds'),
           Effect.match({

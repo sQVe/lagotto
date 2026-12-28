@@ -88,7 +88,7 @@ it.effect('code that was read before newer changes were loaded is not copied', (
 it.effect('copies the match that has the focus, or else the current one', () =>
   Effect.gen(function* () {
     const story = yield* startTextSearch('retry');
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry', returns: false }));
     story.resolve(EnterSearch, ReviewMessage.MovedFocus());
 
     const removed = { ...foundLine(2, 5), kind: 'removed' as const };
