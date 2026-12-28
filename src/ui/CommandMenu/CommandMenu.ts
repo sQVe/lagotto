@@ -501,6 +501,7 @@ export const CommandMenu = Html.component({
       openBeside: runHotkey('openBeside', icons.columns),
       areaLeft: runHotkey('areaLeft', icons.back, false),
       areaRight: runHotkey('areaRight', icons.next, false),
+      keyboard: runHotkey('keyboard', icons.keyboard, false),
     };
 
     const clearRest = {

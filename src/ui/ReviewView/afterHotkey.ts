@@ -1,0 +1,31 @@
+import { ReviewMessage } from './definition.ts';
+
+/** What the commands do that only have a hotkey, when the command menu runs them. */
+export const afterHotkey = {
+  branches: ReviewMessage.RequestedSwitcher(),
+  search: ReviewMessage.RequestedSearch({ closes: false, returns: false }),
+  nextChange: ReviewMessage.PressedNextChange(),
+  previousChange: ReviewMessage.PressedPreviousChange(),
+  nextFile: ReviewMessage.PressedNextFile(),
+  previousFile: ReviewMessage.PressedPreviousFile(),
+  halfDown: ReviewMessage.PressedHalf({ direction: 1 }),
+  halfUp: ReviewMessage.PressedHalf({ direction: -1 }),
+  start: ReviewMessage.PressedEnd({ direction: -1 }),
+  end: ReviewMessage.PressedEnd({ direction: 1 }),
+  viewedChange: ReviewMessage.PickedLines(),
+  reviewComment: ReviewMessage.PickedReviewComment(),
+  fileComment: ReviewMessage.RequestedFileComment({}),
+  comment: ReviewMessage.RequestedComment(),
+  undoDelete: ReviewMessage.PressedUndoDelete(),
+  editor: ReviewMessage.PickedEditor({}),
+  load: ReviewMessage.RequestedLoad(),
+  since: ReviewMessage.PressedSince(),
+  copy: ReviewMessage.CopiedSelection(),
+  beside: ReviewMessage.PressedBeside(),
+  backInDiff: ReviewMessage.WentBackInDiff(),
+  names: ReviewMessage.PressedName(),
+  openBeside: ReviewMessage.RequestedOpenBeside(),
+  areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
+  keyboard: ReviewMessage.RequestedKeyboard(),
+  areaRight: ReviewMessage.MovedArea({ direction: 1 }),
+};

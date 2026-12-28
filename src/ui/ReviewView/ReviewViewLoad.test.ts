@@ -966,6 +966,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       passed: [],
       repositories: [],
       settings: { open: false, page: undefined, scope: undefined },
+      keyboard: false,
       lacksFont: false,
       fonts: [],
       fileProblem: undefined,

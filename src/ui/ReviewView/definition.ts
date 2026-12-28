@@ -238,6 +238,10 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   OpenedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   PickedScope: { scope: Schema.UndefinedOr(Schema.String) },
   ClosedSettings: {},
+  /** Asked for from a menu, which has to give the focus back first. */
+  RequestedKeyboard: {},
+  OpenedKeyboard: {},
+  ClosedKeyboard: {},
   FocusedFont: {},
   CheckedFont: { lacksFont: Schema.Boolean },
   FoundFonts: { fonts: Schema.Array(Schema.String) },
@@ -590,6 +594,8 @@ const ReviewModel = Schema.Union([
       /** The Git folder of the repository that the files page is about, or nothing for all. */
       scope: Schema.UndefinedOr(Schema.String),
     }),
+    /** Whether the picture of the keyboard is open. */
+    keyboard: Schema.Boolean,
     /** Whether the font that the reader wants cannot draw code. */
     lacksFont: Schema.Boolean,
     /** The fonts to suggest, once the reader goes to the field for one. */

@@ -1299,6 +1299,7 @@ imports = [
   "ui/fileSelection",
   "ui/folding",
   "ui/hiding",
+  "ui/keyboardPicture",
   "ui/narrowing",
   "ui/queue",
   "ui/readingPlace",
@@ -1379,6 +1380,10 @@ imports = ["kit/FileTree"]
 [modules."ui/hiding"]
 path = "src/ui/hiding.ts"
 imports = ["core/hiddenFiles", "kit/plural"]
+
+[modules."ui/keyboardPicture"]
+path = "src/ui/keyboardPicture.ts"
+imports = ["kit/overlays/dialog", "ui/commands"]
 
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"

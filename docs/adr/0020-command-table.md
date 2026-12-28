@@ -77,6 +77,11 @@ Then / and ? do nothing either, and no hint shows a key that does nothing. The c
 runs every command. Stop the letters in one place, before anything hears them, so that no new hotkey
 can forget the setting. An open menu still uses letters to find a row, because it runs nothing.
 
+Show the hotkeys on a picture of the keyboard with ?, because a picture teaches more keys than
+labels on buttons do. Draw it from the table, where every command has a short name for it, so that
+it shows the keys that really work. It has the letters where most keyboards have them, whatever
+keyboard the reader has. While letters are turned off it leaves them out, and Ctrl+K opens it.
+
 Load newer changes with R, because a reader is expected to do it often while an agent works. Q, for
 queue, adds a file to the queue, and Shift+Q moves it to the end. Both stay on one key, so that a
 hand learns one place.
@@ -107,7 +112,8 @@ The Markdown button writes the keys of the command menu itself.
 The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
 work there. The command menu therefore does not show them.
 
-A new reader learns of the command menu only from tooltips and documentation.
+A new reader learns of the command menu and the picture only from tooltips, documentation and each
+other.
 
 Somebody has to write the other words for each new command. The type checker asks for them. When
 nothing fits, a command that shares one word with what was typed can still show on the first list.

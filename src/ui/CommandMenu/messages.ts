@@ -32,6 +32,7 @@ export const HotkeyCommand = Schema.Literals([
   'openBeside',
   'areaLeft',
   'areaRight',
+  'keyboard',
 ]);
 
 /** What the menu tells the review. */

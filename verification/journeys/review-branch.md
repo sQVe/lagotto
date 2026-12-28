@@ -693,6 +693,12 @@ Read Ctrl as ⌘ on macOS.
    Press G and D and expect the definition. Go to a comment, a match and a file with the keyboard
    and press the same keys. Expect them to move through that list. Click a file in the tree and
    press Ctrl+D. Expect the diff to move. On macOS, expect Ctrl and not ⌘ for half a page.
+6. Scroll into a file and press ?. Expect a picture of the keyboard, with what each key does alone,
+   with Shift and with Ctrl. Press some of the keys on it and expect them to do that once it is
+   closed. Press Escape, and expect the same line and the keys to work at once. Press ? twice and
+   expect the same. Type ? in the search field and expect the character. Make the window 800 by 500
+   pixels and expect to reach every key by scrolling. Turn Letter keys off, run Hotkeys on a
+   keyboard from Ctrl+K and expect no letter to say something without Ctrl.
 
 ## Open a file in an editor
 

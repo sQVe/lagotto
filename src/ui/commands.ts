@@ -3,7 +3,7 @@ import type { HtmlKeyboard } from 'effect/ui/html';
 import { onMac as mac } from '../kit/keyboard/platform.ts';
 import { tip } from '../kit/overlays/Tooltip.ts';
 
-interface Command {
+export interface Command {
   readonly name: string;
   readonly key: string;
   /** Pressed together with Ctrl, or with ⌘ on macOS. */
@@ -25,48 +25,118 @@ export const baseName = 'Compare with another branch';
 export const besideWidthName = 'Resize diff';
 
 /**
- * Every command with a hotkey. The diff handles Copy itself, because only it knows the selection, and
+ * Every command with a hotkey, with a short name for the picture of the keyboard. The diff handles Copy itself, because only it knows the selection, and
  * Space, because it depends on what has the focus.
  */
 export const commands = {
-  menu: { name: 'Search commands', key: 'k', modified: true },
-  branches: { name: 'Go to branch', key: 'o', modified: true },
-  files: { name: 'Go to file', key: 'p', modified: true },
-  sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },
-  beside: { name: 'Show or hide area beside diff', key: 'b', modified: true },
-  backInDiff: { name: 'Go back in diff', key: 'Backspace', modified: false },
-  since: { name: 'Show only new edits, or whole branch', key: 'w', modified: false },
-  names: { name: 'Show definition and uses', key: 'd', modified: false },
-  openBeside: { name: 'Open file beside diff', key: 'o', modified: false },
-  areaLeft: { name: 'Focus left', key: 'h', modified: true },
-  areaRight: { name: 'Focus right', key: 'l', modified: true },
-  settings: { name: 'Settings', key: ',', modified: true },
-  search: { name: 'Search text in changes', key: 'f', modified: true },
-  nextChange: { name: 'Next change', key: 'j', modified: false },
-  previousChange: { name: 'Previous change', key: 'k', modified: false },
-  nextFile: { name: 'Next file', key: 'j', modified: false, shifted: true },
-  previousFile: { name: 'Previous file', key: 'k', modified: false, shifted: true },
-  halfDown: { name: 'Half a page down', key: 'd', modified: false, control: true },
-  halfUp: { name: 'Half a page up', key: 'u', modified: false, control: true },
-  start: { name: 'Go to start', key: 'g', modified: false, twice: true },
-  end: { name: 'Go to end', key: 'g', modified: false, shifted: true },
-  viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
-  viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
-  reviewComment: { name: 'Comment on whole review', key: 'c', modified: true, shifted: true },
-  fileComment: { name: 'Comment on file', key: 'c', modified: false, shifted: true },
+  menu: { name: 'Search commands', short: 'Search commands', key: 'k', modified: true },
+  branches: { name: 'Go to branch', short: 'Go to branch', key: 'o', modified: true },
+  files: { name: 'Go to file', short: 'Go to file', key: 'p', modified: true },
+  sidebar: {
+    name: 'Show or hide sidebar',
+    short: 'Sidebar',
+    key: 'b',
+    modified: true,
+    shifted: true,
+  },
+  beside: { name: 'Show or hide area beside diff', short: 'Area beside', key: 'b', modified: true },
+  backInDiff: {
+    name: 'Go back in diff',
+    short: 'Go back in diff',
+    key: 'Backspace',
+    modified: false,
+  },
+  since: {
+    name: 'Show only new edits, or whole branch',
+    short: 'Only new edits',
+    key: 'w',
+    modified: false,
+  },
+  names: {
+    name: 'Show definition and uses',
+    short: 'Definition and uses',
+    key: 'd',
+    modified: false,
+  },
+  openBeside: { name: 'Open file beside diff', short: 'Open beside', key: 'o', modified: false },
+  areaLeft: { name: 'Focus left', short: 'Focus left', key: 'h', modified: true },
+  areaRight: { name: 'Focus right', short: 'Focus right', key: 'l', modified: true },
+  settings: { name: 'Settings', short: 'Settings', key: ',', modified: true },
+  search: { name: 'Search text in changes', short: 'Search text', key: 'f', modified: true },
+  nextChange: { name: 'Next change', short: 'Next change', key: 'j', modified: false },
+  previousChange: { name: 'Previous change', short: 'Previous change', key: 'k', modified: false },
+  nextFile: { name: 'Next file', short: 'Next file', key: 'j', modified: false, shifted: true },
+  previousFile: {
+    name: 'Previous file',
+    short: 'Previous file',
+    key: 'k',
+    modified: false,
+    shifted: true,
+  },
+  halfDown: {
+    name: 'Half a page down',
+    short: 'Half a page down',
+    key: 'd',
+    modified: false,
+    control: true,
+  },
+  halfUp: {
+    name: 'Half a page up',
+    short: 'Half a page up',
+    key: 'u',
+    modified: false,
+    control: true,
+  },
+  start: { name: 'Go to start', short: 'Start', key: 'g', modified: false, twice: true },
+  end: { name: 'Go to end', short: 'End', key: 'g', modified: false, shifted: true },
+  viewedChange: {
+    name: 'Mark change or selected lines as viewed',
+    short: 'Mark change as viewed',
+    key: ' ',
+    modified: false,
+  },
+  viewed: { name: 'Mark file as viewed', short: 'File viewed', key: 'v', modified: false },
+  reviewComment: {
+    name: 'Comment on whole review',
+    short: 'Comment on review',
+    key: 'c',
+    modified: true,
+    shifted: true,
+  },
+  fileComment: {
+    name: 'Comment on file',
+    short: 'Comment on file',
+    key: 'c',
+    modified: false,
+    shifted: true,
+  },
   comment: {
     name: 'Comment on change or selected lines',
+    short: 'Comment',
     key: 'c',
     modified: false,
     shifted: false,
   },
-  undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },
-  editor: { name: 'Open in editor', key: 'e', modified: false },
-  queue: { name: 'Add file to queue, or move it back', key: 'q', modified: false, shifted: false },
-  putOff: { name: 'Move file to end of queue', key: 'q', modified: false, shifted: true },
-  load: { name: 'Load changes', key: 'r', modified: false },
-  copy: { name: 'Copy selection', key: 'c', modified: true, shifted: false },
-} as const satisfies Record<string, Command>;
+  undoDelete: { name: 'Undo deleting a comment', short: 'Undo delete', key: 'z', modified: true },
+  editor: { name: 'Open in editor', short: 'Open in editor', key: 'e', modified: false },
+  queue: {
+    name: 'Add file to queue, or move it back',
+    short: 'In or out of queue',
+    key: 'q',
+    modified: false,
+    shifted: false,
+  },
+  putOff: {
+    name: 'Move file to end of queue',
+    short: 'End of queue',
+    key: 'q',
+    modified: false,
+    shifted: true,
+  },
+  load: { name: 'Load changes', short: 'Load changes', key: 'r', modified: false },
+  copy: { name: 'Copy selection', short: 'Copy', key: 'c', modified: true, shifted: false },
+  keyboard: { name: 'Hotkeys on a keyboard', short: 'These keys', key: '?', modified: false },
+} as const satisfies Record<string, Command & { readonly short: string }>;
 
 /**
  * The browser's own key for reloading a page also loads changes, because losing your place would be
@@ -111,6 +181,13 @@ export const keysOf = (
 
 export const commandTip = (command: Command): ReturnType<typeof tip> =>
   tip(command.name, undefined, keysOf(command));
+
+/** Whether a command runs with a letter or a sign, which the reader can turn off. */
+export const isOneLetter = ({ key, modified, control = false }: Command): boolean => {
+  const isWritten = key.length === 1 && key !== ' ';
+
+  return isWritten && !modified && !control;
+};
 
 const bothCases = (key: string) => Array.from(new Set([key, key.toUpperCase()]));
 
@@ -159,7 +236,7 @@ export const twoLetters = <M>(
     );
 
   const letters = Object.values<Command>(commands)
-    .filter(({ key, modified, control }) => key.length === 1 && !modified && control !== true)
+    .filter(isOneLetter)
     .map(({ key }) => key);
 
   const others = [...new Set([...letters, undoLetter.key])].filter((key) => !(key in meanings));
@@ -168,7 +245,7 @@ export const twoLetters = <M>(
     ...Object.entries(meanings).flatMap(([key, message]) =>
       Array.from(row(key, message), (keys) => ({ ...keys, shift: false })),
     ),
-    ...others.filter((key) => key !== ' ').flatMap((key) => row(key, mistaken)),
+    ...others.flatMap((key) => row(key, mistaken)),
   ];
 };
 

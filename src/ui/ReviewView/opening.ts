@@ -239,6 +239,7 @@ export const openReview = ({
     passed: [],
     repositories,
     settings: { open: false, page: undefined, scope: undefined },
+    keyboard: false,
     lacksFont: false,
     fonts: [],
     viewed: marks.viewed,

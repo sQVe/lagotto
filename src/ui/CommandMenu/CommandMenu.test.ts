@@ -717,6 +717,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
   it.effect.each([
     ['Search text in changes', { _tag: 'PickedHotkey', id: 'search' }],
     ['Next change', { _tag: 'PickedHotkey', id: 'nextChange' }],
+    ['Hotkeys on a keyboard', { _tag: 'PickedHotkey', id: 'keyboard' }],
     ['Previous change', { _tag: 'PickedHotkey', id: 'previousChange' }],
     ['Next file', { _tag: 'PickedHotkey', id: 'nextFile' }],
     ['Previous file', { _tag: 'PickedHotkey', id: 'previousFile' }],

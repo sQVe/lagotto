@@ -31,6 +31,7 @@ import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
 import { describeFiles } from '../folding.ts';
 import { describeOutside } from '../hiding.ts';
+import { keyboardPicture } from '../keyboardPicture.ts';
 import { Logo } from '../Logo.ts';
 import {
   clearable,
@@ -48,6 +49,7 @@ import { sidebarButton } from '../sidebarButton.ts';
 import { isUnread, nameReview, projectsOf, switcherDialog } from '../switcher.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
+import { afterHotkey } from './afterHotkey.ts';
 import { describeProblem } from './choicesProblem.ts';
 import type { Message, Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
@@ -99,35 +101,6 @@ import { switchingUpdates } from './updates/switching/switching.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
 import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
-
-/** What the commands do that only have a hotkey, when the command menu runs them. */
-const afterHotkey = {
-  branches: ReviewMessage.RequestedSwitcher(),
-  search: ReviewMessage.RequestedSearch({ closes: false, returns: false }),
-  nextChange: ReviewMessage.PressedNextChange(),
-  previousChange: ReviewMessage.PressedPreviousChange(),
-  nextFile: ReviewMessage.PressedNextFile(),
-  previousFile: ReviewMessage.PressedPreviousFile(),
-  halfDown: ReviewMessage.PressedHalf({ direction: 1 }),
-  halfUp: ReviewMessage.PressedHalf({ direction: -1 }),
-  start: ReviewMessage.PressedEnd({ direction: -1 }),
-  end: ReviewMessage.PressedEnd({ direction: 1 }),
-  viewedChange: ReviewMessage.PickedLines(),
-  reviewComment: ReviewMessage.PickedReviewComment(),
-  fileComment: ReviewMessage.RequestedFileComment({}),
-  comment: ReviewMessage.RequestedComment(),
-  undoDelete: ReviewMessage.PressedUndoDelete(),
-  editor: ReviewMessage.PickedEditor({}),
-  load: ReviewMessage.RequestedLoad(),
-  since: ReviewMessage.PressedSince(),
-  copy: ReviewMessage.CopiedSelection(),
-  beside: ReviewMessage.PressedBeside(),
-  backInDiff: ReviewMessage.WentBackInDiff(),
-  names: ReviewMessage.PressedName(),
-  openBeside: ReviewMessage.RequestedOpenBeside(),
-  areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
-  areaRight: ReviewMessage.MovedArea({ direction: 1 }),
-};
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
   const width = filesWidth === undefined ? {} : { width: filesWidth };
@@ -521,6 +494,11 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           restored: (setting, changes) =>
             ReviewMessage.PickedChoices({ changes, restored: setting }),
         }),
+        keyboardPicture(h, {
+          open: model.keyboard,
+          letters: choices.letters,
+          closed: ReviewMessage.ClosedKeyboard(),
+        }),
         ActionMenu(h, {
           // An open menu is about a file by its number, which another version gives to another file.
           key: String(model.version),
@@ -691,6 +669,16 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
     const isSwitching = model.switcher.open;
+    const isPictured = model.keyboard;
+
+    const turnKeyboard = isPictured
+      ? ReviewMessage.ClosedKeyboard()
+      : ReviewMessage.OpenedKeyboard();
+
+    // In an open dialog, nothing else stops a letter that is turned off.
+    const turnsPicture = model.choices.letters
+      ? hotkey(commands.keyboard, turnKeyboard, { whileModal: isPictured })
+      : [];
 
     const turnSwitcher = isSwitching
       ? ReviewMessage.ClosedSwitcher()
@@ -781,6 +769,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             ReviewMessage.MovedArea({ direction: 1 }),
             { whileTyping: false },
           ),
+          ...turnsPicture,
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
           ...hotkey(commands.branches, turnSwitcher, { whileModal: isSwitching }),
         ],

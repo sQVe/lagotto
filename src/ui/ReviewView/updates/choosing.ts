@@ -175,5 +175,14 @@ export const choosingUpdates = {
   ClosedSettings: ReviewDefinition.update('ClosedSettings', ({ model }) =>
     model.state === 'ready' ? { ...model, settings: { ...model.settings, open: false } } : model,
   ),
+  RequestedKeyboard: ReviewDefinition.update('RequestedKeyboard', (context) =>
+    context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedKeyboard())),
+  ),
+  OpenedKeyboard: ReviewDefinition.update('OpenedKeyboard', ({ model }) =>
+    model.state === 'ready' ? { ...model, keyboard: true } : model,
+  ),
+  ClosedKeyboard: ReviewDefinition.update('ClosedKeyboard', ({ model }) =>
+    model.state === 'ready' ? { ...model, keyboard: false } : model,
+  ),
   LeftSidebar: ReviewDefinition.update('LeftSidebar', ({ model }) => model),
 };
