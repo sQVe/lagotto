@@ -19,6 +19,12 @@ const openings: Readonly<Record<string, (page: Page) => Promise<void>>> = {
 };
 
 const overlay = 'dialog[open], [role="menu"]';
+/** Room for about five letters and the dots. */
+const readableName = 50;
+
+const rightOf = (box: { readonly x: number; readonly width: number } | null) =>
+  box ? box.x + box.width : Number.NaN;
+
 const lightBackground = 'rgb(252, 251, 247)';
 
 const server = Effect.acquireRelease(
@@ -192,6 +198,33 @@ it.live('offers Reset after a press that draws the part anew', () =>
       await row.getByRole('button', { name: 'Show whitespace changes in this file' }).waitFor();
     });
   }).pipe(Effect.scoped),
+);
+
+it.live.each([280, 326, 420])(
+  'keeps the name and the counts of a file readable beside every label, %i pixels wide',
+  (width) =>
+    Effect.gen(function* () {
+      const open = yield* library;
+      const { page } = yield* open('FileHeader', 'light');
+
+      yield* Effect.promise(async () => {
+        const row = page.getByRole('region', { name: 'File header, Crowded' });
+
+        await row.locator('.fileExtent').evaluate((element, wide) => {
+          element.style.width = `${wide}px`;
+        }, width);
+
+        const name = await row.locator('.fileName').boundingBox();
+        const button = await row.locator('.fileHeader').boundingBox();
+        const counts = await row.locator('.fileCounts').boundingBox();
+        const last = await row.locator('.fileWhitespace').boundingBox();
+        const bar = await row.locator('.fileBar').boundingBox();
+
+        expect(name?.width).toBeGreaterThan(readableName);
+        expect(rightOf(counts)).toBeLessThanOrEqual(rightOf(button));
+        expect(rightOf(last)).toBeLessThanOrEqual(rightOf(bar));
+      });
+    }).pipe(Effect.scoped),
 );
 
 it.live('resets every example that was changed', () =>

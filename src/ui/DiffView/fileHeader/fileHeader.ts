@@ -271,6 +271,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
     warning.className = 'fileWarning';
     warning.textContent = 'Preview unavailable';
+    setTip(warning, warning.textContent);
     bar.append(warning);
   }
 
