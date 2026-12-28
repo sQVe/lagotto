@@ -9,11 +9,6 @@ export const startOfWord = (before: string): number => {
   return start;
 };
 
-/** Only the browser itself can delete so that its undo and redo still give the right text. */
-const run = (command: 'delete' | 'forwardDelete') => {
-  document.execCommand(command);
-};
-
 /** Keys and Backspace scroll a field to the cursor, but a command that a script runs does not. */
 const showCursor = (field: HTMLInputElement) => {
   const pen = document.createElement('canvas').getContext('2d');
@@ -31,6 +26,12 @@ const showCursor = (field: HTMLInputElement) => {
   }
 };
 
+/** Only the browser itself can delete so that its undo and redo still give the right text. */
+const run = (field: HTMLInputElement, command: 'delete' | 'forwardDelete') => {
+  document.execCommand(command);
+  showCursor(field);
+};
+
 /** Deletes back to a place, or only what is selected, as Backspace does. */
 const deleteBack = (field: HTMLInputElement, startIn: (before: string) => number) => {
   const { selectionStart, selectionEnd, value } = field;
@@ -39,8 +40,7 @@ const deleteBack = (field: HTMLInputElement, startIn: (before: string) => number
     field.setSelectionRange(startIn(value.slice(0, selectionStart)), selectionStart);
   }
 
-  run('delete');
-  showCursor(field);
+  run(field, 'delete');
 };
 
 const acts: Readonly<Record<string, (field: HTMLInputElement) => void>> = {
@@ -50,8 +50,8 @@ const acts: Readonly<Record<string, (field: HTMLInputElement) => void>> = {
   u: (field) => {
     deleteBack(field, () => 0);
   },
-  d: () => {
-    run('forwardDelete');
+  d: (field) => {
+    run(field, 'forwardDelete');
   },
   e: (field) => {
     const { length } = field.value;

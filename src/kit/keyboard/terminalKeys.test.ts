@@ -133,6 +133,15 @@ test.each([
   expect(field.scrollLeft).toBe(scrolled);
 });
 
+test('Ctrl+D scrolls back to the cursor after deleting a long selection', () => {
+  const field = new FakeField('x'.repeat(80), 20, 60);
+
+  field.scrollLeft = 500;
+  press(field, 'd');
+
+  expect(field.scrollLeft).toBe(150);
+});
+
 test('Ctrl+W leaves the text still while the cursor is in view', () => {
   const field = new FakeField('a'.repeat(20) + ' two more', 24);
 
