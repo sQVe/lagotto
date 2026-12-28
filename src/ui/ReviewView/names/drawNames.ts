@@ -9,6 +9,7 @@ import { ReviewMessage } from '../definition.ts';
 import type { Message, Ready } from '../definition.ts';
 import { drawPlaces } from '../drawPlaces.ts';
 import { shownName } from '../updates/naming.ts';
+import { groupsOf, placesOf } from './answers.ts';
 import type { FoundName, NameAnswer } from './answers.ts';
 
 type H = Html.H<Message>;
@@ -23,6 +24,25 @@ const describeSkipped = ({ tooLong, otherLanguages }: FoundName['found']) => {
   const other = otherLanguages === 0 ? '' : `Does not cover ${others} that may use it.`;
 
   return [long, other].filter(Boolean).join(' ');
+};
+
+const describeStop = ({ stopped }: FoundName['found']) => {
+  switch (stopped) {
+    case undefined:
+      return '';
+    case 'forwarded':
+      return 'Lagotto cannot tell which call supplied the value to the forwarding function.';
+    case 'parameter':
+      return 'Lagotto cannot follow this name past the function parameter.';
+    case 'caller':
+      return 'Lagotto cannot tell which call passed this name in.';
+    case 'value':
+      return 'Lagotto cannot follow it further than the line where it is passed in.';
+    case 0:
+      return 'Lagotto found no calls to this function outside tests.';
+    default:
+      return `${stopped} places call this function, so Lagotto cannot tell which value was passed in.`;
+  }
 };
 
 const describe = (found: FoundName['found']) => {
@@ -40,7 +60,9 @@ const describe = (found: FoundName['found']) => {
 
   const isAlone = uses.total + unknown.total === 0 && skipped === '';
 
-  return [origin, isAlone ? 'Not used anywhere else.' : skipped].filter(Boolean).join(' ');
+  return [describeStop(found), origin, isAlone ? 'Not used anywhere else.' : skipped]
+    .filter(Boolean)
+    .join(' ');
 };
 
 const describeLimit = ({ total, places }: Group) =>
@@ -56,10 +78,18 @@ const nameDefinitions = ({ definitions, from }: FoundName['found']) => {
 
 const drawFound = (h: H, answer: FoundName) => {
   const { found, row: at, listsUnknown } = answer;
-  const { definitions, uses, unknown } = found;
+  const { definitions, unknown, uses } = found;
+  const { groups, unknownAt } = groupsOf(answer);
+
+  const titles = {
+    definitions: nameDefinitions(found),
+    passedIn: 'Passed in',
+    uses: plural(uses.total, 'use'),
+  };
+
   const inReview = new Set<string>();
 
-  for (const { file, path } of [definitions, uses, unknown].flatMap(({ places }) => places)) {
+  for (const { file, path } of placesOf(answer)) {
     if (file !== undefined) {
       inReview.add(path);
     }
@@ -101,7 +131,7 @@ const drawFound = (h: H, answer: FoundName) => {
         : plural(unknown.total, 'place') + ' with this name';
 
     const expanded = listsUnknown ? 'true' : 'false';
-    const from = definitions.places.length + uses.places.length;
+    const from = unknownAt;
 
     // The keyboard goes into the list at the button when no row takes it.
     const isAtUnknown = at !== undefined && at >= from;
@@ -125,8 +155,7 @@ const drawFound = (h: H, answer: FoundName) => {
     .class('matchList')
     .attr('aria-label', 'Definition and uses')
     .children(
-      drawGroup(nameDefinitions(found), definitions, 0),
-      drawGroup(plural(uses.total, 'use'), uses, definitions.places.length),
+      ...groups.map(({ kind, group, from }) => drawGroup(titles[kind], group, from)),
       drawUnknown(),
     );
 };

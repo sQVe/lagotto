@@ -1,5 +1,7 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm';
 
+import { readArguments } from './arguments.ts';
+import type { Expression } from './arguments.ts';
 import {
   visitCatch,
   visitConditional,
@@ -25,12 +27,14 @@ import {
   unquote,
   value,
   visitChildren,
+  wrappers,
 } from './reading.ts';
 import type { Link, Reading, Visit } from './reading.ts';
 import { openScope } from './scopes.ts';
 import type { Binding, Meaning, Position, Scope } from './scopes.ts';
 
 export interface Name extends Position {
+  call?: Expression[] | 'indirect';
   readonly text: string;
   readonly link: Link | undefined;
   readonly meaning: Meaning | undefined;
@@ -180,13 +184,6 @@ const visitElement: Visit = (node, scope, reading) => {
 };
 
 const isPattern = ({ type: kind }: Node) => kind.endsWith('_pattern');
-
-const wrappers = new Set([
-  'parenthesized_expression',
-  'as_expression',
-  'satisfies_expression',
-  'non_null_expression',
-]);
 
 const unwrap = (node: Node | null): Node | null =>
   node && wrappers.has(node.type) ? unwrap(node.firstNamedChild) : node;
@@ -466,6 +463,10 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
     const binding = link && 'binding' in link ? link.binding : undefined;
 
     // It no longer has to be what it was imported as.
+    if (binding) {
+      binding.reassigned = true;
+    }
+
     if (binding?.imported) {
       binding.isUnclear = true;
     }
@@ -497,6 +498,7 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
     return { line, start, end, text, meaning, isMember, link: isSure ? link : undefined };
   });
 
+  readArguments(references, names);
   const exports = new Map(Array.from(exported, ([name, find]) => [name, check(find())]));
 
   // Code elsewhere can reach what an object holds, by the same name.

@@ -5,9 +5,11 @@ import { moduleFile } from './modules.ts';
 import { namesIn } from './names.ts';
 import type { FileNames, Name } from './names.ts';
 import { treeReader } from './parser.ts';
+import { passedName } from './passed.ts';
+import type { Target, Place, Call, Stop } from './passed.ts';
 import { assigned } from './reading.ts';
 import type { Link } from './reading.ts';
-import type { Binding, Imported, Position } from './scopes.ts';
+import type { Binding, Imported } from './scopes.ts';
 
 /** The files of one version of a repository. */
 export interface Sources<E, R> {
@@ -22,11 +24,9 @@ export interface Sources<E, R> {
   readonly countOthers: (words: readonly string[]) => Effect.Effect<number, E, R>;
 }
 
-interface Place extends Position {
-  readonly path: string;
-}
-
 interface NameLinks {
+  readonly passedIn?: Place;
+  readonly stopped?: Stop;
   readonly name: string;
   /** Where it is defined. Empty when the rules cannot tell. */
   readonly definitions: readonly Place[];
@@ -49,12 +49,6 @@ interface CodeLinks<E, R> {
     line: number,
     character: number,
   ) => Effect.Effect<NameLinks | undefined, E, R>;
-}
-
-interface Target {
-  readonly path: string;
-  readonly binding: Binding;
-  readonly from?: string;
 }
 
 type Follow<E, R> = (
@@ -371,16 +365,17 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   });
 
   const findPlaces = Effect.fnUntraced(function* (
-    asked: string,
-    name: Name,
-    target: Target | undefined,
+    query: { asked: string; name: Name; target: Target | undefined } | { target: Target },
+    inspect?: (path: string, written: Name) => void,
   ) {
+    const { target } = query;
+    const textOfName = 'name' in query ? query.name.text : query.target.binding.name;
     const uses: Place[] = [];
     const unlinked: { readonly text: string; readonly place: Place }[] = [];
     const defaults: { readonly file: string; readonly text: string; readonly place: Place }[] = [];
     const looked = new Set<string>();
     /** An import or an export can give the target more names. */
-    const names = new Set([name.text, target?.binding.name ?? name.text]);
+    const names = new Set([textOfName, target?.binding.name ?? textOfName]);
     const imports = new Set<string>();
     const reach = target ? yield* reachOf(target) : 'open';
 
@@ -393,9 +388,9 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
         return true;
       }
 
-      const isDefinitionOpen = !target && written.text === name.text;
+      const isDefinitionOpen = !target && 'name' in query && written.text === query.name.text;
 
-      return isDefinitionOpen && (yield* mayDefine(place, other, asked, name));
+      return isDefinitionOpen && (yield* mayDefine(place, other, query.asked, query.name));
     });
 
     const notePossible = ({ text, link }: Name, place: Place) => {
@@ -430,6 +425,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
         }
 
         if (leadsThere && !isDefinition(target, place)) {
+          inspect?.(path, written);
           uses.push(place);
         }
       }
@@ -482,6 +478,36 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     };
   });
 
+  const passed = passedName(
+    follow,
+    Effect.fnUntraced(function* (owner: Target) {
+      const calls: Call[] = [];
+      const state = { indirect: false };
+      const test = /(?:^|\/)(?:__tests__|tests?)(?:\/)|\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+
+      const inspect = (file: string, written: Name) => {
+        if (test.test(file)) {
+          return;
+        }
+
+        if (written.call === 'indirect') {
+          state.indirect = true;
+        } else if (written.call) {
+          calls.push({ path: file, args: written.call });
+        }
+      };
+
+      const places = yield* findPlaces({ target: owner }, inspect);
+      const unknown = places.unknown.some((place) => !test.test(place.path));
+
+      if (state.indirect || unknown || places.tooLong + places.otherLanguages > 0) {
+        return undefined;
+      }
+
+      return calls;
+    }),
+  );
+
   const find = Effect.fn('find')(function* (path: string, line: number, character: number) {
     const { names } = yield* readNames(path);
 
@@ -494,12 +520,24 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     }
 
     const target = yield* targetOf(path, name);
-    const places = yield* findPlaces(path, name, target);
+    const places = yield* findPlaces({ asked: path, name, target });
+    const trace = target?.binding.parameter !== undefined ? yield* passed(target) : undefined;
+
+    if (trace && 'definition' in trace) {
+      return {
+        name: name.text,
+        definitions: [trace.definition],
+        passedIn: trace.passedIn,
+        ...places,
+      };
+    }
+
     const definitions = target?.binding.definitions ?? [];
     const from = target?.from;
 
     return {
       name: name.text,
+      ...(trace && { stopped: trace.stopped }),
       definitions: definitions.map(({ line: at, start, end }) => ({
         path: target?.path ?? path,
         line: at,

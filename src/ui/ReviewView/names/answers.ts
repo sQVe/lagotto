@@ -4,6 +4,12 @@ import { NameAt, NamePlaces } from '../../../core/review.ts';
 import type { FoundLine, NamedPlace } from '../../../core/review.ts';
 import type { NamePlace, NameSpot } from '../../DiffView/DiffView.ts';
 
+interface Group {
+  kind: 'definitions' | 'passedIn' | 'uses';
+  group: FoundName['found']['uses'];
+  from: number;
+}
+
 const asked = {
   /** Tells this question from others. */
   by: Schema.String,
@@ -71,13 +77,32 @@ export const nameInMatch = (
   return nameIn(files, { index, side, line, character: (starts[nth] ?? 0) + lead });
 };
 
-/** Every place, in the order of the rows. */
-export const placesOf = ({
-  found: { definitions, uses, unknown },
-}: FoundName): readonly (typeof NamedPlace.Type)[] => [
-  ...definitions.places,
-  ...uses.places,
-  ...unknown.places,
+export const groupsOf = ({
+  found,
+  listsUnknown,
+}: FoundName): { groups: Group[]; unknownAt: number; visible: number } => {
+  const groups: Group[] = [];
+  let from = 0;
+
+  for (const kind of ['definitions', 'passedIn', 'uses'] as const) {
+    const group = found[kind];
+
+    if (group) {
+      groups.push({ kind, group, from });
+      from += group.places.length;
+    }
+  }
+
+  return {
+    groups,
+    unknownAt: from,
+    visible: from + (listsUnknown ? found.unknown.places.length : 0),
+  };
+};
+
+export const placesOf = (answer: FoundName): readonly (typeof NamedPlace.Type)[] => [
+  ...groupsOf(answer).groups.flatMap(({ group }) => group.places),
+  ...answer.found.unknown.places,
 ];
 
 export const answerWith = (
@@ -95,7 +120,7 @@ export const answerWith = (
       }
     : { by, at, state: 'nothing' };
 
-/** Whether the answer is about the name, because it asked at the name or lists it. */
+/** Whether the answer is about the name, because it asked at the name or lists the same binding. */
 export const isAbout = (answer: NameAnswer | undefined, at: typeof NameAt.Type): boolean => {
   if (!answer?.at || answer.at.side !== at.side) {
     return false;
@@ -103,7 +128,9 @@ export const isAbout = (answer: NameAnswer | undefined, at: typeof NameAt.Type):
 
   const { path, line, character } = at;
   const found = answer.state === 'found' ? answer.found : undefined;
-  const listed = found ? [...found.definitions.places, ...found.uses.places] : [];
+
+  const local = found?.passedIn ? [] : (found?.definitions.places ?? []);
+  const listed = found ? [...local, ...found.uses.places] : [];
 
   const isListed = listed.some((place) => {
     const isInLine = place.path === path && place.line === line;

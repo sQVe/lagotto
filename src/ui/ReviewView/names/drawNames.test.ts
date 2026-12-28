@@ -49,6 +49,12 @@ const expectWords = (answer: Partial<typeof NamePlaces.Type>, words: string) =>
     scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 2 }));
     scene.expectMount(ColorCode({ path: 'one.ts', excerpt, from: 0 }));
 
+    if (answer.passedIn) {
+      scene.expectMount(ColorCode({ path: 'call.ts', excerpt, from: 0 }));
+      scene.expect(Locator.text('Passed in')).toHaveCount(1);
+      scene.expect(Locator.className('matchLine')).toHaveCount(2);
+    }
+
     const inArea = Locator.inside(Locator.className('besideTop'));
     const status = HtmlLocator.role('status').pipe(inArea);
 
@@ -74,4 +80,29 @@ it.effect('a name that a file in another language may use is not called unused',
       'Does not cover 1 file over 1 MB with this name. Does not cover 2 files in other languages that may use it.',
     );
   }),
+);
+
+it.effect('explains where following a parameter stopped', () =>
+  Effect.gen(function* () {
+    for (const [stopped, text] of [
+      [
+        'forwarded',
+        'Lagotto cannot tell which call supplied the value to the forwarding function.',
+      ],
+      ['parameter', 'Lagotto cannot follow this name past the function parameter.'],
+      ['caller', 'Lagotto cannot tell which call passed this name in.'],
+      ['value', 'Lagotto cannot follow it further than the line where it is passed in.'],
+      [0, 'Lagotto found no calls to this function outside tests.'],
+      [2, '2 places call this function, so Lagotto cannot tell which value was passed in.'],
+    ] as const) {
+      yield* expectWords({ stopped }, text + ' Not used anywhere else.');
+    }
+  }),
+);
+
+it.effect('draws one passing row below the definition', () =>
+  expectWords(
+    { passedIn: { total: 1, places: [{ path: 'call.ts', line: 9, start: 9, end: 14, excerpt }] } },
+    'Not used anywhere else.',
+  ),
 );

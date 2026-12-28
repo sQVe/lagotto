@@ -395,8 +395,12 @@ Use a TypeScript branch where a changed file calls a function from a file that d
    Expect “Imported from”, the module, and “where Lagotto finds no definition” for both.
 9. Look up a function that only a Vue file uses. Expect “Does not cover 1 file in another language
    that may use it” and not “Not used anywhere else”.
-10. Look up a name on a removed line. Expect places from before the change.
-11. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
+10. Press D on a destructured parameter with one caller outside tests. Expect the definition of the
+    supplied name, then “Passed in” with the property, then the local uses. Use Enter to visit each
+    row and Backspace to return from an unchanged file. Add a second call and reload the review.
+    Expect the parameter and a sentence explaining why Lagotto stopped.
+11. Look up a name on a removed line. Expect places from before the change.
+12. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
     here”.
 
 ## Go through a list
