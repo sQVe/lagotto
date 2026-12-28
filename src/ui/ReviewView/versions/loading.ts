@@ -219,6 +219,15 @@ export const startLoad = (model: Ready, view: View = 'newest'): ReturnType<typeo
   return beginLoad({ ...model, load }, view);
 };
 
+/** Reads the review again for another default branch. A load that is under way starts over. */
+export const loadDefault = (model: Ready): ReturnType<typeof continueLoad> => {
+  // A load that was refused must not go on from here, because the reader asked for something else.
+  const { load } = model;
+  const next = load.step === 'none' ? stayHere(load) : load;
+
+  return beginLoad({ ...model, load: next, loadProblem: undefined }, 'newest');
+};
+
 /** Loads the review against another branch. A load that is under way starts over. */
 export const loadBase = (model: Ready, name: string | null): ReturnType<typeof continueLoad> => {
   // The list is of what is checked out now, and the button says so.

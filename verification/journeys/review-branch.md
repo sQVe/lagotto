@@ -1211,12 +1211,17 @@ change files that match on the branch.
     its new place, and in Ctrl+O and its search. Open that project and expect the name above the
     files. Reload and expect it still. Press the arrow beside the name and expect that of the
     folder.
-13. Hide a file in another project and add a comment there. Go back, and on the page of that project
+13. On the page of the open project, type the name of another branch under Compare with, and pick
+    one that it suggests. Expect the diff behind to stay until you close Settings, and then only the
+    changes since that branch, with its name as the base. Expect `lagotto.json` from it. Reload and
+    expect the same. Type a name that no branch has, close Settings and expect the usual branch and
+    a message that says so, also in Settings. Empty the field and expect the usual branch.
+14. Hide a file in another project and add a comment there. Go back, and on the page of that project
     press Remove. Expect the list without it, and a message with Undo that goes away after some
     seconds. Expect Ctrl+O not to list it either. Remove one more and press Undo with the keyboard
     alone. Expect it back in its place. Open the first project again and expect the comment, and the
     file still hidden.
-14. Press Ctrl+O, right-click the project on screen and pick Remove from Lagotto. Expect the last
+15. Press Ctrl+O, right-click the project on screen and pick Remove from Lagotto. Expect the last
     review of another project, with the message. Press Undo and expect the first review. Remove
     every project. Expect the start page without them, and Undo to open the last one again. Remove
     it once more, restart without `--repo` and expect the start page, not that review.

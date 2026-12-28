@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+import { Bases, NamedDefault, PickedBase } from './bases.ts';
 import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
 import { LineRanges, Lines } from './lineRanges.ts';
@@ -151,6 +152,7 @@ export const Review = Schema.Struct({
     }),
   ),
   baseNote: Schema.optionalKey(BaseNote),
+  namedDefault: Schema.optionalKey(NamedDefault),
   lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(ReviewFile),
 });
@@ -493,31 +495,6 @@ export const FoundChanges = Schema.Struct({
 });
 
 export type FoundChanges = typeof FoundChanges.Type;
-
-/** The branch to compare with, or nothing for the default one. */
-export const PickedBase = Schema.Struct({
-  /** The repository and branch that it was picked for, because others can take their place. */
-  repository: Schema.String,
-  branch: Schema.String,
-  name: Schema.NullOr(Schema.String),
-});
-
-const CountedBase = Schema.Struct({
-  name: Schema.String,
-  /** How many files the diff with it has. */
-  files: Schema.Int,
-});
-
-/** The branches to compare with. */
-export const Bases = Schema.Struct({
-  /** The branch that this one is built on. */
-  parent: Schema.optionalKey(CountedBase),
-  /** Whether it only shares commits with this one. */
-  isGuess: Schema.optionalKey(Schema.Literal(true)),
-  default: CountedBase,
-  /** The other ones, the newest first. */
-  others: Schema.Array(Schema.String),
-});
 
 const SeenLine = Schema.Struct({
   side: Schema.Literals(['left', 'right']),

@@ -1,6 +1,7 @@
 import { Clock, Effect, Layer, Schedule, Schema, Struct } from 'effect';
 import { Command } from 'effect/ui';
 
+import { PickedBase } from '../../core/bases.ts';
 import {
   Comment,
   LinesComment,
@@ -8,7 +9,6 @@ import {
   NameAt,
   pageBatchLimit,
   PreviousMarks,
-  PickedBase,
   NothingOpen,
   ReadingPlace,
   ReviewError,

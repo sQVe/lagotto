@@ -31,6 +31,7 @@ const defaults = {
   hideEverywhere: '',
   elsewhere: {},
   names: {},
+  compareWith: {},
   font: '',
   textSize: 13,
   tabWidth: 4,
@@ -160,7 +161,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedIn(folder).read()).toEqual({ repositories: [], choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 11');
+    expect(yield* files.readFileString(path)).toContain('"version": 12');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -420,7 +421,7 @@ it.live('saves what Settings shows apart from what belongs to this computer', ()
     expect(yield* readJson(folders.config + '/settings.json')).toEqual({ version: 5, wrap: false });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 11,
+      version: 12,
       sidebar: false,
       hidden: { '/one/.git': 'docs/' },
     });
@@ -450,7 +451,7 @@ it.live('moves the settings of an older Lagotto, and what was chosen since wins'
     });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 11,
+      version: 12,
       grouping: 'kind',
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -672,8 +673,8 @@ it.live('stops an older Lagotto from saving before it moves the settings', () =>
       })),
     );
 
-    expect(seen).toEqual([{ version: 11, wrap: false }]);
-    expect(yield* readJson(path)).toEqual({ version: 11 });
+    expect(seen).toEqual([{ version: 12, wrap: false }]);
+    expect(yield* readJson(path)).toEqual({ version: 12 });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -709,5 +710,20 @@ it.live('calls a repository what the reader does, until the name is empty', () =
     ]);
 
     expect(yield* names).toEqual({ [web]: 'Front' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('finds the branch that counts as the default one, until it is empty', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { findDefault } = savedIn(folder);
+
+    expect(yield* findDefault('/shop/.git')).toBeUndefined();
+    yield* save(folder, { compareWith: { '/shop/.git': ' dev ', '/web/.git': 'next' } });
+    expect(yield* findDefault('/shop/.git')).toBe('dev');
+    yield* save(folder, { compareWith: { '/shop/.git': '' } });
+    expect(yield* findDefault('/shop/.git')).toBeUndefined();
+    expect(yield* findDefault('/web/.git')).toBe('next');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

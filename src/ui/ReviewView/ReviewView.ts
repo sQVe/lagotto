@@ -69,7 +69,7 @@ import {
 import { findSince, hostLayer, ReadReview } from './host.ts';
 import { searchIn } from './matches.ts';
 import { nameIn, wentTo } from './names/answers.ts';
-import { openingUpdates } from './opening.ts';
+import { describeMissing, openingUpdates } from './opening.ts';
 import { ReviewEditor } from './reviewEditor.ts';
 import { drawStart } from './start/drawStart.ts';
 import { besidingUpdates } from './updates/besiding.ts';
@@ -494,6 +494,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           closed: ReviewMessage.ClosedSettings(),
           openedProject: requestProject(h.props),
           focusedFont: ReviewMessage.FocusedFont(),
+          bases: model.bases,
+          focusedBase: ReviewMessage.OpenedBases(),
+          missingBase: describeMissing(review),
           repositories: model.repositories,
           notice: drawRemoved(h, model, 'settings'),
           removed: (folder) => ReviewMessage.PickedRemove({ project: folder }),

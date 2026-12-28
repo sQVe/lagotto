@@ -1,8 +1,8 @@
 import { Stream } from 'effect';
 import { Subscription } from 'effect/ui';
 
+import type { Bases } from '../../core/bases.ts';
 import { findFiles } from '../../core/findFiles.ts';
-import type { Bases } from '../../core/review.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';

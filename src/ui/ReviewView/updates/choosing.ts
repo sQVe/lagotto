@@ -2,7 +2,7 @@ import { Struct } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 
 import type { ChoiceChanges } from '../../../core/choices/choices.ts';
-import { applyChanges, withoutChanges } from '../../../core/choices/choices.ts';
+import { applyChanges, projectChoices, withoutChanges } from '../../../core/choices/choices.ts';
 import { patternsIn } from '../../../core/pathPatterns/pathPatterns.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
@@ -20,8 +20,9 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { refilter, settle, settleFilter } from '../moving.ts';
 import { orderBy } from '../opening.ts';
-import { patternsByProject, stillSaving } from '../projectChoices.ts';
+import { patternsByProject, projectOf, stillSaving } from '../projectChoices.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
+import { loadDefault } from '../versions/loading.ts';
 
 /** Every file follows the choice for whitespace again. */
 const redrawAll = (model: Ready) =>
@@ -42,6 +43,9 @@ const moveFocus = (sidebar: boolean | undefined) => {
 
   return sidebar ? [KeepFocus.make({})] : [LeaveSidebar.make({})];
 };
+
+/** The branch that the reader wants as the default one of the project on screen. */
+const defaultIn = (model: Ready) => model.choices.compareWith[projectOf(model)]?.trim() ?? '';
 
 /** Changes and saves choices and settings. */
 export const choosingUpdates = {
@@ -100,10 +104,23 @@ export const choosingUpdates = {
     }
 
     const hidden = patternsByProject(model);
-    const others = Struct.omit(changes, ['hideAlso', 'elsewhere', 'alsoElsewhere', 'names']);
+
+    const others = Struct.omit(changes, [
+      ...projectChoices,
+      'hideAlso',
+      'elsewhere',
+      'alsoElsewhere',
+    ]);
+
     // A newer edit may have replaced or cleared the list since the save started.
     const chosen = Struct.pick(model.choices, Struct.keys(others));
     const names = Struct.pick(model.choices.names, Struct.keys(changes.names ?? {}));
+
+    const compareWith = Struct.pick(
+      model.choices.compareWith,
+      Struct.keys(changes.compareWith ?? {}),
+    );
+
     const elsewhere = Struct.pick(hidden, Struct.keys(changes.elsewhere ?? {}));
 
     const alsoElsewhere = Object.entries(changes.alsoElsewhere ?? {}).flatMap(
@@ -119,6 +136,7 @@ export const choosingUpdates = {
       ...chosen,
       ...(changes.elsewhere && { elsewhere }),
       ...(changes.names && { names }),
+      ...(changes.compareWith && { compareWith }),
       ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
     };
 
@@ -165,6 +183,7 @@ export const choosingUpdates = {
         page: page ?? before.page ?? ('appearance' as const),
         // Who asks for a page from outside is about to change something for what is on screen.
         scope: before.open || page === undefined ? undefined : (project ?? here),
+        wasDefault: (before.open ? before.wasDefault : undefined) ?? defaultIn(model),
       };
 
       const { font } = model.choices;
@@ -204,9 +223,24 @@ export const choosingUpdates = {
   FoundFonts: ReviewDefinition.update('FoundFonts', ({ model }, { fonts }) =>
     model.state === 'ready' ? { ...model, fonts } : model,
   ),
-  ClosedSettings: ReviewDefinition.update('ClosedSettings', ({ model }) =>
-    model.state === 'ready' ? { ...model, settings: { ...model.settings, open: false } } : model,
-  ),
+  ClosedSettings: ReviewDefinition.update('ClosedSettings', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const closed = { ...model, settings: { ...model.settings, open: false } };
+
+    // Not while the reader types, because each letter names another branch.
+    if (defaultIn(model) === model.settings.wasDefault) {
+      return closed;
+    }
+
+    const next = loadDefault(closed);
+
+    return context.set(next.model).run(...next.run);
+  }),
   RequestedKeyboard: ReviewDefinition.update('RequestedKeyboard', (context) =>
     context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedKeyboard())),
   ),

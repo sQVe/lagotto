@@ -2,11 +2,11 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { Bases, PickedBase } from '../../core/bases.ts';
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { Outside } from '../../core/hiddenFiles.ts';
 import { LineRange, Lines } from '../../core/lineRanges.ts';
 import {
-  Bases,
   Cleared,
   Code,
   Comment,
@@ -24,7 +24,6 @@ import {
   OpenedLast,
   OpenedLines,
   Part,
-  PickedBase,
   Placed,
   Queued,
   ReadingPlace,
@@ -691,6 +690,8 @@ const ReviewModel = Schema.Union([
       page: Schema.UndefinedOr(Page),
       /** The Git folder of the project whose page shows, or nothing for the list of all. */
       scope: Schema.UndefinedOr(Schema.String),
+      /** The branch that counted as the default one when Settings opened. */
+      wasDefault: Schema.optionalKey(Schema.String),
     }),
     removed: Schema.UndefinedOr(Removed),
     /** Whether the picture of the keyboard is open. */

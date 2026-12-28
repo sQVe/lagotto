@@ -27,6 +27,7 @@ vi.mock(import('./viewport.ts'), () => ({
     // SAFETY: a diff that only opens and closes asks for nothing else.
     ({
       names: {},
+      compareWith: {},
       keep: () => nothingKept,
       writing: () => ({ texts: new Map() }),
       attaching: () => undefined,

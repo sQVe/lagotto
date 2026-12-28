@@ -83,6 +83,7 @@ for (const mode of ['desktop', 'browser']) {
             hideEverywhere: '',
             elsewhere: {},
             names: {},
+            compareWith: {},
             font: '',
             textSize: 13,
             tabWidth: 4,

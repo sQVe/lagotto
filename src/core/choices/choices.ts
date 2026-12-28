@@ -50,6 +50,8 @@ export const Choices = Schema.Struct({
   elsewhere: Schema.Record(Schema.String, Schema.String),
   /** What the reader calls projects, by their Git folder and as they wrote it. */
   names: Schema.Record(Schema.String, Schema.String),
+  /** The branch that counts as the default one in projects, instead of the one that Git names. */
+  compareWith: Schema.Record(Schema.String, Schema.String),
   /** The name of a font for code, as the reader wrote it, or nothing for IBM Plex Mono. */
   font: Schema.String,
   /** The size of code, in pixels. */
@@ -75,6 +77,7 @@ export const defaultChoices: typeof Choices.Type = {
   hideEverywhere: '',
   elsewhere: {},
   names: {},
+  compareWith: {},
   font: '',
   textSize: 13,
   tabWidth: tabs.usual,
@@ -130,6 +133,17 @@ const alsoHideElsewhere = (
   };
 };
 
+/** What the reader can choose for each project, by its Git folder. */
+export const projectChoices = ['names', 'compareWith'] as const;
+
+type ProjectChoices = Pick<typeof ChoiceChanges.Type, (typeof projectChoices)[number]>;
+
+/** Puts what was chosen for some projects on top of what was chosen for others. */
+const mergeProjects = (onto: ProjectChoices, changes: ProjectChoices): ProjectChoices => ({
+  ...(changes.names && { names: { ...onto.names, ...changes.names } }),
+  ...(changes.compareWith && { compareWith: { ...onto.compareWith, ...changes.compareWith } }),
+});
+
 /** Puts changes on top of choices, or of other changes. */
 export const applyChanges = <A extends typeof ChoiceChanges.Type>(
   onto: A,
@@ -145,7 +159,7 @@ export const applyChanges = <A extends typeof ChoiceChanges.Type>(
     ...added,
     ...changes,
     ...(changes.elsewhere && { elsewhere: { ...added.elsewhere, ...changes.elsewhere } }),
-    ...(changes.names && { names: { ...added.names, ...changes.names } }),
+    ...mergeProjects(added, changes),
   };
 };
 
@@ -163,6 +177,16 @@ const notSaved = (
 const sameIn = <A extends object>(one: A, other: Partial<A>) =>
   Struct.keys(one).filter((name) => one[name] === other[name]);
 
+const projectsLeft = (unsaved: ProjectChoices, saved: ProjectChoices): ProjectChoices => {
+  const all = projectChoices.map((choice) => {
+    const { [choice]: before = {} } = unsaved;
+
+    return [choice, Struct.omit(before, sameIn(before, saved[choice] ?? {}))] as const;
+  });
+
+  return Object.fromEntries(all.filter(([, left]) => Struct.keys(left).length > 0));
+};
+
 /**
  * Takes changes that were saved out of those that were not. One that changed again after it was sent
  * to be saved has another value now, and stays.
@@ -176,12 +200,9 @@ export const withoutChanges = (
     sameIn(unsaved.elsewhere ?? {}, saved.elsewhere ?? {}),
   );
 
-  const { names = {} } = unsaved;
-  const renamed = Struct.omit(names, sameIn(names, saved.names ?? {}));
-
   const { hide } = saved;
   const hideAlso = notSaved(unsaved.hideAlso ?? [], { added: saved.hideAlso, hide });
-  const apart = ['elsewhere', 'names', 'hideAlso', 'alsoElsewhere'] as const;
+  const apart = ['elsewhere', ...projectChoices, 'hideAlso', 'alsoElsewhere'] as const;
   const others = Struct.omit(unsaved, [...sameIn(unsaved, saved), ...apart]);
 
   const alsoElsewhere = Object.entries(unsaved.alsoElsewhere ?? {})
@@ -195,7 +216,7 @@ export const withoutChanges = (
   return {
     ...others,
     ...(Struct.keys(elsewhere).length > 0 && { elsewhere }),
-    ...(Struct.keys(renamed).length > 0 && { names: renamed }),
+    ...projectsLeft(unsaved, saved),
     ...(hideAlso.length > 0 && { hideAlso }),
     ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
   };
@@ -264,7 +285,7 @@ const SavedChoices = Schema.Struct({
   opened: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Those that the reader removed. What they hide stays, for when they open them again. */
   removed: Schema.optionalKey(Schema.Array(Schema.String)),
-  names: ChoiceChanges.fields.names,
+  ...Struct.pick(ChoiceChanges.fields, projectChoices),
   ...oldSettings,
 });
 
@@ -287,18 +308,21 @@ const versions = {
   settingsApart: 9,
   removed: 10,
   names: 11,
+  compareWith: 12,
 } as const;
 
-const sinceNames = ['names'] as const;
+const sinceCompareWith = ['compareWith'] as const;
+const sinceNames = [...sinceCompareWith, 'names'] as const;
 const sinceRemoved = [...sinceNames, 'removed'] as const;
 const sinceApart = [...sinceRemoved, 'opened'] as const;
 const sinceCode = [...sinceApart, 'font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
 const sinceEverywhere = [...sinceCode, 'hideEverywhere'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
-  versions.names,
+  versions.compareWith,
   new Map<number, Schema.Decoder<SavedChoices>>([
-    [versions.names, SavedChoices],
+    [versions.compareWith, SavedChoices],
+    [versions.names, SavedChoices.mapFields(Struct.omit(sinceCompareWith))],
     [versions.removed, SavedChoices.mapFields(Struct.omit(sinceNames))],
     [versions.settingsApart, SavedChoices.mapFields(Struct.omit(sinceRemoved))],
     [versions.code, SavedChoices.mapFields(Struct.omit(sinceApart))],

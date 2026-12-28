@@ -9,7 +9,11 @@ type Chosen = ReturnType<typeof ReviewMessage.LoadedAgain>['chosen'];
 
 type Kept = Pick<Ready, 'choices' | 'repositories' | 'unsaved' | 'saving' | 'review'>;
 
-const projectOf = ({ repositories, review }: Pick<Ready, 'repositories' | 'review'>) =>
+/** The Git folder of the project on screen. */
+export const projectOf = ({
+  repositories,
+  review,
+}: Pick<Ready, 'repositories' | 'review'>): string =>
   repositories.find(({ current }) => current)?.folder ?? review.repository;
 
 /** A save can finish after the reader has changed projects. */
@@ -45,19 +49,22 @@ export const stillSaving = (
   return saving.filter((_, index) => index !== at);
 };
 
-/** A save can end while a read is under way, so the names on screen are never the older ones. */
-const namesFor = (
+/** A save can end while a read is under way, so what is on screen is never the older one. */
+const projectsFor = (
   { choices }: Pick<Kept, 'choices'>,
   chosen: Chosen,
-): Ready['choices']['names'] => ({ ...chosen?.choices.names, ...choices.names });
+): Pick<Ready['choices'], 'names' | 'compareWith'> => ({
+  names: { ...chosen?.choices.names, ...choices.names },
+  compareWith: { ...chosen?.choices.compareWith, ...choices.compareWith },
+});
 
 /** A fresh read may predate a save. Replay pending edits in the order they were made. */
 export const choicesFor = (
   model: Kept,
   chosen: Chosen,
 ): Pick<Ready, 'choices' | 'repositories'> => {
-  const names = namesFor(model, chosen);
-  const repositories = renameAll(chosen?.repositories ?? model.repositories, names);
+  const known = projectsFor(model, chosen);
+  const repositories = renameAll(chosen?.repositories ?? model.repositories, known.names);
   const next = repositories.find(({ current }) => current)?.folder;
 
   if (!chosen || next === undefined) {
@@ -77,5 +84,5 @@ export const choicesFor = (
   const hide = projectOf(model) === next ? model.choices.hide : (hidden[next] ?? '');
   const elsewhere = Struct.omit(hidden, [next]);
 
-  return { choices: { ...model.choices, hide, elsewhere, names }, repositories };
+  return { choices: { ...model.choices, hide, elsewhere, ...known }, repositories };
 };

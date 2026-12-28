@@ -7,6 +7,7 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { attachFile, readAttachment } from '../core/attachments/file.ts';
+import type { PickedBase } from '../core/bases.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
@@ -26,7 +27,6 @@ import type {
   LinesComment,
   Mark,
   PreviousMarks,
-  PickedBase,
   Placed,
   ShownComment,
 } from '../core/review.ts';
@@ -476,7 +476,7 @@ export const host = Effect.fn('host')(function* (
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const listedVisits = withoutRemoved(visits, choices);
-  const opening = openings(root, listedVisits, choices.removed);
+  const opening = openings(root, listedVisits, choices);
   const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -611,6 +611,7 @@ export const host = Effect.fn('host')(function* (
           'defaultBase',
           'leftBase',
           'baseNote',
+          'namedDefault',
         ]),
       };
 

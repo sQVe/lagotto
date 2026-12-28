@@ -61,6 +61,7 @@ imports = [
   "app/reviewMarks",
   "app/since/view",
   "core/attachments",
+  "core/bases",
   "core/choices",
   "core/comments",
   "core/editor",
@@ -155,6 +156,10 @@ imports = []
 path = "src/core/attachments"
 public = ["src/core/attachments/file.ts"]
 imports = ["core/picturePath", "core/pictures", "core/review"]
+
+[modules."core/bases"]
+path = "src/core/bases.ts"
+imports = []
 
 [modules."core/branchList"]
 path = "src/core/branchList.ts"
@@ -276,7 +281,7 @@ imports = ["core/fileGroups"]
 
 [modules."core/review"]
 path = "src/core/review.ts"
-imports = ["core/choices", "core/fileGroups", "core/lineRanges"]
+imports = ["core/bases", "core/choices", "core/fileGroups", "core/lineRanges"]
 
 [modules."core/savedFile"]
 path = "src/core/savedFile"
@@ -459,6 +464,7 @@ imports = [
 [modules."ui/CommandMenu"]
 path = "src/ui/CommandMenu"
 imports = [
+  "core/bases",
   "core/choices",
   "core/fileGroups",
   "core/findFiles",
@@ -1298,6 +1304,7 @@ imports = []
 [modules."ui/ReviewView"]
 path = "src/ui/ReviewView"
 imports = [
+  "core/bases",
   "core/choices",
   "core/editor",
   "core/fileGroups",
@@ -1477,6 +1484,7 @@ imports = []
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"
 imports = [
+  "core/bases",
   "core/choices",
   "core/editor",
   "core/hiddenFiles",
