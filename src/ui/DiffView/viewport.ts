@@ -335,7 +335,7 @@ export const viewport = (
     active: spot.active,
     searching: sought,
     rangeIn: matches.rangeIn,
-    depthOf: depths.depthOf,
+    ...depths,
     isStopViewed: marks.isStopViewed,
     endOf: marks.endOf,
     isDrawn: () => heights.isDrawn(),

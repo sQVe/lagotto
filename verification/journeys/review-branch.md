@@ -773,12 +773,17 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    40 lines in a row and expect a single stop. Rewrite 150 lines in a row and scroll through them.
    Expect the sides of the frame all the way, and its top and bottom only at the ends of the change.
    Go to a new file at the start of the review and to one at its end. Expect all four sides.
-3. Scroll on by hand. Expect the mark on the first change that starts on the screen. Press J and
-   expect the change after the marked one. Scroll again, press K and expect the change before the
-   marked one. Scroll into the middle of a long change, press K and expect its start. Show the whole
-   of a file whose first change is below the bottom of the window. At its top, press J and expect
-   that change. Press Space at the first of three changes that fit on the screen, then scroll up
-   until all three show. Expect the mark on the second one, and J to go to the third.
+3. Press J and scroll on by hand, a little at a time. Expect the frame to stay on the change while
+   half of it is on screen, and then to go to the next one in view. Scroll back and expect the frame
+   to stay there for as long. Do it with a change longer than the screen, and expect the frame to
+   stay while the change fills half of the screen. Scroll to the end of a file with a change of the
+   next file in view, also with Shift+G. Expect the frame on a change that you can see, its file
+   marked in the list, and Space to mark that change. Press U and expect the frame back on it. Press
+   J and expect the change after the marked one. Scroll again, press K and expect the change before
+   the marked one. Scroll into the middle of a long change, press K and expect its start. Show the
+   whole of a file whose first change is below the bottom of the window. At its top, press J and
+   expect that change. Press Space at the first of three changes that fit on the screen, then scroll
+   up until all three show. Expect the mark on the second one, and J to go to the third.
 4. Stop at a change, then switch layout, wrap long lines and resize the window. Expect the same
    change to stay at its place, still marked, with the frame at its first and last line. Write a
    comment on it and expect the frame to end above the comment. Close its file and open it again.

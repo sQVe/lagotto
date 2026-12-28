@@ -30,7 +30,16 @@ interface Context {
   readonly scroller: Scroller;
   readonly spot: Pick<
     ReadingSpot,
-    'active' | 'checkChosen' | 'chosen' | 'current' | 'held' | 'letGo' | 'reached' | 'reachedDepth'
+    | 'active'
+    | 'checkChosen'
+    | 'chosen'
+    | 'current'
+    | 'held'
+    | 'isAtNewFile'
+    | 'isInLastScreen'
+    | 'letGo'
+    | 'reached'
+    | 'reachedDepth'
   >;
   readonly prefetcher: Pick<PagePrefetch, 'hasPrefetchedDocs' | 'schedule' | 'update'>;
   readonly needs: Pick<NeededPages, 'collect' | 'followGaps'>;
@@ -123,6 +132,15 @@ export const reviewDrawing = ({
   let lastPlan: Plan | undefined;
   let commentedPlan: Plan | undefined;
   let expectsSize = false;
+  /** The file that the last scroll got to. */
+  let scrolledTo = -1;
+
+  /** How far below the top of the screen the header of the file is that the reader reached. */
+  const depthOfReached = (top: number) => {
+    const own = laid.plan.headers.find(({ index }) => index === spot.reached);
+
+    return own ? own.top - top : Infinity;
+  };
 
   /** Measures once after a draw, because each read during it would lay out the pages again. */
   const placeAfterDraw = () => {
@@ -130,10 +148,18 @@ export const reviewDrawing = ({
 
     if (items.length > 0) {
       depths.measure(items);
-      announcing.tellChange();
     }
 
-    changes.placeFrame(reading.now());
+    const stop = reading.now();
+
+    if (stop && !spot.chosen && stop.block.index !== spot.reached) {
+      spot.reached = stop.block.index;
+      spot.reachedDepth = depthOfReached(scrollPosition());
+    }
+
+    announcing.tellChange();
+    announcing.tellFile(spot.active());
+    changes.placeFrame(stop);
     buttons.place();
   };
 
@@ -163,10 +189,13 @@ export const reviewDrawing = ({
     placeAfterDraw();
   };
 
-  /** Whether the header of the file that the reader reached is still at its place on screen. */
+  /** Whether the file that the reader scrolled to still has its header at its place on screen. */
   const isStill = (top: number, height: number) => {
-    const own = laid.plan.headers.find(({ index }) => index === spot.reached);
-    const depth = own ? own.top - top : Infinity;
+    if (spot.chosen !== undefined || isReturning()) {
+      return false;
+    }
+
+    const depth = depthOfReached(top);
 
     return depth < height && Math.abs(depth - spot.reachedDepth) < 1;
   };
@@ -176,17 +205,24 @@ export const reviewDrawing = ({
     const { headers } = laid.plan;
     const maximum = scroller.maximum();
     const isAtEnd = maximum > 0 && top >= maximum - 1;
-    const isFree = isAtEnd || spot.chosen !== undefined || isReturning();
-
+    const depth = reachedDepth({ top, maximum, height });
+    const header = dockedHeader(headers, top + depth + headerTolerance);
+    const file = header?.index ?? atTop;
     // Lines that open or close move the end of the review, but not the reader.
-    if (!isFree && isStill(top, height)) {
+    const isStaying = !isAtEnd && isStill(top, height);
+
+    const isInLastScreen = isAtEnd || depth > 0;
+    const isOther = isAtEnd || file !== scrolledTo;
+
+    spot.isInLastScreen = isInLastScreen;
+    spot.isAtNewFile = isInLastScreen && isOther && !isStaying;
+    scrolledTo = file;
+
+    if (isStaying) {
       return;
     }
 
-    const line = top + reachedDepth({ top, maximum, height }) + headerTolerance;
-    const header = dockedHeader(headers, line);
-
-    spot.reached = header?.index ?? atTop;
+    spot.reached = file;
     spot.reachedDepth = header ? header.top - top : 0;
   };
 
@@ -225,7 +261,6 @@ export const reviewDrawing = ({
       spot.current = visible.index;
       reach(visible.index, top, height);
       announcing.tellChange();
-      announcing.tellFile(spot.active());
 
       if (!announcing.isHeldBack()) {
         tellEnd({ top, maximum: scroller.maximum(), headers: laid.plan.headers });

@@ -98,7 +98,10 @@ const goPast = (
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
     isStopViewed: () => false,
+    bottomOf: ({ row }) => (row + 1) * rowHeight,
     isDrawn: () => isDrawn,
+    spot: { isInLastScreen: false, isAtNewFile: false },
+    isDrawing: () => false,
     endOf: (stop) => {
       const change = changes[stops.numberOf(stop)];
 

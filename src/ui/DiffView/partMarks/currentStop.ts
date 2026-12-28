@@ -58,6 +58,8 @@ interface Context {
   readonly searching: () => Search | undefined;
   readonly rangeIn: MatchMarks['rangeIn'];
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** How far below the top of its block a row ends, without the comment below it. */
+  readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly viewHeight: () => number;
@@ -65,6 +67,14 @@ interface Context {
   readonly endOf: PartMarks['endOf'];
   /** Whether the code on screen is drawn, because until then its height is a guess. */
   readonly isDrawn: () => boolean;
+  /** Whether pages are being drawn, when the places on screen are not measured yet. */
+  readonly isDrawing: () => boolean;
+  readonly spot: {
+    /** Whether how far the reader scrolled says which file is the active one. */
+    readonly isInLastScreen: boolean;
+    /** Whether the last scroll there got to another file. */
+    readonly isAtNewFile: boolean;
+  };
 }
 
 /** Knows which change the reader is at, and where to scroll for it. */
@@ -74,10 +84,13 @@ export interface CurrentStop {
   /** The change that the current match is in. */
   readonly match: () => Stop | undefined;
   /**
-   * The highlighted change, which Space marks and J and K go on from: the one last jumped to, or the
-   * first on screen that is left.
+   * The highlighted change, which Space marks and J and K go on from: the one last jumped to. After
+   * a scroll it stays the same while half of it is on screen, and then it is the first there that
+   * is left.
    */
   readonly now: () => Stop | undefined;
+  /** Lets go of the highlighted change, because the reader goes to an end of the review. */
+  readonly forget: () => void;
   /** That change, when some of it is on screen. */
   readonly here: () => Stop | undefined;
   /** The place of the first change below the top of the screen, or of the last one above it. */
@@ -92,11 +105,12 @@ export interface CurrentStop {
   readonly topFor: (index: number) => number;
 }
 
-/** How many changes from the top of the screen to look at for one that is not viewed. */
-const mostShown = 40;
-
 /** The room around a change, for the lines that come before and after it. */
 export const leadLines = 3;
+
+/** Whether the reader was led to a place in a file, where the change they were at does not count. */
+const isLed = (picked: Chosen | undefined) =>
+  picked?.settling === true || picked?.aim !== undefined;
 
 export const currentStop = ({
   stops,
@@ -109,13 +123,19 @@ export const currentStop = ({
   searching,
   rangeIn,
   depthOf,
+  bottomOf,
   rowHeight,
   scrollPosition,
   viewHeight,
   isStopViewed,
   endOf,
   isDrawn,
+  isDrawing,
+  spot,
 }: Context): CurrentStop => {
+  /** The change that was the current one last. Another layout can give it another number. */
+  let latest: { readonly change: number; readonly stop: Stop } | undefined;
+
   const stopAt = (index: number, change: number) => {
     const stop = stops.all()[stops.firstIn(index) + change];
 
@@ -166,7 +186,8 @@ export const currentStop = ({
     return now && { block: now, row };
   };
 
-  const bottomOf = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+  /** Where a row ends, with the comment below it. */
+  const rowEnd = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
     const isLast = block.rows === undefined || row + 1 >= block.rows;
 
     return block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
@@ -179,7 +200,7 @@ export const currentStop = ({
     const firstRow = topOf(place) + rowHeight();
 
     // Until the line below is measured, its place is a guess that can be too high up.
-    return notes.length > 0 ? firstRow : Math.max(firstRow, bottomOf(place));
+    return notes.length > 0 ? firstRow : Math.max(firstRow, rowEnd(place));
   };
 
   /** Where to scroll to show all of a change, with the end of the marked part above it. */
@@ -216,7 +237,7 @@ export const currentStop = ({
   const roomBelow = (place: Pick<Stop, 'block' | 'row'>) => {
     const last = blocks().at(-1) ?? place.block;
 
-    return Math.min(bottomOf(place) + leadLines * rowHeight(), last.top + last.height);
+    return Math.min(rowEnd(place) + leadLines * rowHeight(), last.top + last.height);
   };
 
   /** Where to scroll to keep what was marked just before this change on screen. */
@@ -298,12 +319,35 @@ export const currentStop = ({
 
   const isBelowScreen = (stop: Stop) => topOf(stop) - scrollPosition() >= viewHeight();
 
-  const isShown = (stop: Stop) => topOf(stop) - scrollPosition() >= -1 && !isBelowScreen(stop);
+  const endOfStop = (stop: Stop) => {
+    const end = endOf(stop) ?? stop;
 
-  const isPartlyShown = (stop: Stop) => {
-    const end = bottomOf(endOf(stop) ?? stop);
+    return end.block.top + bottomOf(end);
+  };
 
-    return !isBelowScreen(stop) && end > scrollPosition();
+  const isPartlyShown = (stop: Stop) => !isBelowScreen(stop) && endOfStop(stop) > scrollPosition();
+
+  /** Whether half of a change is on screen, or as much of it as fills half of the screen. */
+  const isMostlyShown = (stop: Stop) => {
+    const start = topOf(stop) - scrollPosition();
+    const end = endOfStop(stop) - scrollPosition();
+    const shown = Math.min(end, viewHeight()) - Math.max(start, 0);
+
+    return shown >= Math.min(end - start, viewHeight()) / 2;
+  };
+
+  const startsOnScreen = (stop: Stop) => topOf(stop) >= scrollPosition() - 1;
+
+  /** The changes of which some is on screen, from the top down. */
+  const shownStops = () => {
+    const all = stops.all();
+    const first = firstStop(all, (stop) => topOf(stop) < scrollPosition() - 1);
+    const end = firstStop(all, (stop) => !isBelowScreen(stop));
+
+    // A long change can start above the screen.
+    const above = all.slice(Math.max(0, first - 1), first).filter(isPartlyShown);
+
+    return [...above, ...all.slice(first, end)];
   };
 
   const isWhole = ({ index, change }: Pick<Chosen, 'index' | 'change'>) => {
@@ -326,30 +370,104 @@ export const currentStop = ({
     return stop?.block.index === line?.file ? stop : undefined;
   };
 
+  /** The change closest to the file at the top, when none is on screen. */
+  const nearest = (index: number) => {
+    const all = stops.all();
+    const below = fromScreen(1);
+
+    return [all[below - 1], all[below], all[stops.firstIn(index)]].find(
+      (stop) => stop?.block.index === index,
+    );
+  };
+
+  /** Whether a file has no changes to go to and nothing of it is above the screen. */
+  const isWholeFile = (index: number) =>
+    stopAt(index, 0) === undefined && startOf(index) >= scrollPosition() - 1;
+
+  /** The change that was the current one last, as the review is laid out now. */
+  const stopBefore = () => {
+    if (!latest) {
+      return undefined;
+    }
+
+    const { change, stop } = latest;
+    const { index } = stop.block;
+    const same = stopAt(index, change);
+
+    return same?.line === stop.line
+      ? same
+      : stops.all().findLast(({ block, line }) => block.index === index && line <= stop.line);
+  };
+
+  /** The first change on screen that the reader still has to view, or else the first one. */
+  const firstIn = (shown: readonly Stop[], isPlaceGiven: boolean) => {
+    const isInView = isPlaceGiven ? startsOnScreen : isMostlyShown;
+    // Otherwise Space would take back a mark that the reader did not point at.
+    const left = shown.find((stop) => !isStopViewed(stop) && isInView(stop));
+
+    return left ?? shown.find(isInView);
+  };
+
+  /** Whether the reader goes on from a change, wherever it is on screen. */
+  const isLeaving = (before: Stop | undefined, inFile: readonly Stop[]) => {
+    const picked = chosen();
+    const index = active();
+
+    if (picked) {
+      return isLed(picked);
+    }
+
+    const isTurn = spot.isAtNewFile && before?.block.index !== index;
+
+    const showsEnough = isWholeFile(index) || firstIn(inFile, false) !== undefined;
+
+    return isTurn && showsEnough;
+  };
+
+  /** The current change after a scroll, or in a file that the reader went to. */
+  const afterScroll = (before: Stop | undefined) => {
+    const picked = chosen();
+    const index = active();
+    const onScreen = shownStops();
+    const inFile = onScreen.filter(({ block }) => block.index === index);
+    const isPlaceGiven = isLed(picked);
+    const known = picked ? inFile : onScreen;
+    const kept = isLeaving(before, inFile) ? undefined : known.find((stop) => stop === before);
+
+    if (kept && isMostlyShown(kept)) {
+      return kept;
+    }
+
+    // Space then marks the file.
+    if (isWholeFile(index)) {
+      return undefined;
+    }
+
+    const inTurn = spot.isInLastScreen ? firstIn(inFile, isPlaceGiven) : undefined;
+
+    return inTurn ?? firstIn(known, isPlaceGiven) ?? kept ?? known[0] ?? nearest(index);
+  };
+
+  /** Whether the lines of a change are there, because until then nobody knows if it is viewed. */
+  const isLoaded = (stop: Stop) => stop.block.rows === undefined || endOf(stop) !== undefined;
+
   const now = (): Stop | undefined => {
     const jumped = chosenStop() ?? matchStop();
+    const before = jumped ? undefined : stopBefore();
 
-    if (jumped) {
-      return jumped;
+    if (before && isDrawing()) {
+      return before;
     }
 
-    const index = active();
-    const all = stops.all();
-    const first = all[stops.firstIn(index)];
-    const below = fromScreen(1);
-    const next = all[below];
+    const stop = jumped ?? afterScroll(before);
 
-    if (next?.block.index === index && isShown(next)) {
-      // Otherwise Space would take back a mark that the reader did not point at.
-      const left = all.slice(below, below + mostShown).find((stop) => !isStopViewed(stop));
+    const isKept = stop === jumped || stop === before;
+    const isKnown = isKept || !stop || isLoaded(stop);
+    const isSettled = stop !== undefined && isKnown && !isPending(stop);
 
-      return left?.block.index === index && isShown(left) ? left : next;
-    }
+    latest = isSettled ? { change: stops.numberOf(stop), stop } : undefined;
 
-    const above = all[below - 1];
-
-    // A long change can start above the screen.
-    return [above, next, first].find((stop) => stop?.block.index === index);
+    return stop;
   };
 
   const here = () => {
@@ -362,6 +480,9 @@ export const currentStop = ({
     chosen: chosenStop,
     match: matchStop,
     now,
+    forget(): void {
+      latest = undefined;
+    },
     here,
     fromScreen,
     isBelowScreen,

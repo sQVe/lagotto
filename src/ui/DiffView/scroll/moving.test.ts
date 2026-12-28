@@ -85,7 +85,10 @@ const loadAgain = (
     viewHeight: () => node.clientHeight,
     isStopViewed: ({ line }) => viewed.includes(line),
     endOf: () => undefined,
+    bottomOf: ({ row }) => (row + 1) * rowHeight,
     isDrawn: () => true,
+    isDrawing: () => false,
+    spot: { isInLastScreen: false, isAtNewFile: false },
   });
 
   const announce = announcing({

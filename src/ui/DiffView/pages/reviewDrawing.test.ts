@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { laidOut } from '../layout/laidOut.ts';
 import { layout } from '../layout/reviewLayout.ts';
+import type { Stop } from '../layout/stops.ts';
 import { scroller } from '../scroll/scroller.ts';
 import { reviewDrawing } from './reviewDrawing.ts';
 
@@ -65,6 +66,8 @@ const openReview = () => {
     current: 0,
     reached: 0,
     reachedDepth: 0,
+    isInLastScreen: false,
+    isAtNewFile: false,
     chosen: undefined,
     letGo() {
       spot.reached = -1;
@@ -74,6 +77,8 @@ const openReview = () => {
   };
 
   const told: number[] = [];
+  /** The current change. */
+  const at: { stop?: Stop | undefined } = {};
 
   const screen = reviewDrawing({
     root,
@@ -96,7 +101,7 @@ const openReview = () => {
       add: nothing,
       forget: nothing,
     },
-    reading: { now: nothing },
+    reading: { now: () => at.stop },
     changes: { placeFrame: nothing, show: nothing, takeUnmeasured: () => [] },
     depths: { measure: nothing },
     buttons: { place: nothing },
@@ -115,6 +120,14 @@ const openReview = () => {
     screen,
     spot,
     told,
+    /** Makes the first change of a file the current one, as after a scroll. */
+    showChange(index: number) {
+      const block = laid.plan.blocks.find((one) => one.index === index && one.page >= 0);
+
+      at.stop = block && { block, row: 0, line: 1 };
+      node.scrollTop += 10;
+      screen.draw();
+    },
     secondStart: laid.startOf(1),
     press(about: Partial<KeyboardEvent>) {
       for (const listening of [page, root]) {
@@ -232,4 +245,35 @@ test('End makes the last file the current one when the reader is already at the 
   press({ key: 'End' });
 
   expect(spot.reached).toBe(1);
+});
+
+test('the file of the current change is marked in the list, not the one at the top', () => {
+  const { showChange, spot, told } = openReview();
+
+  showChange(1);
+
+  expect(spot.current).toBe(0);
+  expect(spot.reached).toBe(1);
+  expect(told).toEqual([0, 1]);
+});
+
+test('near the end, only a scroll that gets to another file says so', () => {
+  const { drawLastPage, node, scrolling, screen, spot } = openReview();
+
+  drawLastPage(100);
+
+  const scrollTo = (top: number) => {
+    node.scrollTop = top;
+    screen.draw();
+
+    return spot.isAtNewFile;
+  };
+
+  const end = scrolling.maximum();
+
+  expect(scrollTo(end)).toBe(true);
+  expect(scrollTo(end - 5)).toBe(false);
+  expect(spot.isInLastScreen).toBe(true);
+  expect(scrollTo(end - 390)).toBe(true);
+  expect(scrollTo(end - 392)).toBe(false);
 });
