@@ -118,6 +118,13 @@ selected. Files that did not change come after those, and only once something is
 list still starts as the change. Match the letters with a small function of our own, because the
 rules for ranking are few.
 
+The test and the style sheet of the current file are the exception, and so is the code of a test or
+a style sheet. They come below the last two files before anything is typed, also when they did not
+change. Whether a test needed the change too is a question about the change, and no other list names
+a test that stayed the same. Match them by name only, and show nothing when a test in another folder
+could be for several files, because a wrong file is worse than none. Look for them when a file
+becomes current, so that no row moves under the finger.
+
 ## Consequences
 
 A new command shows up in the list by itself. Four hotkeys are also written outside the table, so a

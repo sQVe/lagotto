@@ -29,6 +29,7 @@ const open = Effect.fn('open')(function* () {
   yield* write('lib/long é.ts', lines.join('\n') + '\n');
   yield* write('lib/ending.ts', '-- a\n@@ b');
   yield* write('lib/empty.ts', '');
+  yield* write('changed.test.ts', 'test\n');
   yield* write('lib/binary.ts', 'a\0b');
   // Names that are not valid text, which would read as the same one.
 
@@ -52,6 +53,7 @@ it.effect('finds only the files that the review leaves alone', () =>
     const { review } = yield* open();
 
     expect((yield* review.findUnchanged('ts')).toSorted()).toEqual([
+      'changed.test.ts',
       'lib/binary.ts',
       'lib/empty.ts',
       'lib/ending.ts',
@@ -60,6 +62,16 @@ it.effect('finds only the files that the review leaves alone', () =>
 
     expect(yield* review.findUnchanged('long')).toEqual(['lib/long é.ts']);
     expect(yield* review.findUnchanged(' ')).toEqual([]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('finds the test of a changed file, and the changed code of a test', () =>
+  Effect.gen(function* () {
+    const { review } = yield* open();
+
+    expect(yield* review.findRelated('changed.ts')).toEqual(['changed.test.ts']);
+    expect(yield* review.findRelated('changed.test.ts')).toEqual(['changed.ts']);
+    expect(yield* review.findRelated('added.ts')).toEqual([]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

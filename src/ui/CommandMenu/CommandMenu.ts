@@ -38,7 +38,7 @@ import { describeFolding } from './describeFolding.ts';
 import { describeMoves } from './describeMoves.ts';
 import { describeShowing } from './describeShowing.ts';
 import { ChangedFile, listFiles, pathIn } from './filePicker.ts';
-import { findCommands, findInList } from './findCommands.ts';
+import { findCommands, findInList, whenUsable } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
 import type { HotkeyCommand } from './messages.ts';
 import { describeList, Submenu } from './submenus.ts';
@@ -57,9 +57,6 @@ interface List {
   readonly name: string;
   readonly commands: readonly (Listed & { readonly synonyms: string })[];
 }
-
-const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): readonly Row[] =>
-  row.disabled ? [] : [row];
 
 const nameFile = (file: { readonly path: string } | undefined) =>
   file?.path.slice(file.path.lastIndexOf('/') + 1) ?? '';
@@ -121,6 +118,8 @@ export const CommandMenu = Html.component({
     alone: Schema.UndefinedOr(Schema.Int),
     /** The paths last found among the files that the review leaves alone. */
     unchanged: Schema.Array(Schema.String),
+    /** What belongs to the current file. */
+    related: Schema.Array(Schema.String),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
     /** The branch that the review compares with, if it is for what is checked out, and the others. */

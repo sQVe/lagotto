@@ -8,6 +8,10 @@ interface Findable {
   readonly deletes?: boolean;
 }
 
+/** Keeps a row out of a list while it cannot be used. */
+export const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): readonly Row[] =>
+  row.disabled ? [] : [row];
+
 const small = new Set(
   'a an and as at be by can do for how i in is it let my of on or the this to too with'.split(' '),
 );

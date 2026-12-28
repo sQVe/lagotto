@@ -212,6 +212,7 @@ imports = [
   "core/lineRanges",
   "core/picturePath",
   "core/pictures",
+  "core/relatedFiles",
   "core/review",
   "core/textPattern",
 ]
@@ -268,6 +269,10 @@ imports = ["core/review", "core/savedFile"]
 [modules."core/plainText"]
 path = "src/core/plainText.ts"
 imports = []
+
+[modules."core/relatedFiles"]
+path = "src/core/relatedFiles.ts"
+imports = ["core/fileGroups"]
 
 [modules."core/review"]
 path = "src/core/review.ts"

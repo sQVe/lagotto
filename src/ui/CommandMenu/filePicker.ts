@@ -30,6 +30,8 @@ interface PickedFrom {
   readonly recent: readonly number[];
   /** The paths last found among the files that the review leaves alone. */
   readonly unchanged: readonly string[];
+  /** The paths of what belongs to the current file. */
+  readonly related: readonly string[];
 }
 
 /** What to look for among the files, without the lines. */
@@ -37,6 +39,9 @@ export const pathIn = (query: string): string => readPlace(query).path;
 
 const describeLines = ([from, to]: LineRange) =>
   from === to ? 'Line ' + from : 'Lines ' + from + '–' + to;
+
+/** How many recent files stay above what belongs to the current one, where the hand finds them. */
+const keptRecent = 2;
 
 const describePath = (path: string, marks: readonly number[]) => {
   const whole = showHidden(path);
@@ -57,11 +62,12 @@ const describePath = (path: string, marks: readonly number[]) => {
 };
 
 /**
- * The files to go to. Nothing typed starts with the last ones, so that Enter goes back. Typing also
- * finds files that the review leaves alone, below the changed ones.
+ * The files to go to. Nothing typed starts with the last ones, so that Enter goes back, and then what
+ * belongs to the current file. Typing also finds files that the review leaves alone, below the
+ * changed ones.
  */
 export const listFiles = <M>(
-  { files, order, listed, selected, recent, unchanged }: PickedFrom,
+  { files, order, listed, selected, recent, unchanged, related }: PickedFrom,
   query: string,
   pick: Picks<M>,
 ): readonly PaletteGroup<M>[] => {
@@ -106,11 +112,34 @@ export const listFiles = <M>(
   }
 
   const last = recent.filter((index) => index !== selected);
-  const others = order.filter((index) => !last.includes(index));
   const unmarked = (index: number) => describe({ index, marks: [] });
+  const isBelow = (index: number) => !last.slice(0, keptRecent).includes(index);
+
+  const belonging = related.flatMap((path) => {
+    const changed = order.filter((index) => files[index]?.path === path);
+
+    if (changed.length === 0) {
+      return [{ index: -1, row: { ...describeUnchanged(path, []), detail: 'Not changed' } }];
+    }
+
+    return Array.from(changed.filter(isBelow), (index) => ({ index, row: unmarked(index) }));
+  });
+
+  const own = new Set(belonging.map(({ index }) => index));
+  const others = order.filter((index) => !last.includes(index) && !own.has(index));
+  const all = { name: 'All files', commands: others.map(unmarked) };
+
+  if (belonging.length === 0) {
+    return [{ name: 'Recent', commands: last.map(unmarked) }, all];
+  }
+
+  const earlier = last.slice(keptRecent).filter((index) => !own.has(index));
+  const { name } = describePath(files[selected]?.path ?? '', []);
 
   return [
-    { name: 'Recent', commands: last.map(unmarked) },
-    { name: 'All files', commands: others.map(unmarked) },
+    { name: 'Recent', commands: last.slice(0, keptRecent).map(unmarked) },
+    { name: 'Belongs to ' + name, commands: belonging.map(({ row }) => row) },
+    { name: 'Earlier', commands: earlier.map(unmarked) },
+    all,
   ];
 };

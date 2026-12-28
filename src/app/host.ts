@@ -761,6 +761,8 @@ export const host = Effect.fn('host')(function* (
 
       return Effect.map(versions, (read) => codeAt(read, lines));
     },
+    findRelated: ({ path }, { client }) =>
+      sessions.get(client.id)?.review.findRelated(path) ?? reviewGone,
     openUnchanged: ({ path }, { client }) =>
       sessions.get(client.id)?.review.openUnchanged(path) ?? reviewGone,
   });

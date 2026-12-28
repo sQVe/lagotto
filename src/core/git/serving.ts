@@ -550,6 +550,7 @@ export const serve = Effect.fn('serve')(function* (captured: Captured) {
     searchText,
     findName,
     findUnchanged: unchanged.find,
+    findRelated: unchanged.related,
     openUnchanged: unchanged.open,
     readUnchanged: unchanged.read,
   };

@@ -1,9 +1,15 @@
+import { Stream } from 'effect';
+import { Subscription } from 'effect/ui';
+
 import { showBeside, showLines } from '../../beside/beside.ts';
+import type { Connections } from '../../reload/connections.ts';
 import { EnterBeside, EnterDrawn } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import type { Ready } from '../definition.ts';
-import { FindUnchanged, OpenUnchanged } from '../host.ts';
+import type { Ready, ReviewMessage } from '../definition.ts';
+import { findRelated, FindUnchanged, OpenUnchanged } from '../host.ts';
 import { formatUnchanged } from '../opening.ts';
+
+type Current = Pick<Ready, 'related' | 'review' | 'selected' | 'version'>;
 
 /** Reads the file that the area shows, when this version of the review has not opened it yet. */
 export const readShown = ({
@@ -23,6 +29,28 @@ export const readShown = ({
   return isRead ? [] : [OpenUnchanged.make({ version, path: place.path })];
 };
 
+const currentPath = ({ review, selected }: Pick<Current, 'review' | 'selected'>) =>
+  review.files[selected]?.path;
+
+/** What belongs to the current file, once that is known. */
+export const belongingIn = ({
+  related,
+  ...model
+}: Pick<Current, 'related' | 'review' | 'selected'>): readonly string[] =>
+  related.path === currentPath(model) ? related.paths : [];
+
+/** Finds what belongs to each file that the reader comes to. */
+export const relatesOf = ({
+  version,
+  ...model
+}: Omit<Current, 'related'>): Subscription.Subscription<typeof ReviewMessage.Type, Connections> => {
+  const path = currentPath(model) ?? '';
+
+  return Subscription.make('related', [version, path], () =>
+    Stream.fromEffect(findRelated(version, path)),
+  );
+};
+
 /** Finds files that the review leaves alone, and opens them beside the diff. */
 export const openingUnchangedUpdates = {
   TypedFile: ReviewDefinition.update('TypedFile', (context, { query }) =>
@@ -35,6 +63,11 @@ export const openingUnchangedUpdates = {
   FoundUnchanged: ReviewDefinition.update('FoundUnchanged', ({ model }, { version, paths }) =>
     model.state === 'ready' && model.version === version
       ? { ...model, foundUnchanged: paths }
+      : model,
+  ),
+  FoundRelated: ReviewDefinition.update('FoundRelated', ({ model }, { version, path, paths }) =>
+    model.state === 'ready' && model.version === version
+      ? { ...model, related: { path, paths } }
       : model,
   ),
   PickedUnchanged: ReviewDefinition.update('PickedUnchanged', (context, { path, lines }) => {
