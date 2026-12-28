@@ -311,7 +311,10 @@ Use a review with several files and comments in more than one of them.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
 6. Press Ctrl+H, then drag the edge of the area. Press J and expect the diff at its next change.
    Pick Resize diff in Ctrl+K. Expect the code to follow each time and nothing to be cut off. Make
-   the window 600 pixels wide. Expect a file over the diff, and the comments above it.
+   the window 600 pixels wide. Expect a file over the diff, and the comments above it. Make the
+   window wide again, open a file with a long name and drag the area as narrow as it goes. Expect to
+   tell which file it is, also when its header says “Out of date”, “2 left” and that whitespace
+   changes are hidden.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
