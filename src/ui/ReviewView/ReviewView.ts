@@ -722,6 +722,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.copyPlace, ReviewMessage.PressedCopyPlace()),
           ...hotkey(commands.copyComments, ReviewMessage.PressedCopyComments()),
           ...historyKeys,
+          ...hotkey(commands.fileMenu, ReviewMessage.PressedFileMenu()),
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.queue, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),

@@ -383,6 +383,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
+  RequestedFileMenu: {},
+  PressedFileMenu: {},
   /** Without a file, it is the one that the reader is at. */
   PickedEditor: { index: Schema.optionalKey(Schema.Int) },
   LocatedLine: FileLine.fields,

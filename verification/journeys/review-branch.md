@@ -1319,7 +1319,9 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    run. Type C twice and expect Path and then File name. Collapse the file, open its menu again,
    type E and expect In editor marked, not Expand file. Press Escape and expect the focus back where
    it was. Select the start of a long line, scroll it out of view sideways and expect the menu
-   inside the diff.
+   inside the diff. Scroll into a file and press M. Expect its menu at its header. Press M and then
+   V as fast as you can, and expect Mark as viewed marked and nothing run. Press Escape and expect
+   the same line and focus. Press M with the focus in the area beside the diff and expect nothing.
 6. Make the clipboard refuse, for example by replacing `navigator.clipboard.write` and `writeText`
    in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
    copy” each time, gone after four seconds. Let the clipboard work, copy again right after a

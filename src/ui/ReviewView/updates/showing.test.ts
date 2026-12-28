@@ -17,7 +17,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
-import { CopyBranch, FocusSetting, WaitForNotice } from '../browser.ts';
+import { CopyBranch, FocusSetting, OpenFileMenu, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { OpenInEditor, ReadReview, SaveChoices } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -215,6 +215,19 @@ it.effect('asks the diff for the current line, or for a line of the file that wa
     story.send(ReviewMessage.TypedQuery({ query: 'nothing has this name' }));
     story.send(ReviewMessage.PickedEditor({}));
     expect(story.model).toMatchObject({ sequence: 2 });
+  }),
+);
+
+it.effect('opens the menu of the current file, and none for a file that a filter leaves out', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PressedFileComment({ index: 1 }));
+    story.send(ReviewMessage.RequestedFileMenu()).resolve(HtmlCommand.WaitForPaint, undefined);
+    story.expectExact(OpenFileMenu.make({ index: 1 }));
+    story.resolve(OpenFileMenu, ReviewMessage.MovedFocus());
+    story.send(ReviewMessage.TypedQuery({ query: 'nothing has this name' }));
+    story.send(ReviewMessage.PressedFileMenu()).expectNone();
   }),
 );
 

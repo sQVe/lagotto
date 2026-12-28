@@ -423,7 +423,13 @@ imports = [
 
 [modules."kit/overlays/contextMenu"]
 path = "src/kit/overlays/contextMenu.ts"
-imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup", "kit/overlays/menuTyping"]
+imports = [
+  "kit/keyboard/holdKeys",
+  "kit/keyboard/keyHints",
+  "kit/overlays/menuGroup",
+  "kit/overlays/menuTyping",
+  "kit/overlays/restingPointer",
+]
 
 [modules."kit/overlays/contextMenu.cases"]
 path = "src/kit/overlays/contextMenu.cases.ts"

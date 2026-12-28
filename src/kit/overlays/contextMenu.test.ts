@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { setMenu, watch } from './contextMenu.ts';
+import { openMenuOf, setMenu, watch } from './contextMenu.ts';
 
 /** An element that opens the menu of a file and can have the focus. */
 class FakeElement extends EventTarget {
@@ -16,7 +16,7 @@ class FakeElement extends EventTarget {
     return { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  closest(): null {
+  closest(): object | null {
     return null;
   }
 
@@ -102,4 +102,55 @@ test('only a picked action runs on the row that opened the menu', () => {
   show(false, true);
   expect(picked).toHaveBeenCalledTimes(1);
   mount.abort();
+});
+
+test('what is typed right after the key of the menu waits for it, and Enter runs nothing', () => {
+  const row = new FakeElement();
+  const item = new FakeElement();
+  const outside = new EventTarget();
+  const frames: (() => void)[] = [];
+
+  vi.stubGlobal('addEventListener', outside.addEventListener.bind(outside));
+  vi.stubGlobal('requestAnimationFrame', (next: () => void) => frames.push(next));
+
+  vi.stubGlobal(
+    'KeyboardEvent',
+    class extends Event {
+      readonly key: string;
+
+      constructor(type: string, { key }: { key: string }) {
+        super(type);
+        this.key = key;
+      }
+    },
+  );
+
+  const typed = vi.fn<(key: unknown) => void>();
+
+  const type = (key: string) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
+
+    outside.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  };
+
+  item.addEventListener('keydown', (event) => {
+    const key = 'key' in event && event.key;
+
+    typed(key);
+  });
+
+  vi.spyOn(item, 'closest').mockReturnValue(item);
+  row.focus();
+  openMenuOf(row as unknown as HTMLElement);
+
+  expect([type('v'), type('Enter')]).toEqual([true, true]);
+  expect(typed).not.toHaveBeenCalled();
+
+  item.focus();
+  frames.shift()?.();
+
+  expect(typed.mock.calls).toEqual([['v']]);
+  expect(type('v')).toBe(false);
 });

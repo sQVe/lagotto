@@ -27,6 +27,7 @@ export const HotkeyCommand = Schema.Literals([
   'comment',
   'undo',
   'redo',
+  'fileMenu',
   'editor',
   'load',
   'copy',

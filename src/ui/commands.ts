@@ -140,6 +140,7 @@ export const commands = {
   },
   undo: { name: 'Undo', short: 'Undo', key: 'z', modified: true, shifted: false },
   redo: { name: 'Redo', short: 'Redo', key: 'z', modified: true, shifted: true },
+  fileMenu: { name: 'Open menu of file', short: 'Menu of file', key: 'm', modified: false },
   editor: { name: 'Open in editor', short: 'Open in editor', key: 'e', modified: false },
   queue: {
     name: 'Add file to queue, or move it back',

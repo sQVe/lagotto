@@ -3,7 +3,7 @@ import { HtmlCommand } from 'effect/ui/html';
 import { editorFault } from '../../../core/editor/editor.ts';
 import { outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
-import { CopyBranch, WaitForNotice } from '../browser.ts';
+import { CopyBranch, OpenFileMenu, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import { OpenInEditor } from '../host.ts';
 import { askDiff } from '../moving.ts';
@@ -119,6 +119,16 @@ export const showingUpdates = {
         }
       : model,
   ),
+  RequestedFileMenu: ReviewDefinition.update('RequestedFileMenu', (context) =>
+    context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedFileMenu())),
+  ),
+  PressedFileMenu: ReviewDefinition.update('PressedFileMenu', (context) => {
+    const { model } = context;
+
+    return model.state === 'ready' && model.listed.includes(model.selected)
+      ? context.set(model).run(OpenFileMenu.make({ index: model.selected }))
+      : model;
+  }),
   PickedEditor: ReviewDefinition.update('PickedEditor', ({ model }, { index }) => {
     // A filter can leave the current file out, and then nobody sees which one would open.
     if (model.state !== 'ready' || (index ?? model.listed[0]) === undefined) {

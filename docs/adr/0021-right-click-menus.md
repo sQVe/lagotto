@@ -32,6 +32,12 @@ mean a dimmed row mark it, so that Enter does nothing instead of running the row
 list of what can be beside the diff is the exception: a letter opens its row at once. That list has
 only icons, so there is no word to type.
 
+Open the menu of the current file with M too, at its header, so that a reader who keeps their hands
+on the keyboard gets the same menu as with the mouse. The menu key asks for the focus to be in the
+header first. A letter pressed right after M waits for the menu, because it would otherwise run in
+the review and could mark the file as viewed. When the menu closes, the reader is where they were. A
+pointer that lies still marks no row, because Enter would then run what the reader never chose.
+
 Copy the path of a file from the root of the disk, because readers paste it into programs that do
 not start in the folder of the review. Offer no second path from that folder, because it is seldom
 what they want. Y still copies it, with the lines, to ask about code.

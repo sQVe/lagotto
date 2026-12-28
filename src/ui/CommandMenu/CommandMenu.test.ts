@@ -591,6 +591,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
         .expect(HtmlLocator.role('group', { name: 'Current file' }))
         .toHaveText(
           'Current fileMark file as viewedVComment on fileShiftCOpen file beside diffOOpen in editorE' +
+            'Open menu of fileM' +
             'Show the whole fileShow preview',
         );
 

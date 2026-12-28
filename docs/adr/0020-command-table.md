@@ -52,6 +52,10 @@ shows, because hands used to browsers press it again and again. It also works wh
 turned off, when N does not. When nothing is found, the reader stays in the field to type something
 else. A slip after Enter runs a letter in the diff, which is the price of reading on at once.
 
+Open the menu of the current file with M, because many of its actions are too rare for a letter of
+their own, such as collapsing the file or hiding it. One key then reaches all of them. It does
+nothing in the area beside the diff, where the reader is not in that file.
+
 Go to the field that filters the files with /, because readers do it often and expect that key for
 it. It opens the sidebar when that is closed. The field shows the key while it is empty. The key
 works with Shift and without, because many keyboards need Shift to type it. Text search has only

@@ -4,9 +4,11 @@ import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
+import { holdKeys } from '../keyboard/holdKeys.ts';
 import { keyHints } from '../keyboard/keyHints.ts';
 import { namedMenuGroup } from './menuGroup.ts';
 import { typeLetters } from './menuTyping.ts';
+import { watchPointer } from './restingPointer.ts';
 
 export type MenuAttributes = Readonly<Record<'data-menu', string>> &
   Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;
@@ -222,6 +224,22 @@ const keyAnchor = (element: HTMLElement) => {
 const inMenu = (event: Event) =>
   event.composedPath().some((item) => item instanceof Element && item.role === 'menu');
 
+/** The row that has the focus in an open menu. */
+const focusedRow = () => {
+  const focused = focusedElement();
+
+  return focused?.closest('[role="menu"]') ? focused : undefined;
+};
+
+/** Opens the menu of an element, as the menu key does while the focus is in it. */
+export const openMenuOf = (element: HTMLElement): void => {
+  holdKeys(focusedRow);
+
+  element.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, composed: true }),
+  );
+};
+
 const isInTextField = (event: Event) => {
   const [target] = event.composedPath();
 
@@ -388,6 +406,8 @@ export const WatchMenus = Mount.makeStream(
         }, signal);
 
         const forgetLetters = typeLetters(node, signal);
+
+        watchPointer(node, signal);
 
         const follow = ({ open, activate }: { open: boolean; activate?: boolean }) =>
           Effect.sync(() => {

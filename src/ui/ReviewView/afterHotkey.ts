@@ -21,6 +21,7 @@ export const afterHotkey = {
   comment: ReviewMessage.RequestedComment(),
   undo: ReviewMessage.PickedUndo(),
   redo: ReviewMessage.PickedRedo(),
+  fileMenu: ReviewMessage.RequestedFileMenu(),
   editor: ReviewMessage.PickedEditor({}),
   load: ReviewMessage.RequestedLoad(),
   since: ReviewMessage.PressedSince(),

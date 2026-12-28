@@ -2,6 +2,7 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Command } from 'effect/ui';
 
 import { latestCopy } from '../../kit/latestCopy.ts';
+import { openMenuOf } from '../../kit/overlays/contextMenu.ts';
 import { isUsable, readFonts } from '../../kit/style/codeStyle.ts';
 import { selectedLine } from '../DiffView/selection/painted.ts';
 import { ignoreTyping } from '../DiffView/strayTyping.ts';
@@ -530,6 +531,24 @@ export const CopyBranch = Command.make(
         onFailure: () => ReviewMessage.FailedCopy(),
       }),
     ),
+);
+
+/** Opens the menu of a file in the diff at its header, which stays on screen while the file does. */
+export const OpenFileMenu = Command.make(
+  'OpenFileMenu',
+  { args: { index: Schema.Int } },
+  ({ index }) =>
+    Effect.sync(() => {
+      const selector = `.fileBar[data-menu="file"][data-menu-index="${index}"]`;
+      const headers = Array.from(document.querySelectorAll<HTMLElement>(selector));
+      const header = headers.find((one) => !one.closest('[data-aside]') && one.checkVisibility());
+
+      if (header) {
+        openMenuOf(header);
+      }
+
+      return ReviewMessage.MovedFocus();
+    }),
 );
 
 export const CheckFont = Command.make(

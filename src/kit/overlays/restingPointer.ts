@@ -46,13 +46,14 @@ export const pointerRest = (): PointerRest => {
   };
 };
 
-const watchPointer = (list: HTMLElement, signal: AbortSignal) => {
+/** Leaves the marked row of a list or menu to the keys while the pointer lies still over it. */
+export const watchPointer = (list: HTMLElement, signal: AbortSignal): void => {
   const page = list.ownerDocument;
   const options = { signal, capture: true, passive: true };
   const rest = pointerRest();
 
   const rowAt = (target: EventTarget | null) => {
-    const row = target instanceof Element ? target.closest('[role=option]') : null;
+    const row = target instanceof Element ? target.closest('[role=option], [role=menuitem]') : null;
 
     return row && list.contains(row) ? row : undefined;
   };
@@ -84,7 +85,6 @@ const watchPointer = (list: HTMLElement, signal: AbortSignal) => {
   );
 };
 
-/** Leaves the highlight of a list to the keys while the pointer lies still over it. */
 export const RestPointer = Mount.makeStream('RestPointer', { args: {} }, (list: HTMLElement) =>
   Stream.callback<never>(
     Effect.fnUntraced(function* () {
