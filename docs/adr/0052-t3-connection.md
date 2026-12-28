@@ -27,6 +27,18 @@ computer, and follow no redirect, which could take them elsewhere.
 Keep the sign-in in a file of its own that only the reader's account can open. The page never gets
 it. Disconnecting deletes it and tells T3 to forget it. When T3 cannot, say so.
 
+Show what T3 does under the branch on screen and in the list of branches: it needs the reader,
+works, or is idle. A thread that failed needs the reader too. When several work on a branch, show
+the first of these that applies. The state never moves a branch in the list or reloads a review.
+
+Find a thread on this computer by its folder. Find one on another computer by the remote of the
+repository and the branch, because folders there mean nothing here, and name that computer.
+
+Ask every three seconds while the window is visible, because T3 tells other programs nothing by
+itself. Its list of threads lacks the branch, so read a thread once for each state it is in. Leave
+out threads that are settled, which the reader is done with, and those of subagents: reading one
+tells T3 that its answer arrived.
+
 Without T3, reviews work as before. Only Settings says what is wrong.
 
 Lagotto has no system for extensions. T3 is the only program of its kind here, so the shape of one
@@ -38,6 +50,9 @@ A sign-in lasts 30 days. After that, the reader connects again.
 
 Other programs of the reader can open the file with the sign-in, as they can with that of most
 command line tools. All it allows is reading threads.
+
+A state can be a few seconds old. One of a computer that no longer answers goes away after 15
+seconds.
 
 MCP cannot tell what is on the disk of another computer, such as edits or commits that are not
 pushed.

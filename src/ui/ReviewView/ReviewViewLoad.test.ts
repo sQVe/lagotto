@@ -969,6 +969,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       settings: { open: false, page: undefined, scope: undefined },
       keyboard: false,
       t3: unaskedT3,
+      work: [],
       lacksFont: false,
       fonts: [],
       fileProblem: undefined,

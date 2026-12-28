@@ -2,12 +2,14 @@ import type { Html } from 'effect/ui/html';
 
 import type { FoundChanges } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
+import { drawStatus } from '../../kit/controls/status.ts';
 import { undoNotice } from '../../kit/controls/undoNotice.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
+import { workOn } from '../branchWork.ts';
 import { baseName, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
@@ -436,6 +438,14 @@ export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphEle
     .children(h.span.class('baseName').children(against), icon);
 
   return line.children(pick);
+};
+
+/** Says what T3 does on the branch. */
+export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
+  const { repository, folder, branch: name } = review;
+  const going = workOn(work, { repository, folder, name });
+
+  return going ? h.div.class('goingOn').children(drawStatus(h, going)) : null;
 };
 
 /** Fills the place of the diff in a review without files. */

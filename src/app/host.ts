@@ -36,6 +36,7 @@ import type { PlacedFile } from '../core/viewed/queue.ts';
 import { ChosenBase } from '../core/viewed/viewed.ts';
 import type { NewMark } from '../core/viewed/viewed.ts';
 import { branchLists } from './branchLists.ts';
+import { aboutWhole, fileOf, namesOf } from './comments/about.ts';
 import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
@@ -62,49 +63,6 @@ interface Session {
   readonly review: OpenReview;
   readonly since?: SinceView & { readonly scope: Scope.Closeable };
 }
-
-/** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
-const fileOf = ({ about }: SavedComment, files: OpenReview['files']) => {
-  if (about.kind === 'review') {
-    return undefined;
-  }
-
-  const { path, from: first } = about;
-  const isOld = about.kind === 'lines' && about.quotes.at(-1)?.side === 'old';
-  const named = files.flatMap((file, index) => (file.path === path ? { file, index } : []));
-  // A file that Git stopped tracking is listed twice, as deleted and as new.
-  const version = named.find(({ file }) => (file.status === 'D') === isOld);
-  const found = (version ?? named[0])?.index;
-
-  if (found !== undefined) {
-    return found;
-  }
-
-  const names = new Set([path, first]);
-  const renamed = files.findIndex(({ from }) => from !== undefined && names.has(from));
-  const index = renamed === -1 ? files.findIndex((file) => file.path === first) : renamed;
-
-  return index === -1 ? undefined : index;
-};
-
-const namesOf = ({ path, from }: OpenReview['files'][number]) => ({
-  path,
-  ...(from === undefined ? {} : { from }),
-});
-
-/** What a comment without lines is about, or nothing when its file is unknown. */
-const aboutWhole = (
-  comment: Exclude<typeof Comment.Type, typeof LinesComment.Type>,
-  files: OpenReview['files'],
-): SavedComment['about'] | undefined => {
-  if (comment.kind === 'review') {
-    return { kind: 'review' };
-  }
-
-  const file = files[comment.index];
-
-  return file && { kind: 'file', ...namesOf(file) };
-};
 
 const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
 
@@ -481,7 +439,12 @@ export const host = Effect.fn('host')(function* (
   const listedVisits = withoutRemoved(visits, choices);
   const opening = openings(root, listedVisits, choices);
   const countLeft = filesLeft({ opening, viewed, choices });
-  const findBranches = branchLists({ opening, visits, comments, choices });
+
+  /** Git can start programs, so it only runs in repositories that the reader opened. */
+  const isAdded = (repository: string) =>
+    opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
+
+  const findBranches = branchLists({ opening, visits, comments, isAdded });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -760,7 +723,7 @@ export const host = Effect.fn('host')(function* (
 
       return session ? openInEditor(session, place) : reviewGone;
     },
-    ...withT3(t3),
+    ...withT3({ t3, isAdded }),
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
     findName: (at, { client }) => sessions.get(client.id)?.review.findName(at) ?? reviewGone,

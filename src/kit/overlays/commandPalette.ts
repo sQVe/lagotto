@@ -2,6 +2,8 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
+import { drawStatus } from '../controls/status.ts';
+import type { Status } from '../controls/status.ts';
 import { drawIcon } from '../icons/iconElement.ts';
 import { icons } from '../icons/icons.ts';
 import { keyHints } from '../keyboard/keyHints.ts';
@@ -28,6 +30,7 @@ interface PaletteCommand<M> {
   readonly icon: string;
   /** What a dot in place of the icon says. */
   readonly mark?: string;
+  readonly status?: Status | undefined;
   readonly detail?: string | undefined;
   /** A number with an icon, and what it says in words. */
   readonly count?: { readonly icon: string; readonly number: number; readonly says: string };
@@ -126,13 +129,16 @@ export const commandPalette = <M>(
             .attrs(tip(count.says))
             .children(drawIcon(h, count.icon).class('paletteCountIcon'), String(count.number));
 
+    const going = command.status === undefined ? null : drawStatus(h, command.status);
     const beside = aside === undefined ? null : h.span.class('paletteAside').children(aside);
-    const isAlone = counted === null && beside === null;
+    const isAlone = [going, counted, beside].every((part) => part === null);
 
     // The text keeps its width next to others, so that those are in line.
     const said = isAlone ? detail : h.span.class('paletteSaid').children(detail);
 
-    return h.span.class('paletteDetail').children(marker, counted, beside, said, hint, arrow);
+    return h.span
+      .class('paletteDetail')
+      .children(marker, going, counted, beside, said, hint, arrow);
   };
 
   const drawRow = (command: PaletteCommand<M>) => {
