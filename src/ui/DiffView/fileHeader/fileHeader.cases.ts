@@ -83,7 +83,7 @@ export const examples: readonly Example[] = [
   ),
   example(
     'crowded',
-    'More than fits, to see what gives way.',
+    'More than fits. The labels give way before the name.',
     () =>
       header(
         { ...longFile, note: 'from preferences.ts' },
