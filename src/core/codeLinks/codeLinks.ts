@@ -105,13 +105,25 @@ const isOpen = (
   return !other || other.from !== undefined || isProperty;
 };
 
+const stemOf = (file: string) => file.replace(/(?:\.d)?\.[cm]?[jt]sx?$/u, '');
+
+const defaultFrom = (link: Link | undefined) => {
+  if (!link) {
+    return undefined;
+  }
+
+  const imported = 'binding' in link ? link.binding.imported : link.imported;
+
+  return imported?.name === 'default' ? imported.from : undefined;
+};
+
 /**
  * What a file can write to import from this one. An import gives a default a name of its own, so
  * looking for the name does not find it.
  */
 const importsOf = (path: string) => {
   const parts = path.split('/');
-  const file = (parts.pop() ?? '').replace(/(?:\.d)?\.[cm]?[jt]sx?$/u, '');
+  const file = stemOf(parts.pop() ?? '');
   const folder = parts.pop();
 
   if (file !== 'index') {
@@ -365,6 +377,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   ) {
     const uses: Place[] = [];
     const unlinked: { readonly text: string; readonly place: Place }[] = [];
+    const defaults: { readonly file: string; readonly text: string; readonly place: Place }[] = [];
     const looked = new Set<string>();
     /** An import or an export can give the target more names. */
     const names = new Set([name.text, target?.binding.name ?? name.text]);
@@ -385,6 +398,22 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
       return isDefinitionOpen && (yield* mayDefine(place, other, asked, name));
     });
 
+    const notePossible = ({ text, link }: Name, place: Place) => {
+      const from = defaultFrom(link);
+
+      if (from === undefined || !target || target.from !== undefined) {
+        unlinked.push({ text, place });
+
+        return;
+      }
+
+      if (from.includes('/') || from.startsWith('#') || /^\.{1,2}$/u.test(from)) {
+        const file = from.split('/').at(-1) ?? '';
+
+        defaults.push({ file: stemOf(file.replace(/^#/u, '')), text, place });
+      }
+    };
+
     const lookIn = Effect.fnUntraced(function* (path: string) {
       const found = yield* readNames(path);
 
@@ -397,7 +426,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
         if (leadsThere) {
           names.add(text);
         } else if (yield* isPossible(written, place, other)) {
-          unlinked.push({ text, place });
+          notePossible(written, place);
         }
 
         if (leadsThere && !isDefinition(target, place)) {
@@ -437,6 +466,13 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
     const otherLanguages = reach === 'inside' ? 0 : yield* countOthers([...names, ...imports]);
     const unknown = unlinked.flatMap(({ text, place }) => (names.has(text) ? [place] : []));
+
+    // A later file can re-export the target as its default.
+    for (const { file, text, place } of defaults) {
+      if (names.has(text) || imports.has(file)) {
+        unknown.push(place);
+      }
+    }
 
     return {
       uses,
