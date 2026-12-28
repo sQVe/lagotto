@@ -65,13 +65,30 @@ export const neededPages = ({
   writtenPage,
 }: Context): NeededPages => {
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-
-  const cancelIdle = () => {
-    clearTimeout(idleTimer);
-  };
+  let lastScroll = 0;
 
   // While a page is loading, the next draw can come long after the reader scrolls on.
-  node.addEventListener('scroll', cancelIdle, { signal, passive: true });
+  node.addEventListener(
+    'scroll',
+    () => {
+      lastScroll = performance.now();
+    },
+    { signal, passive: true },
+  );
+
+  const whenIdle = (read: () => void) => {
+    const check = () => {
+      const remaining = idleDelay - (performance.now() - lastScroll);
+
+      if (remaining > 0) {
+        idleTimer = setTimeout(check, remaining);
+      } else {
+        read();
+      }
+    };
+
+    idleTimer = setTimeout(check, idleDelay);
+  };
 
   const isRead = ({ page }: Block) => renderer.hasRendered(page) || cache.peek(page) !== undefined;
 
@@ -158,7 +175,7 @@ export const neededPages = ({
       const isDown = direction > 0;
       const { onward, back } = filesAhead;
 
-      cancelIdle();
+      clearTimeout(idleTimer);
 
       if (places.length === 0) {
         gaps.follow(near);
@@ -170,7 +187,7 @@ export const neededPages = ({
 
       gaps.follow(near, ahead);
 
-      idleTimer = setTimeout(() => {
+      whenIdle(() => {
         if (!signal.aborted) {
           const behind = isDown ? above(back) : below(back);
 
@@ -185,8 +202,10 @@ export const neededPages = ({
             }
           }
         }
-      }, idleDelay);
+      });
     },
-    close: cancelIdle,
+    close(): void {
+      clearTimeout(idleTimer);
+    },
   };
 };
