@@ -10,7 +10,7 @@ import { chosenComment, listComments, placeBehind, shareOf, stepBehind } from '.
 import { commentList } from '../beside/commentList.ts';
 import { describeAbsence } from '../beside/commentText.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
-import { commands, commentsName, keysOf } from '../commands.ts';
+import { commands, commentsName, keysOf, reviewCommentName } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import type { Pages } from '../DiffView/pageReaders.ts';
 import { ReviewMessage } from './definition.ts';
@@ -247,8 +247,8 @@ const drawBesideButtons = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => 
   const add = isListing
     ? button(h, 'icon', ReviewMessage.RequestedReviewComment())
         .key('reviewComment')
-        .attr('aria-label', commands.reviewComment.name)
-        .attrs(tip(commands.reviewComment.name, undefined, keysOf(commands.reviewComment)))
+        .attr('aria-label', reviewCommentName)
+        .attrs(tip(reviewCommentName))
         .children(drawIcon(h, icons.comment))
     : null;
 

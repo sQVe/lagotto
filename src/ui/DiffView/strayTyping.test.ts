@@ -80,13 +80,22 @@ test('ends after one pause when it starts twice', () => {
   expect(reaches('b')).toBe(true);
 });
 
-test('hotkeys work again as soon as a field has the cursor', () => {
-  ignoreTyping();
-
+const focus = (tag: string) => {
   const focused = Object.defineProperty(new Event('focusin'), 'target', {
-    value: new FakeElement('input'),
+    value: new FakeElement(tag),
   });
 
   target.dispatchEvent(focused);
+};
+
+test('hotkeys work again as soon as a field has the cursor', () => {
+  ignoreTyping();
+  focus('input');
+  expect(reaches('b')).toBe(true);
+});
+
+test('hotkeys work again as soon as the text of a comment has the cursor', () => {
+  ignoreTyping();
+  focus('[contenteditable]');
   expect(reaches('v')).toBe(true);
 });

@@ -26,10 +26,10 @@ export const chosenDiff = (): HTMLElement | undefined => {
   return diffs.find((diff) => diff.contains(document.activeElement)) ?? diffs.at(-1);
 };
 
-const isCopy = ({ ctrlKey, metaKey, key }: KeyboardEvent) => {
+const isCopy = ({ ctrlKey, metaKey, shiftKey, key }: KeyboardEvent) => {
   const isModified = ctrlKey || metaKey;
 
-  return isModified && key.toLowerCase() === 'c';
+  return isModified && !shiftKey && key.toLowerCase() === 'c';
 };
 
 // An open menu has no use for the key, unlike for Space.

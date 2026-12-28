@@ -1483,6 +1483,7 @@ imports = [
   "ui/DiffView/DiffView",
   "ui/DiffView/comments",
   "ui/DiffView/spaceKey",
+  "ui/DiffView/strayTyping",
   "ui/commands",
 ]
 

@@ -17,6 +17,7 @@ export interface Command {
 
 export const onlyName = 'Show only this file';
 export const commentsName = 'Show comments';
+export const reviewCommentName = 'Comment on whole review';
 export const deleteCommentsName = 'Delete all comments';
 export const openProjectName = 'Open project…';
 
@@ -123,13 +124,6 @@ export const commands = {
     modified: false,
   },
   viewed: { name: 'Mark file as viewed', short: 'File viewed', key: 'v', modified: false },
-  reviewComment: {
-    name: 'Comment on whole review',
-    short: 'Comment on review',
-    key: 'c',
-    modified: true,
-    shifted: true,
-  },
   fileComment: {
     name: 'Comment on file',
     short: 'Comment on file',

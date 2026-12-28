@@ -718,6 +718,18 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('comments on the whole review, without a hotkey', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const row = option(/^Comment on whole review$/u);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'comment on whole review');
+      yield* play.click(row);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedReviewComment' }]);
+    }),
+  );
+
   it.effect('draws keys as symbols that screen readers can still name', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
@@ -726,8 +738,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(13);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(13);
+      yield* play.expect(symbols).toHaveCount(12);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(12);
     }),
   );
 
