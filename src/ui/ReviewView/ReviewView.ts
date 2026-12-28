@@ -540,6 +540,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             FailedCopy: () => ReviewMessage.FailedCopy(),
           },
           props: {
+            folder: review.folder,
             paths: review.files.map(({ path }) => path),
             branch: review.branch,
             closed: model.closed,

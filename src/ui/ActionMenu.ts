@@ -43,6 +43,12 @@ interface Marked {
   readonly folderFolds: Folds;
 }
 
+interface Copyable {
+  readonly folder: string;
+  readonly path: string;
+  readonly branch: string;
+}
+
 type Moving = Pick<Marked, 'waiting' | 'unread' | 'viewed' | 'selection'>;
 
 const Events = UiSchema.TaggedEnum({
@@ -406,9 +412,10 @@ const subjectOf = (menu: OpenedMenu | null, paths: readonly string[]) => {
 const patternToHide = (action: 'hide' | 'hideAlike', path: string) =>
   (action === 'hideAlike' ? patternForEnding(path) : undefined) ?? patternFor(path);
 
-const copyable = ({ path, branch }: { path: string; branch: string }) =>
+/** Other programs do not start in the folder of the review, so they need the whole path. */
+const copyable = ({ folder, path, branch }: Copyable) =>
   new Map([
-    ['path', path],
+    ['path', folder + '/' + path],
     ['name', path.slice(path.lastIndexOf('/') + 1)],
     ['branch', branch],
   ]);
@@ -416,6 +423,8 @@ const copyable = ({ path, branch }: { path: string; branch: string }) =>
 export const ActionMenu = Html.component({
   name: 'ActionMenu',
   props: Schema.Struct({
+    /** The worktree that the paths start from. */
+    folder: Schema.String,
     paths: Schema.Array(Schema.String),
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
@@ -444,7 +453,8 @@ export const ActionMenu = Html.component({
     ClosedMenu: () => ({ menu: null }),
     PickedAction: (context, { action }) => {
       const { index, path } = subjectOf(context.model.menu, context.props.paths);
-      const copied = copyable({ path, branch: context.props.branch }).get(action);
+      const { folder, branch } = context.props;
+      const copied = copyable({ folder, path, branch }).get(action);
 
       if (copied !== undefined) {
         return context.run(CopyText.make({ text: copied })).emit(Events.StartedCopy());

@@ -13,6 +13,7 @@ import { selectionIndex } from './DiffView/partMarks/selectionMenu.ts';
 import { matchList } from './textSearch/matchList.ts';
 
 const props = {
+  folder: '/work/shop',
   paths: ['src/one.ts', 'two.ts'],
   branch: 'topic',
   closed: [],
@@ -37,9 +38,9 @@ const open = (kind: 'file' | 'selection' | 'aside' | 'branch', index = 0) =>
   ActionMenuMessage.OpenedMenu({ menu: { kind, index, byKey: false, anchor } });
 
 it.effect.each([
-  ['file', 0, 'path', 'src/one.ts'],
+  ['file', 0, 'path', '/work/shop/src/one.ts'],
   ['file', 0, 'name', 'one.ts'],
-  ['file', 1, 'path', 'two.ts'],
+  ['file', 1, 'path', '/work/shop/two.ts'],
   ['file', 1, 'name', 'two.ts'],
   ['branch', 0, 'branch', 'topic'],
 ] as const)('the menu of %s %i copies its %s', ([kind, index, action, text]) =>
