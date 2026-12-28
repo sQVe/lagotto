@@ -44,7 +44,7 @@ export const changeMarks = ({
   isFileViewed,
   isDrawing,
 }: Context): ChangeMarks => {
-  const frame = changeFrame({ canvas, mounted, marks, depths });
+  const frame = changeFrame({ canvas, mounted, marks, stops, depths });
   let viewedVersion = 1;
   const unmeasured = new Set<Mounted>();
 

@@ -1,4 +1,5 @@
 import { pixels } from '../../../kit/style/rowHeights.ts';
+import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { MountedBlocks } from '../mounted.ts';
@@ -9,6 +10,7 @@ interface Context {
   readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
   readonly marks: Pick<PartMarks, 'endOf'>;
+  readonly stops: Pick<StopList, 'after'>;
   readonly depths: Pick<StopDepths, 'bottomOf' | 'depthOf'>;
 }
 
@@ -18,10 +20,7 @@ export interface ChangeFrame {
   readonly place: (stop: Stop | undefined) => void;
 }
 
-/** The line of the frame lies outside the change, so that it covers no text. */
-const lineWidth = 1;
-
-export const changeFrame = ({ canvas, mounted, marks, depths }: Context): ChangeFrame => {
+export const changeFrame = ({ canvas, mounted, marks, stops, depths }: Context): ChangeFrame => {
   const frame = document.createElement('div');
 
   frame.className = 'changeFrame';
@@ -29,15 +28,20 @@ export const changeFrame = ({ canvas, mounted, marks, depths }: Context): Change
   frame.setAttribute('aria-hidden', 'true');
   canvas.append(frame);
 
-  /** Where a change starts and ends in the review. The end is unknown until its page is read. */
+  const topOf = (stop: Stop) => stop.block.top + depths.depthOf(stop);
+
+  /** Where a change starts and ends in the review. Until its page is read, it ends before the next. */
   const spanOf = (stop: Stop) => {
     const { block } = stop;
     const end = marks.endOf(stop) ?? (block.rows === undefined ? stop : undefined);
 
-    return {
-      top: block.top + depths.depthOf(stop),
-      bottom: end ? end.block.top + depths.bottomOf(end) : Infinity,
-    };
+    if (end) {
+      return { top: topOf(stop), bottom: end.block.top + depths.bottomOf(end) };
+    }
+
+    const next = stops.after(stop);
+
+    return { top: topOf(stop), bottom: next ? topOf(next) : Infinity };
   };
 
   /** What is drawn of a file, and how far the canvas is moved against the review. */
@@ -74,7 +78,7 @@ export const changeFrame = ({ canvas, mounted, marks, depths }: Context): Change
       frame.hidden = top >= bottom;
 
       if (!frame.hidden) {
-        frame.style.top = pixels(top - drawn.shift - lineWidth);
+        frame.style.top = pixels(top - drawn.shift);
         frame.style.height = pixels(bottom - top);
       }
     },

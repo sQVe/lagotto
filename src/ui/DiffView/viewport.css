@@ -57,6 +57,10 @@
   position: relative;
   z-index: 1;
   box-shadow: 0 2px 3px var(--color-surface);
+
+  &[data-at-start] {
+    box-shadow: none;
+  }
 }
 
 .diff {
@@ -304,13 +308,13 @@
   font-weight: 400;
 }
 
-/* Around the current change, on both sides. It lies on the code, so nothing moves when it does. */
+/* Around the current change, on both sides. It lies on the code, so nothing moves when it does. The
+   line is inside the change, because there is no room outside it at the start and end of the page. */
 .changeFrame {
   position: absolute;
   z-index: 1;
   left: var(--card-start, var(--space-4));
   right: var(--card-end);
-  box-sizing: content-box;
   border: 1px solid var(--color-control-edge);
   border-radius: var(--radius-control);
   box-shadow: 0 1px 3px var(--color-shadow);

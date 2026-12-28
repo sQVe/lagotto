@@ -32,6 +32,9 @@ const openReview = () => {
   // SAFETY: Only its height and the place of its scroll bar are used.
   const node = { clientHeight: 400, scrollHeight: 0, scrollTop: 0 } as HTMLElement;
 
+  // SAFETY: Only an attribute is written.
+  const dock = { toggleAttribute: () => false } as unknown as HTMLElement;
+
   // SAFETY: Only its height is written.
   const track = { style: { height: '' } } as HTMLElement;
 
@@ -62,6 +65,7 @@ const openReview = () => {
   const screen = reviewDrawing({
     root,
     node,
+    dock,
     signal: new AbortController().signal,
     laid,
     mounted: new Map(),

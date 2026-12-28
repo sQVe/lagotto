@@ -772,6 +772,7 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
    40 lines in a row and expect a single stop. Rewrite 150 lines in a row and scroll through them.
    Expect the sides of the frame all the way, and its top and bottom only at the ends of the change.
+   Go to a new file at the start of the review and to one at its end. Expect all four sides.
 3. Scroll on by hand. Expect the mark on the first change that starts on the screen. Press J and
    expect the change after the marked one. Scroll again, press K and expect the change before the
    marked one. Scroll into the middle of a long change, press K and expect its start. Show the whole

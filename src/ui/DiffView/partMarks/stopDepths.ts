@@ -118,11 +118,14 @@ export const stopDepths = ({
   };
 
   const bottomOf = ({ block, row }: Pick<Stop, 'block' | 'row'>): number => {
+    const item = mounted.get(blockKey(block));
+
     if (block.rows === undefined) {
-      return block.height;
+      const notes = item?.element.querySelector('.rowNotes')?.getBoundingClientRect();
+
+      return item && notes ? notes.top - item.element.getBoundingClientRect().top : block.height;
     }
 
-    const item = mounted.get(blockKey(block));
     const isKnown = !item || isUnwrapped(item) || isDrawing();
     const drawn = isKnown ? undefined : drawnIn(mounted, block.page);
     const box = drawn && rowBox(drawn, drawing().layout, row);

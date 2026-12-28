@@ -25,7 +25,12 @@ const pages = [0, 1, 2].map(pageAt);
 const stopAt = (page: number, row: number): Stop => ({ block: pageAt(page), row, line: 1 });
 
 /** Frames a change with only some of the pages drawn, on a canvas that starts 900 further down. */
-const framed = (stop: Stop | undefined, end: Stop | undefined, drawn: readonly number[]) => {
+const framed = (
+  stop: Stop | undefined,
+  end: Stop | undefined,
+  drawn: readonly number[],
+  next?: Stop,
+) => {
   let frame: HTMLElement | undefined;
 
   const items = pages
@@ -42,6 +47,7 @@ const framed = (stop: Stop | undefined, end: Stop | undefined, drawn: readonly n
     } as unknown as HTMLElement,
     mounted,
     marks: { endOf: () => end },
+    stops: { after: () => next },
     depths: {
       depthOf: ({ row }) => row * rowHeight,
       bottomOf: ({ row }) => (row + 1) * rowHeight,
@@ -52,16 +58,20 @@ const framed = (stop: Stop | undefined, end: Stop | undefined, drawn: readonly n
 };
 
 test('goes around a change from its first line to its last one', () => {
-  expect(framed(stopAt(0, 2), stopAt(0, 4), [0, 1, 2])).toEqual(['139px', '60px']);
+  expect(framed(stopAt(0, 2), stopAt(0, 4), [0, 1, 2])).toEqual(['140px', '60px']);
 });
 
 test('goes on over the pages of a long change', () => {
-  expect(framed(stopAt(0, 8), stopAt(2, 0), [0, 1, 2])).toEqual(['259px', '260px']);
+  expect(framed(stopAt(0, 8), stopAt(2, 0), [0, 1, 2])).toEqual(['260px', '260px']);
 });
 
 test('goes no further than what is drawn of a change', () => {
-  expect(framed(stopAt(0, 8), stopAt(2, 0), [1])).toEqual(['299px', '200px']);
-  expect(framed(stopAt(0, 8), undefined, [0, 1])).toEqual(['259px', '240px']);
+  expect(framed(stopAt(0, 8), stopAt(2, 0), [1])).toEqual(['300px', '200px']);
+  expect(framed(stopAt(0, 8), undefined, [0, 1])).toEqual(['260px', '240px']);
+});
+
+test('stops before the next change while its own end is not read', () => {
+  expect(framed(stopAt(0, 8), undefined, [0, 1], stopAt(1, 3))).toEqual(['260px', '100px']);
 });
 
 test('is gone when the change is not drawn, or there is none', () => {
