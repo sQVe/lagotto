@@ -8,6 +8,7 @@ import { WatchMenus } from '../kit/overlays/contextMenu.ts';
 import { ActionMenu } from './ActionMenu.ts';
 
 const props = {
+  folder: '/work/shop',
   paths: ['src/one.ts', 'two.ts'],
   branch: 'topic',
   closed: [],

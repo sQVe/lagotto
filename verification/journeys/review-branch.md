@@ -1221,6 +1221,7 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
 1. Right-click a file in the tree that is not selected. Expect its row marked, and neither the
    selection nor the diff to move. Expect the names of the groups in line with their first action,
    and the hotkeys at the right edge. Copy the path, then the file name, and check the clipboard.
+   Expect the path to start with the folder of the repository, so that another program can open it.
 2. Scroll into a file, then collapse a file above it from the tree. Expect the line at the top to
    stay put. Open the menu again and expect Expand file. Repeat from a file header.
 3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with

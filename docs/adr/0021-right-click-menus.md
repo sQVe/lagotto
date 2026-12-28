@@ -15,8 +15,8 @@ Draw one right-click menu in the window with Effect UI’s menu. An element says
 through data attributes, as it does for [the tooltip](./0019-shared-tooltip.md).
 
 Offer only actions that apply to what was clicked, and open no menu where none do. Never hide
-anything in this menu alone. What it copies is also on screen, a file also collapses from its
-header, and the command menu has what else can be done with a file.
+anything in this menu alone. What it copies is also on screen, apart from the folder of the review,
+a file also collapses from its header, and the command menu has what else can be done with a file.
 
 Write what the actions of a file are for, such as Copy or Review, in a narrow column beside them.
 The reader finds one of a few words first, and then one of two or three actions. An action leaves
@@ -29,6 +29,10 @@ reader who tries the key they see gets the action beside it. Any other letter ma
 whose short or full name starts with it, so “copy” still finds Path. Nothing runs before Enter,
 because the letters of a word are typed fast and the first one can already be a hotkey. Letters that
 mean a dimmed row mark it, so that Enter does nothing instead of running the row marked before.
+
+Copy the path of a file from the root of the disk, because readers paste it into programs that do
+not start in the folder of the review. Offer no second path from that folder, because it is seldom
+what they want. Y still copies it, with the lines, to ask about code.
 
 Leave text fields to the system’s own menu, because it knows the spelling suggestions and the
 clipboard. A browser shows one by itself. In the desktop app the main process opens it, with
