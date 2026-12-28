@@ -88,7 +88,7 @@ export const reviewDrawing = ({
   leftEnd,
 }: Context): ReviewDrawing => {
   const { scrollPosition, seek, resize } = scroller;
-  const followEnd = passedEnd(leftEnd);
+  const tellEnd = passedEnd(leftEnd);
   const ends = endKey({ root, signal, scroller });
   const pending = new Set<Mounted>();
   let isScheduled = false;
@@ -175,7 +175,7 @@ export const reviewDrawing = ({
       announcing.tellFile(spot.chosen?.index ?? spot.current);
 
       if (!announcing.isHeldBack()) {
-        followEnd({ top, maximum: scroller.maximum(), headers: laid.plan.headers });
+        tellEnd({ top, maximum: scroller.maximum(), headers: laid.plan.headers });
       }
 
       paint();

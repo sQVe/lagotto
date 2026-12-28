@@ -52,7 +52,7 @@ const loadAgain = (
   const node = { scrollTop: startOf(0) + 7 * rowHeight, clientHeight: 400 };
 
   /** The file that the page was told of last, and the lines that a screen reader said. */
-  const told: { file?: number; lines: number[] } = { lines: [] };
+  const told: { file?: number; lines: number[]; followed?: number } = { lines: [] };
 
   // SAFETY: Moving only sets what is chosen, and nobody scrolls here.
   const spot = { chosen: undefined, current: 0, checkChosen: () => undefined } as ReadingSpot;
@@ -117,7 +117,9 @@ const loadAgain = (
         spot.current = node.scrollTop >= startOf(1) ? 1 : 0;
         announce.tellChange();
       },
-      followEnd: () => undefined,
+      followEnd() {
+        told.followed = (told.followed ?? 0) + 1;
+      },
       forget: () => undefined,
     },
     cancelSwap: () => undefined,
@@ -302,12 +304,13 @@ test('half a page past the current change goes on from the first one on screen',
 });
 
 test('half a page and the ends stay within the review', () => {
-  const { move, node } = scrollTo(1);
+  const { move, node, told } = scrollTo(1);
 
   move.half(-1);
   expect(node.scrollTop).toBe(0);
 
   move.toEnd(1);
+  expect(told.followed).toBe(1);
 
   const end = node.scrollTop;
 
@@ -316,4 +319,5 @@ test('half a page and the ends stay within the review', () => {
   expect(node.scrollTop).toBe(end);
   move.toEnd(-1);
   expect(node.scrollTop).toBe(0);
+  expect(told.followed).toBe(1);
 });
