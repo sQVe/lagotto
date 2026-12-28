@@ -415,6 +415,7 @@ export const viewport = (
         late.show();
       },
       scrolled() {
+        screen.forget();
         actions.followScroll();
       },
     },
@@ -781,7 +782,7 @@ export const viewport = (
     forgetLeft: list.forgetLeft,
     close(): void {
       sizes.close();
-      needs.close();
+      needs.cancelIdle();
       late.close();
       swap.cancel();
       screen.close();

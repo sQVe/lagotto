@@ -16,7 +16,6 @@ type Direction = 1 | -1;
 
 interface Context {
   readonly signal: AbortSignal;
-  readonly node: HTMLElement;
   readonly files: readonly FileEntry[];
   readonly drawGaps: (index: number) => void;
   readonly laid: Pick<LaidOut, 'plan'>;
@@ -39,7 +38,7 @@ export interface NeededPages {
    * What is behind can move the code in view, so it waits until the scroll stops.
    */
   readonly followGaps: (needed: ReadonlySet<Block>, direction: Direction) => void;
-  readonly close: () => void;
+  readonly cancelIdle: () => void;
 }
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
@@ -54,7 +53,6 @@ export const isNear = ({ top, height }: Block, view: View): boolean =>
 
 export const neededPages = ({
   signal,
-  node,
   files,
   drawGaps,
   laid,
@@ -65,30 +63,6 @@ export const neededPages = ({
   writtenPage,
 }: Context): NeededPages => {
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastScroll = 0;
-
-  // While a page is loading, the next draw can come long after the reader scrolls on.
-  node.addEventListener(
-    'scroll',
-    () => {
-      lastScroll = performance.now();
-    },
-    { signal, passive: true },
-  );
-
-  const whenIdle = (read: () => void) => {
-    const check = () => {
-      const remaining = idleDelay - (performance.now() - lastScroll);
-
-      if (remaining > 0) {
-        idleTimer = setTimeout(check, remaining);
-      } else {
-        read();
-      }
-    };
-
-    idleTimer = setTimeout(check, idleDelay);
-  };
 
   const isRead = ({ page }: Block) => renderer.hasRendered(page) || cache.peek(page) !== undefined;
 
@@ -187,7 +161,7 @@ export const neededPages = ({
 
       gaps.follow(near, ahead);
 
-      whenIdle(() => {
+      idleTimer = setTimeout(() => {
         if (!signal.aborted) {
           const behind = isDown ? above(back) : below(back);
 
@@ -202,9 +176,9 @@ export const neededPages = ({
             }
           }
         }
-      });
+      }, idleDelay);
     },
-    close(): void {
+    cancelIdle(): void {
       clearTimeout(idleTimer);
     },
   };
