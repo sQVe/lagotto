@@ -163,9 +163,8 @@ diff, because they only work there. The same goes for the keys of a terminal in 
 command menu and the picture therefore do not show them.
 
 A browser on Linux closes the tab with Ctrl+W before the page hears it, so that key only works in
-the desktop app there. In a field of one line, such as a search, Ctrl+Z does not bring back what
-these keys deleted, because the only way to do that is an API that browsers may remove. In a comment
-it does.
+the desktop app there. In a field of one line, these keys delete with `execCommand`, which browsers
+advise against and may remove. Nothing else keeps undo and redo right in such a field.
 
 A new reader learns of the command menu and the picture only from tooltips, documentation and each
 other.

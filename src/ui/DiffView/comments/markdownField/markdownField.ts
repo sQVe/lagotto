@@ -3,6 +3,7 @@ import {
   deleteCharForward,
   deleteToLineStart,
   history,
+  isolateHistory,
   redo,
   standardKeymap,
   undo,
@@ -15,6 +16,7 @@ import { syntaxTree } from '@codemirror/language';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import type { ChangeSet, ChangeSpec, StateCommand } from '@codemirror/state';
 import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
+import type { Command } from '@codemirror/view';
 
 import { startOfWord } from '../../../../kit/keyboard/terminalKeys.ts';
 import type { ReadPicture } from './attachment.ts';
@@ -92,25 +94,53 @@ const endQuote: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
+/** Where a deletion starts that would end inside something drawn as one, such as a picture. */
+const beforeDrawn = (view: EditorView, place: number) => {
+  const starts = [place];
+
+  for (const rangesIn of view.state.facet(EditorView.atomicRanges)) {
+    rangesIn(view).between(place, place, (from, to) => {
+      if (from < place && to > place) {
+        starts.push(from);
+      }
+    });
+  }
+
+  return Math.min(...starts);
+};
+
 /** Deletes back to a space, or joins the line to the one before when the cursor is at its start. */
-const deleteWord: StateCommand = ({ state, dispatch }) => {
-  const { main } = state.selection;
-  const { from: lineStart, text } = state.doc.lineAt(main.from);
+const deleteWord: Command = (view) => {
+  const { main } = view.state.selection;
+  const { from: lineStart, text } = view.state.doc.lineAt(main.from);
   const before = text.slice(0, main.from - lineStart);
   const back = before === '' ? Math.max(0, lineStart - 1) : lineStart + startOfWord(before);
-  const from = main.empty ? back : main.from;
+  const from = main.empty ? beforeDrawn(view, back) : main.from;
 
-  dispatch(
-    state.update({
-      changes: { from, to: main.to },
-      selection: { anchor: from },
-      scrollIntoView: true,
-      userEvent: 'delete.backward',
-    }),
-  );
+  view.dispatch({
+    changes: { from, to: main.to },
+    selection: { anchor: from },
+    scrollIntoView: true,
+    userEvent: 'delete.backward',
+  });
 
   return true;
 };
+
+/** Makes a deletion one step of the history. It would else join what was typed just before it. */
+const asOneStep =
+  (run: Command): Command =>
+  (view) => {
+    const split = { annotations: isolateHistory.of('full') };
+
+    view.dispatch(split);
+
+    const isDone = run(view);
+
+    view.dispatch(split);
+
+    return isDone;
+  };
 
 const enter = [endQuote, newLine].map((run) => ({ key: 'Enter', run, shift: run }));
 
@@ -119,8 +149,8 @@ const keys = keymap.of([
   { key: 'Backspace', run: deleteMarkupBackward },
   { key: 'Mod-z', run: undo, shift: redo, preventDefault: true },
   { key: 'Ctrl-y', run: redo, preventDefault: true },
-  { key: 'Ctrl-w', run: deleteWord, preventDefault: true },
-  { key: 'Ctrl-u', run: deleteToLineStart, preventDefault: true },
+  { key: 'Ctrl-w', run: asOneStep(deleteWord), preventDefault: true },
+  { key: 'Ctrl-u', run: asOneStep(deleteToLineStart), preventDefault: true },
   { key: 'Ctrl-d', run: deleteCharForward, preventDefault: true },
   { key: 'Ctrl-e', run: cursorLineEnd, preventDefault: true },
   ...standardKeymap,

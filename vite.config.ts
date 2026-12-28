@@ -5,6 +5,13 @@ export default defineConfig({
   lint: {
     extends: [lint, effectUi, vitest],
     ignorePatterns: ['mods/**/main.js', 'mods/**/gpui-kit.d.ts'],
+    overrides: [
+      {
+        // Without `execCommand`, undo and redo in a field give the wrong text after a deletion.
+        files: ['src/kit/keyboard/terminalKeys.ts'],
+        rules: { 'typescript/no-deprecated': 'off' },
+      },
+    ],
   },
   fmt: {
     ...format,

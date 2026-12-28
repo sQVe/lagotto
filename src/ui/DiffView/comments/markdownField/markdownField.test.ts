@@ -143,6 +143,24 @@ const written = () => {
   return { field, saved, ask };
 };
 
+/** Presses a key in the field with the focus, together with Ctrl, and says whether it was used. */
+const pressCtrl = (key: string) => {
+  const keyCode = key.toUpperCase().codePointAt(0);
+
+  const event = Object.assign(new Event('keydown', { cancelable: true }), {
+    key,
+    keyCode,
+    ctrlKey: true,
+    altKey: false,
+    metaKey: false,
+    shiftKey: false,
+  });
+
+  page.activeElement?.dispatchEvent(event);
+
+  return event.defaultPrevented;
+};
+
 /** A field with a text, and the cursor at a place in it. */
 const openAt = (text: string, cursor: number) => {
   const { field, ask } = written();
@@ -152,25 +170,7 @@ const openAt = (text: string, cursor: number) => {
   field.select(cursor, cursor);
   field.focus();
 
-  /** Presses a key together with Ctrl, and says whether the field used it. */
-  const press = (key: string) => {
-    const keyCode = key.toUpperCase().codePointAt(0);
-
-    const event = Object.assign(new Event('keydown', { cancelable: true }), {
-      key,
-      keyCode,
-      ctrlKey: true,
-      altKey: false,
-      metaKey: false,
-      shiftKey: false,
-    });
-
-    page.activeElement?.dispatchEvent(event);
-
-    return event.defaultPrevented;
-  };
-
-  return { field, ask, press };
+  return { field, ask, press: pressCtrl };
 };
 
 test('an undo in the field takes back what was written there, and a redo brings it back', () => {
@@ -230,4 +230,16 @@ test.each(['w', 'u'])('Ctrl+%s at the start of a line joins it to the one before
   press(key);
 
   expect(field.text()).toBe('onetwo');
+});
+
+test.each([
+  ['w', 'Keep '],
+  ['u', ''],
+])('an undo after Ctrl+%s keeps what was typed just before it', (key, left) => {
+  const { field, ask } = written();
+
+  expect(pressCtrl(key)).toBe(true);
+  expect(field.text()).toBe(left);
+  ask('historyUndo');
+  expect(field.text()).toBe('Keep this ');
 });

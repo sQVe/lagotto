@@ -23,24 +23,29 @@ class FakeField extends EventTarget {
     this.selectionEnd = end;
   }
 
-  setRangeText(text: string, start: number, end: number) {
-    this.value = this.value.slice(0, start) + text + this.value.slice(end);
-    this.setSelectionRange(start + text.length, start + text.length);
+  /** What the browser does for a command: takes the selection, or else one character. */
+  remove(isForward: boolean) {
+    const start = this.selectionStart ?? 0;
+    const end = this.selectionEnd ?? 0;
+    const isEmpty = start === end;
+    const from = isEmpty && !isForward ? Math.max(0, start - 1) : start;
+    const to = isEmpty && isForward ? end + 1 : end;
+
+    this.value = this.value.slice(0, from) + this.value.slice(to);
+    this.setSelectionRange(from, from);
   }
 }
 
 /** Presses a key in a field, and shows the text with a bar where the cursor is. */
 const press = (field: FakeField, key: string, held: Partial<KeyboardEvent> = {}) => {
-  const page = new EventTarget();
-  const told: string[] = [];
-
-  field.addEventListener('input', () => {
-    told.push(field.value);
+  const page = Object.assign(new EventTarget(), {
+    execCommand: (command: string) => {
+      field.remove(command === 'forwardDelete');
+    },
   });
 
   vi.stubGlobal('document', page);
   vi.stubGlobal('HTMLInputElement', FakeField);
-  vi.stubGlobal('InputEvent', Event);
   watchTerminalKeys();
 
   const event = Object.assign(new Event('keydown', { cancelable: true }), {
@@ -61,7 +66,6 @@ const press = (field: FakeField, key: string, held: Partial<KeyboardEvent> = {})
   return {
     text: field.value.slice(0, at) + '|' + field.value.slice(at),
     taken: event.defaultPrevented,
-    told,
   };
 };
 
@@ -80,28 +84,13 @@ test.each([
   ['Ctrl+W works with Caps Lock', 'W', 'one | three'],
   ['Ctrl+U deletes back to the start', 'u', '| three'],
   ['Ctrl+D deletes the next character', 'd', 'one two|three'],
-])('%s, and the page hears of it', (_name, key, text) => {
-  const told = [text.replace('|', '')];
-
-  expect(press(new FakeField('one two three', 7), key)).toEqual({ text, taken: true, told });
+  ['Ctrl+E goes to the end', 'e', 'one two three|'],
+])('%s', (_name, key, text) => {
+  expect(press(new FakeField('one two three', 7), key)).toEqual({ text, taken: true });
 });
 
-test('Ctrl+E goes to the end', () => {
-  const atEnd = { text: 'one two three|', taken: true, told: [] };
-
-  expect(press(new FakeField('one two three', 7), 'e')).toEqual(atEnd);
-});
-
-test('Ctrl+D deletes a sign of several characters whole', () => {
-  expect(press(new FakeField('a👩‍💻b', 1), 'd').text).toBe('a|b');
-});
-
-test.each([
-  ['w', 0],
-  ['u', 0],
-  ['d', 3],
-])('Ctrl+%s with nothing to delete tells the page nothing', (key, at) => {
-  expect(press(new FakeField('one', at), key)).toMatchObject({ taken: true, told: [] });
+test.each(['w', 'u'])('Ctrl+%s at the start changes nothing', (key) => {
+  expect(press(new FakeField('one', 0), key)).toEqual({ text: '|one', taken: true });
 });
 
 test.each(['w', 'u', 'd'])('Ctrl+%s deletes only what is selected', (key) => {
@@ -115,11 +104,11 @@ test.each([
   ['a key of an input method', 'w', { isComposing: true }],
   ['another key', 'k', {}],
 ])('leaves %s alone', (_name, key, held) => {
-  const kept = { text: 'one two| three', taken: false, told: [] };
+  const kept = { text: 'one two| three', taken: false };
 
   expect(press(new FakeField('one two three', 7), key, held)).toEqual(kept);
 });
 
 test('leaves a field without a text cursor alone, such as a checkbox', () => {
-  expect(press(new FakeField('on', null), 'w')).toEqual({ text: '|on', taken: false, told: [] });
+  expect(press(new FakeField('on', null), 'w')).toEqual({ text: '|on', taken: false });
 });
