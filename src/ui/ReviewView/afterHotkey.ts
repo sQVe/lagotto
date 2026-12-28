@@ -29,6 +29,7 @@ export const afterHotkey = {
   copyPlace: ReviewMessage.PressedCopyPlace(),
   copyComments: ReviewMessage.PressedCopyComments(),
   beside: ReviewMessage.PressedBeside(),
+  besideMenu: ReviewMessage.RequestedBesideMenu(),
   backInDiff: ReviewMessage.WentBackInDiff(),
   names: ReviewMessage.PressedName(),
   openBeside: ReviewMessage.RequestedOpenBeside(),

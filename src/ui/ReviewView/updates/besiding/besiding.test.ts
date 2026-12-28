@@ -4,14 +4,20 @@ import { HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../tests/reviewStories.ts';
-import { ResizePanel } from '../../../kit/controls/resizer.ts';
-import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
-import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
-import { CopyComments, EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from '../browser.ts';
-import { ReviewMessage } from '../definition.ts';
-import { NoteCopy, ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
+import { loaded } from '../../../../../tests/reviewStories.ts';
+import { ResizePanel } from '../../../../kit/controls/resizer.ts';
+import { DividePanes, PaneKeys } from '../../../beside/paneKeys.ts';
+import { CommandMenu } from '../../../CommandMenu/CommandMenu.ts';
+import {
+  CopyComments,
+  EnterBeside,
+  FocusDiff,
+  WaitForDeleted,
+  WaitForNotice,
+} from '../../browser.ts';
+import { ReviewMessage } from '../../definition.ts';
+import { NoteCopy, ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const comment = {
   kind: 'lines' as const,

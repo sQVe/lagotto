@@ -34,6 +34,7 @@ export const HotkeyCommand = Schema.Literals([
   'copyPlace',
   'copyComments',
   'beside',
+  'besideMenu',
   'backInDiff',
   'since',
   'names',

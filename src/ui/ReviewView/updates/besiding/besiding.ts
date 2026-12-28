@@ -1,6 +1,6 @@
 import { HtmlCommand } from 'effect/ui/html';
 
-import { plural } from '../../../kit/plural.ts';
+import { plural } from '../../../../kit/plural.ts';
 import {
   actBeside,
   chooseComment,
@@ -19,11 +19,11 @@ import {
   stepBehind,
   turnShare,
   undoStep,
-} from '../../beside/beside.ts';
-import type { Beside } from '../../beside/beside.ts';
-import { commentText } from '../../beside/commentText.ts';
-import { toSave } from '../../comments.ts';
-import { giveWay } from '../../fileSelection.ts';
+} from '../../../beside/beside.ts';
+import type { Beside } from '../../../beside/beside.ts';
+import { commentText } from '../../../beside/commentText.ts';
+import { toSave } from '../../../comments.ts';
+import { giveWay } from '../../../fileSelection.ts';
 import {
   CopyComments,
   EnterBeside,
@@ -32,14 +32,14 @@ import {
   NewReviewComment,
   ReadPointed,
   WaitForNotice,
-} from '../browser.ts';
-import { ReviewDefinition, ReviewMessage } from '../definition.ts';
-import type { Ready } from '../definition.ts';
-import { NoteCopy, ReadCommentCode } from '../host.ts';
-import { moveDiff, goInto } from '../moving.ts';
-import { searchesAfter, tell } from '../sending.ts';
-import { startOver } from '../versions/loading.ts';
-import { readShown } from './openingUnchanged.ts';
+} from '../../browser.ts';
+import { ReviewDefinition, ReviewMessage } from '../../definition.ts';
+import type { Ready } from '../../definition.ts';
+import { NoteCopy, ReadCommentCode } from '../../host.ts';
+import { moveDiff, goInto } from '../../moving.ts';
+import { searchesAfter, tell } from '../../sending.ts';
+import { startOver } from '../../versions/loading.ts';
+import { readShown } from '../openingUnchanged.ts';
 
 const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => ({
   ...model,
@@ -65,6 +65,11 @@ export const openAtFile = (model: Ready): Ready => {
 
   return near ? withBeside(model, (beside) => chooseComment(beside, near.id)) : model;
 };
+
+export const showComments = (model: Ready): Ready =>
+  openAtFile(
+    withBeside(model, (beside) => showBeside(beside, { kind: 'comments', at: undefined })),
+  );
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
@@ -216,15 +221,7 @@ export const besidingUpdates = {
   }),
   ShowedComments: ReviewDefinition.update('ShowedComments', (context) =>
     context.model.state === 'ready'
-      ? context
-          .set(
-            openAtFile(
-              withBeside(context.model, (beside) =>
-                showBeside(beside, { kind: 'comments', at: undefined }),
-              ),
-            ),
-          )
-          .run(EnterBeside.make({}))
+      ? context.set(showComments(context.model)).run(EnterBeside.make({}))
       : context.model,
   ),
   RequestedOpenBeside: ReviewDefinition.update('RequestedOpenBeside', (context) =>

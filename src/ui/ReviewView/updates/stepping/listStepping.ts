@@ -17,7 +17,7 @@ import type { Ready } from '../../definition.ts';
 import { goToMatch } from '../../matches.ts';
 import { groupsOf } from '../../names/answers.ts';
 import { searchesAfter, tell } from '../../sending.ts';
-import { openAtFile, showComment } from '../besiding.ts';
+import { openAtFile, showComment } from '../besiding/besiding.ts';
 import { goToNamed } from '../naming.ts';
 import { readShown } from '../openingUnchanged.ts';
 

@@ -980,6 +980,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       wentTo: 0,
       line: undefined,
       sequence: 0,
+      besideMenu: false,
       beside: closedBeside,
       names: [],
       closed: [1],

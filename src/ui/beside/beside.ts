@@ -16,7 +16,12 @@ const Place = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('search') }),
   /** Where a name is defined and used. `by` tells which question that answers. */
-  Schema.Struct({ kind: Schema.Literal('names'), by: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal('names'),
+    by: Schema.String,
+    /** Whether it was asked where there is no name, so that there is nothing to show again later. */
+    nameless: Schema.optionalKey(Schema.Boolean),
+  }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
   /** A file that the review leaves alone. */
   Schema.Struct({ kind: Schema.Literal('unchanged'), path: Schema.String }),
@@ -38,6 +43,8 @@ export const Beside = Schema.Struct({
   place: Place,
   /** What it showed before, the last one at the end. */
   back: Schema.Array(Schema.Union([Place, Left])),
+  /** The last thing of each kind that it showed, also after that left `back`. */
+  last: Schema.Array(Place),
   /** How many times the reader went to an end of the file that shows, which Back undoes first. */
   ends: Schema.Int,
   /** How much wider than the area the diff is, for each kind of thing. */
@@ -85,6 +92,7 @@ export const closedBeside: Beside = {
   open: false,
   place: { kind: 'comments', at: undefined },
   back: [],
+  last: [],
   ends: 0,
   shares: {
     comments: listShare,
@@ -180,10 +188,24 @@ const isSamePlace = (a: Place, b: Place) => {
   return a.kind === 'file' && b.kind === 'file' ? a.index === b.index : a.kind === b.kind;
 };
 
+/** What the reader can choose to show. */
+export const BesideKind = Schema.Literals(['comments', 'search', 'names', 'file']);
+
+export type BesideKind = typeof BesideKind.Type;
+
+/** To the reader, a file is a file, whether the change is in it or not. */
+const kindOf = ({ kind }: Place): BesideKind => (kind === 'unchanged' ? 'file' : kind);
+
+/** The last thing of a kind that the area showed. */
+export const lastOf = ({ last }: Pick<Beside, 'last'>, kind: BesideKind): Place | undefined =>
+  last.find((place) => kindOf(place) === kind);
+
 /** Goes to the place that shows now, for a diff that opens again or shows something else. */
 const settleBeside = (beside: Beside): Beside => {
   const { place, sequence } = beside;
   const target = place.kind === 'file' ? place.index : 0;
+  const others = beside.last.filter((one) => kindOf(one) !== kindOf(place));
+  const isNameless = place.kind === 'names' && place.nameless === true;
 
   return {
     ...beside,
@@ -192,6 +214,7 @@ const settleBeside = (beside: Beside): Beside => {
     named: undefined,
     lines: undefined,
     ends: 0,
+    last: isNameless ? beside.last : [...others, place],
     sequence: sequence + 1,
   };
 };
@@ -413,6 +436,7 @@ export const moveBeside = (
     ...beside,
     place: place ?? closedBeside.place,
     back: isGone ? [] : back,
+    last: beside.last.flatMap(move),
     ends: 0,
     open: beside.open && !isGone,
   };

@@ -15,6 +15,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
     'toggle panel, file tree, file list, left pane, navigation, explorer, close sidebar, open sidebar, more room, wide diff',
   beside:
     'side panel, right panel, second pane, split, evidence, toggle panel, right side, two windows',
+  besideMenu:
+    'pick panel, switch panel, list of panels, tabs, last search, last file, last definition',
   backInDiff: 'return, previous place, jump back, undo jump, where I was, last position',
   since:
     'since last load, what changed, agent changes, latest edits, compare versions, previous version, after feedback, only new, delta, follow up',

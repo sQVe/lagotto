@@ -6,6 +6,7 @@ import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { ReadReview, RemoveProject, RestoreProject } from '../../host.ts';
 import { removeShown } from '../../versions/loading.ts';
+import { stopReading } from '../besiding/choosingBeside.ts';
 import { goTo } from '../switching/switching.ts';
 
 type Repositories = Ready['repositories'];
@@ -67,7 +68,7 @@ export const removingUpdates = {
     if (next === undefined) {
       return context
         .set({ state: 'empty', reviews, now, problem: undefined, removed })
-        .run(LeaveRemoved.make({}), WaitForRemoved.make({}));
+        .run(stopReading, LeaveRemoved.make({}), WaitForRemoved.make({}));
     }
 
     const closed = {
