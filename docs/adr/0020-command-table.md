@@ -49,6 +49,11 @@ wants to read the code around a match. Going to a match moves the diff, and Back
 Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
 list to the next without closing the first. A dialog such as Settings keeps those keys off.
 
+Shift makes the same key bigger or turns it around, so J goes to the next change and Shift+J to the
+next file. A letter with Shift is another key, and does nothing when the table does not name it.
+Backspace takes back each step to another file, because reading goes on from the place that was
+left. N and P do nothing, because a hand used to Vim expects the next match from N.
+
 Give a letter to what a reader does many times in a review. Changing the width of the diff and the
 branch to compare with have none, because they are picked about once. Both are in the command menu.
 

@@ -258,3 +258,13 @@ export const stepFile = (
 
   return next === undefined ? model : moveTo(leaveDone(giveWay(model, next), next), act, next);
 };
+
+/** Goes to the next or previous file for the reader, which Back undoes. */
+export const leaveForFile = (model: Ready, distance: 1 | -1): Ready => {
+  const { selected } = model;
+  const next = stepFile(model, distance);
+
+  return next.selected === selected
+    ? next
+    : { ...next, act: 'leaveForFile', beside: leaveDiff(next.beside, selected, 'file') };
+};

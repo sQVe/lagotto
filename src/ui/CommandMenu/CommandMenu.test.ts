@@ -694,7 +694,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.click(option(/^Hotkeys…/u));
       yield* play.expect(options).toHaveCount(Object.keys(commands).length);
       yield* play.type(search, 'next file');
-      yield* play.expect(options).toHaveText('Next fileN');
+      yield* play.expect(options).toHaveText('Next fileShiftJ');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
       yield* play.expect(options).toHaveCount(9);
@@ -709,8 +709,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(7);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(7);
+      yield* play.expect(symbols).toHaveCount(9);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(9);
     }),
   );
 

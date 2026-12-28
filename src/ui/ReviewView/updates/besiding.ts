@@ -19,6 +19,7 @@ import {
 import type { Beside } from '../../beside/beside.ts';
 import { commentText } from '../../beside/commentText.ts';
 import { toSave } from '../../comments.ts';
+import { giveWay } from '../../fileSelection.ts';
 import {
   CopyComments,
   EnterBeside,
@@ -43,7 +44,7 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
-  ...goInto(withBeside(model, undoStep), index),
+  ...goInto(giveWay(withBeside(model, undoStep), index), index),
   act: 'return',
   atMatch: false,
 });

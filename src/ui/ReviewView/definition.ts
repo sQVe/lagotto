@@ -35,6 +35,7 @@ import {
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
+import { Act } from '../DiffView/acts.ts';
 import { FileView, InWhole, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy } from '../hiding.ts';
 import { Answer, Finishing } from '../narrowing.ts';
@@ -584,33 +585,7 @@ const ReviewModel = Schema.Union([
     leftFor: Schema.Array(Schema.Int),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
-    act: Schema.Literals([
-      'visit',
-      'open',
-      'pick',
-      'file',
-      'part',
-      'step',
-      'first',
-      'last',
-      'match',
-      'line',
-      'leave',
-      'leaveForMatch',
-      'return',
-      'toggle',
-      'turnWhole',
-      'turnView',
-      'collapseAll',
-      'expandAll',
-      'copy',
-      'comment',
-      'fileComment',
-      'leaveNote',
-      'showNote',
-      'name',
-      'locate',
-    ]),
+    act: Act,
     target: Schema.Int,
     /** The file that the reader last went to, rather than scrolled to. */
     wentTo: Schema.UndefinedOr(Schema.Int),
