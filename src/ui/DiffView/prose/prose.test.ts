@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { svgAddress } from './imagePreview.ts';
+import { renderPictures, svgAddress } from './imagePreview.ts';
 import { loadDocument, loadPictures, renderRow, rowsToOpen } from './prose.ts';
 
 const fail = () => Promise.reject(new Error('Too large'));
@@ -187,6 +187,29 @@ class FakeElement {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test('shows the full picture size in the tooltip once the image loads', () => {
+  const image = Object.assign(new EventTarget(), { naturalWidth: 100, naturalHeight: 70 });
+  const caption = new FakeElement();
+
+  const createElement = (tag: string) => {
+    if (tag === 'img') {
+      return image;
+    }
+
+    return tag === 'figcaption' ? caption : new FakeElement();
+  };
+
+  vi.stubGlobal('document', { createElement });
+
+  // SAFETY: the container only needs a style and append.
+  const node = new FakeElement() as unknown as HTMLElement;
+
+  renderPictures(node, { before: 'data:image/png;base64,AA==' }, new AbortController().signal);
+  image.dispatchEvent(new Event('load'));
+
+  expect(caption.dataset.tip).toBe('Before · 100 × 70');
 });
 
 /** Draws a new document, and gives the element with the text of each row. */
