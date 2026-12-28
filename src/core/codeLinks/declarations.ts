@@ -65,6 +65,8 @@ export const visitParameter: Visit = (node, scope, reading) => {
       if (isProperty) {
         bindings.forEach((binding) => reading.reachable.add(binding));
       }
+    } else if (child.type === 'decorator') {
+      reading.visit(child, scope.parent ?? scope, reading);
     } else if (!isSame(child, label)) {
       reading.visit(child, scope, reading);
     }

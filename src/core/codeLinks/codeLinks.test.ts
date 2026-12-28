@@ -128,6 +128,17 @@ it.effect('stops at the import of a module that is not in the repository', () =>
   }),
 );
 
+it.effect('reads a parameter decorator outside the scope of the parameters', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'app.ts': 'function tag() {}\nclass Box { foo(@‸tag tag: string) { return tag; } }',
+    });
+
+    expect(found?.defined).toEqual(['app.ts:1:9']);
+    expect(found?.used).toEqual(['app.ts:2:17']);
+  }),
+);
+
 it.effect('keeps a name inside its scope', () =>
   Effect.gen(function* () {
     const inner = 'const a = 1;\nfunction f(a: number) {\n  return ‸a;\n}\nf(a);\n';
