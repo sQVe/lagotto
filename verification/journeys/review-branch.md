@@ -1489,7 +1489,9 @@ in .png. Also make one PNG half as wide, shrink one from over 8 MB and one from 
 pixels, and empty an SVG. Run both hosts as above.
 
 1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
-   that changed. Expect a sentence instead of a third picture for the one with the same pixels.
+   that changed. Narrow the window until a size is cut off. Rest the pointer on each caption and
+   expect the full width and height. Expect a sentence instead of a third picture for the one with
+   the same pixels.
 2. Expect the SVG drawn at first, with Show source in its menu. Turn off Show previews by default,
    reload and expect its source, and the PNGs still drawn. Turn it on again.
 3. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own

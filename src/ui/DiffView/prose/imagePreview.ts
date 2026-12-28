@@ -1,3 +1,4 @@
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { Row } from './markdown.ts';
 import { markChanges } from './pictureChange.ts';
@@ -154,6 +155,7 @@ const addVersion = (node: HTMLElement, label: string, source: string | undefined
   if (!source.startsWith(svgType)) {
     image.addEventListener('load', () => {
       caption.textContent = label + ' · ' + image.naturalWidth + ' × ' + image.naturalHeight;
+      setTip(caption, caption.textContent);
     });
   }
 
