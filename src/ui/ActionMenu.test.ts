@@ -534,3 +534,21 @@ it.effect.each([
     }
   }),
 );
+
+it.effect('copying from a later gap menu does not repeat the previous action', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const menu = { kind: 'gap', index: 40, byKey: false, anchor } as const;
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+    scene.childEmit(Menu, { _tag: 'Picked', value: 'gap' });
+    scene.expectMount(WatchMenus({ open: false, activate: true }));
+    scene.mounted(WatchMenus, null);
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+    scene.expectMount(WatchMenus({ open: true }));
+    scene.fireDocument('keydown', { key: 'c', ctrl: true, modal: true });
+    scene.emitted({ _tag: 'CopiedSelection' });
+    scene.expectMount(WatchMenus({ open: false }));
+  }),
+);

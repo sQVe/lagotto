@@ -381,6 +381,7 @@ export const gapStore = (
         return;
       }
 
+      // Keep the fallback for this snapshot even if the request fails.
       scopes.set(index, undefined);
 
       readers
@@ -391,9 +392,7 @@ export const gapStore = (
             redraw(index);
           }
         })
-        .catch(() => {
-          scopes.delete(index);
-        });
+        .catch(() => undefined);
     },
     edgeOf: (gap) => edgeOf(gap, scopes.get(gap.index)),
     headingOf: ({ index, gap }) => {

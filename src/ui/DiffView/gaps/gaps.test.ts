@@ -516,3 +516,29 @@ test('one gap opens to nested starts, then the end above, without crossing into 
   expect(placeOf(gaps.partsOf(0, 1).hidden)).toEqual([63, 64, 2]);
   expect(placeOf(gaps.partsOf(0, 2).hidden)).toEqual([80, 83, 21]);
 });
+
+test('idle passes do not repeat a failed scope lookup in the same review', async () => {
+  let attempts = 0;
+
+  const { gaps } = store(() => {
+    attempts++;
+
+    return Promise.reject(new Error('Busy'));
+  });
+
+  const drawn: number[] = [];
+
+  const redraw = (index: number) => {
+    drawn.push(index);
+  };
+
+  gaps.readScopes(0, redraw);
+
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+  gaps.readScopes(0, redraw);
+  expect(attempts).toBe(1);
+  expect(drawn).toEqual([]);
+});
