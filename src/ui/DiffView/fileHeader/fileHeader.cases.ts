@@ -1,0 +1,94 @@
+import { builtExamplesOf } from '../../../kit/example.ts';
+import type { Example } from '../../../kit/example.ts';
+import { attachHeader } from './fileHeader.ts';
+
+type Header = Parameters<typeof attachHeader>[0];
+type Actions = Parameters<typeof attachHeader>[2];
+
+const example = builtExamplesOf('FileHeader');
+const file = { path: 'src/app/main.ts', label: 'Modified', additions: 12, deletions: 3 };
+
+const longFile = {
+  ...file,
+  path: 'src/features/notifications/settings/emailNotificationPreferences.ts',
+};
+
+const usual: Actions = {
+  failed: false,
+  hidden: false,
+  viewed: false,
+  state: undefined,
+  left: undefined,
+  whitespace: undefined,
+  hidesWhitespace: false,
+  turnWhitespace: () => undefined,
+  showSource: () => undefined,
+};
+
+const header = (shown: Header['file'], actions: Partial<Actions> = {}) => {
+  const element = document.createElement('div');
+
+  const draw = (current: Actions) => {
+    const redraw = (changed: Partial<Actions>) => {
+      draw({ ...current, ...changed });
+      element.querySelector<HTMLElement>('.fileWhitespace')?.focus();
+    };
+
+    const hides = !current.hidesWhitespace;
+    const whitespace = hides ? 'hidden' : 'shown';
+
+    element.replaceChildren();
+
+    attachHeader({ index: 0, file: shown }, element, {
+      ...current,
+      turnWhitespace: () => {
+        redraw({ hidesWhitespace: hides, whitespace });
+      },
+      showSource: () => {
+        redraw({ hidden: false });
+      },
+    });
+
+    element.classList.add('libraryWhole');
+  };
+
+  draw({ ...usual, ...actions });
+
+  return { element };
+};
+
+export const examples: readonly Example[] = [
+  example('standard', 'The folder is quieter than the name. The counts follow it.', () =>
+    header(file),
+  ),
+  example('renamed', 'A quiet note says what it was called.', () =>
+    header({ ...file, label: 'Renamed', note: 'from start.ts' }),
+  ),
+  example('partlyViewed', 'How many changed lines are left, at the right edge.', () =>
+    header(file, { left: 4 }),
+  ),
+  example('viewed', '“Viewed” at the right edge.', () => header(file, { viewed: true })),
+  example('outdated', '“Out of date” in orange.', () => header(file, { state: 'outdated' })),
+  example(
+    'whitespace',
+    'A crossed-out space bar after the rest. Press it to show the whitespace again.',
+    () => header(file, { left: 4, whitespace: 'hidden', hidesWhitespace: true }),
+  ),
+  example('failed', '“Preview unavailable” in orange.', () => header(file, { failed: true })),
+  example(
+    'narrow',
+    'The folder gives way first, so the name stays readable.',
+    () => header(longFile, { left: 4, whitespace: 'shown' }),
+    'narrow',
+  ),
+  example(
+    'crowded',
+    'More than fits, to see what gives way.',
+    () =>
+      header(
+        { ...longFile, note: 'from preferences.ts' },
+        { left: 4, whitespace: 'shown', state: 'outdated', hidden: true },
+      ),
+    'narrow',
+  ),
+];

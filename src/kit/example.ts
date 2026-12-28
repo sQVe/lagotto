@@ -23,6 +23,12 @@ export interface Example {
   >;
 }
 
+interface Built {
+  readonly element: HTMLElement;
+  /** Frees what the element holds when the example goes away. */
+  readonly close?: () => void;
+}
+
 type Draw<A> = (
   h: Html.H<{ readonly _tag: 'Changed'; readonly value: A }>,
   value: A,
@@ -30,7 +36,13 @@ type Draw<A> = (
 ) => View.Content<{ readonly _tag: 'Changed'; readonly value: A }>;
 
 /** One state of a component that takes no props. */
-const exampleOf = <Name extends string, Model, Message, Events, Elements extends View.Elements>(
+export const exampleOf = <
+  Name extends string,
+  Model,
+  Message,
+  Events,
+  Elements extends View.Elements,
+>(
   root: BrowserHost.HtmlRoot<Elements> &
     Component.Members<Name, object, Model, Message, Events, never, Elements>,
   state: string,
@@ -61,3 +73,28 @@ export const examplesOf =
 
     return exampleOf(root, state, shows);
   };
+
+/** Examples of code that builds DOM nodes. */
+export const builtExamplesOf =
+  (component: string) =>
+  (
+    state: string,
+    shows: string,
+    build: () => Built,
+    width: Example['width'] = 'wide',
+  ): Example => ({
+    name: `${component}/${state}`,
+    shows,
+    width,
+    mount: (container) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const built = build();
+
+          container.append(built.element);
+
+          return built;
+        }),
+        ({ close }) => Effect.sync(() => close?.()),
+      ),
+  });
