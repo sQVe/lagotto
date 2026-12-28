@@ -336,6 +336,16 @@ it.each([
   expect(namesIn(groups.filter(({ commands }) => commands.length > 0))).toEqual(names);
 });
 
+it('finds the only project by a part of the name that the reader gave it', () => {
+  const renamed = { ...lagotto, name: 'Blue Fjord', folderName: 'lagotto' };
+  const found = [foundIn([branch('feat/one', 1)])];
+  const groups = listIn({ found, query: 'fjord' }, '/work/main', { projects: [renamed] });
+
+  expect(namesIn(groups.filter(({ commands }) => commands.length > 0))).toEqual({
+    'Blue Fjord': ['feat/one'],
+  });
+});
+
 it('says where projects are that have the same name', () => {
   const same = project('shop', { folder: '/repos/old-shop', path: '~/old/shop' });
 

@@ -341,3 +341,40 @@ it.each([review.branch, 'another'])('refreshes known projects on loading %s', (b
   expect(next.repositories).toEqual(repositories);
   expect(next.choices.elsewhere).toEqual(elsewhere);
 });
+
+it.effect('keeps a name that is not saved yet when another project opens', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const names = { [project]: 'Zoo' };
+    const message = 'It is full.';
+
+    story.send(ReviewMessage.PickedChoices({ changes: { names } }));
+    story.resolve(SaveChoices, ReviewMessage.FailedSave({ changes: { names }, message }));
+    openIn(story, { folder: '/there/topic', open: 'there', hide: '' });
+
+    expect(story.model).toMatchObject({
+      unsaved: { names },
+      repositories: [
+        { name: 'there', current: true },
+        { name: 'Zoo', folderName: 'here', current: false },
+      ],
+    });
+  }),
+);
+
+it.effect('keeps a name that was saved while an older one was read', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const names = { [project]: 'Zoo' };
+
+    story.send(ReviewMessage.PickedChoices({ changes: { names } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { names } }));
+    // Its answer has the choices from before the name.
+    openIn(story, { folder: '/there/topic', open: 'there', hide: '' });
+
+    expect(story.model).toMatchObject({
+      choices: { names },
+      repositories: [{ name: 'there' }, { name: 'Zoo', folderName: 'here' }],
+    });
+  }),
+);

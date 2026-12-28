@@ -12,7 +12,7 @@ import { isQuiet } from '../whitespace.ts';
 import type { Load, Ready } from './definition.ts';
 import { SaveChoices, SaveComments, SaveMarks, SearchText } from './host.ts';
 import { goOn, goToNearest, leaveVisit, settle } from './moving.ts';
-import { forProject } from './projectChoices.ts';
+import { forProject, renameAll } from './projectChoices.ts';
 import { remember } from './updates/undoing/steps.ts';
 
 type Searches = readonly ReturnType<typeof SearchText.make>[];
@@ -28,11 +28,14 @@ export const choose = (
   changes: typeof ChoiceChanges.Type,
 ): { chosen: Ready; save: ReturnType<typeof SaveChoices.make> } => {
   const unsaved = applyChanges(model.unsaved, forProject(model, changes));
+  const choices = applyChanges(model.choices, changes);
+  const { repositories } = model;
 
   return {
     chosen: {
       ...model,
-      choices: applyChanges(model.choices, changes),
+      choices,
+      repositories: changes.names ? renameAll(repositories, choices.names) : repositories,
       unsaved: {},
       saving: [...model.saving, unsaved],
     },

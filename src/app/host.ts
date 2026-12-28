@@ -659,7 +659,7 @@ export const host = Effect.fn('host')(function* (
 
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
-    findOpened: () => openedLast({ opening, visits: listedVisits, home: folders.home }),
+    findOpened: () => openedLast({ opening, visits: listedVisits, choices, home: folders.home }),
     readReview: ({ folder, base: picked, previous }, { client }) => {
       const { ask, save } = askFor(picked);
 
