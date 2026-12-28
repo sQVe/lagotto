@@ -16,6 +16,10 @@ real components with the styles of the app. Examples stand beside their componen
 and each says what a person must see. The page finds them by that name, so there is no list to keep.
 It reads the design tokens from the style files for the same reason.
 
+`pnpm check:ui` opens every example in a real browser, in light and dark, and looks for errors and
+accessibility faults. It is a command and a CI job of its own, because the checks before each commit
+must not need a browser.
+
 The library starts with the components that a person looks at most. It may leave some out.
 
 ## Consequences

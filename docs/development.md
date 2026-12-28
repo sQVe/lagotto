@@ -54,8 +54,10 @@ Run `pnpm dev` and open `/tools/uiLibrary/` at the address that it prints. Pick 
 it in all its states. You can use each one, and Reset brings back how it began. Press the name of a
 state to see it alone. A script can wait until `data-library` on `#library` is `ready` or `failed`.
 
-To add a component, put its examples beside it in `<component>.cases.ts`.
-[ADR 0050](adr/0050-ui-library.md) says why the page exists.
+To add a component, put its examples beside it in `<component>.cases.ts`. Then run `pnpm check:ui`,
+which opens every example in a browser and looks for errors and accessibility faults. It uses Google
+Chrome, or the browser that `CHROMIUM_PATH` names. [ADR 0050](adr/0050-ui-library.md) says why the
+page exists.
 
 ## Update a branch
 

@@ -1,5 +1,6 @@
 import { effectUi, format, lint, vitest } from '@sqve/stomme-style';
 import { defineConfig } from 'vite-plus';
+import { configDefaults } from 'vite-plus/test/config';
 
 export default defineConfig({
   lint: {
@@ -27,6 +28,7 @@ export default defineConfig({
       'scripts/**/*.test.ts',
       'tools/**/*.test.ts',
     ],
+    exclude: [...configDefaults.exclude, 'tests/**/*.browser.integration.test.ts'],
     // Many tests start Git dozens of times, which takes more than 5 seconds on a busy machine.
     testTimeout: 60_000,
   },
