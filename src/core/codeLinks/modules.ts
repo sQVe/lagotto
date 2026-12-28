@@ -45,8 +45,12 @@ export const moduleFile = (
   const written = endings.get(ending)?.map((source) => stem + source) ?? [];
   const added = sources.map((source) => target + source);
   const folder = target === '' ? '' : target + '/';
-  const inside = sources.map((source) => folder + 'index' + source);
-  const candidates = isFolder ? inside : [...written, target, ...added, ...inside];
+  const file = isFolder ? undefined : [...written, target, ...added].find(exists);
 
-  return candidates.find(exists);
+  // A package can choose an entry other than its index.
+  if (file !== undefined || exists(folder + 'package.json')) {
+    return file;
+  }
+
+  return sources.map((source) => folder + 'index' + source).find(exists);
 };

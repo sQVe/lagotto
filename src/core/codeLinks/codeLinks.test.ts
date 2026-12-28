@@ -112,6 +112,39 @@ it.effect('finds a default that is imported from a folder', () =>
   }),
 );
 
+it.effect('does not assume a package uses its index file', () =>
+  Effect.gen(function* () {
+    const files = {
+      'kit/index.ts': "export const color = 'red';",
+      'kit/live.ts': "export const color = 'blue';",
+      'kit/package.json': '{"types":"./live.ts","main":"./live.js"}',
+    };
+
+    const app = "import { color } from './kit';\nshow(‸color);";
+    const found = yield* follow({ ...files, 'app.ts': app });
+
+    expect(found?.from).toBe('./kit');
+    expect(found?.defined).toEqual(['app.ts:1:9']);
+
+    const direct = app.replace('./kit', './kit/index');
+
+    expect(yield* definedAt({ ...files, 'app.ts': direct })).toEqual(['kit/index.ts:1:13']);
+  }),
+);
+
+it.effect('follows a local star export beside a star export from a package', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'kit.ts': 'export function ‸render() {}',
+      'all.ts': "export * from 'react'; export * from './kit';",
+      'app.ts': "import { render } from './all';\nrender();",
+    });
+
+    expect(found?.used).toEqual(['app.ts:1:9', 'app.ts:2:0']);
+    expect(found?.unsure).toEqual([]);
+  }),
+);
+
 it.effect('stops at the import of a module that is not in the repository', () =>
   Effect.gen(function* () {
     const found = yield* follow({
