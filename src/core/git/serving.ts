@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-import { Effect, FileSystem, Semaphore, Stream } from 'effect';
+import { Effect, FileSystem, Predicate, Semaphore, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { changedLines, withQuiet } from '../changedLines.ts';
@@ -27,6 +27,8 @@ import { linesOf, versionsIn } from './versions.ts';
 interface Captured {
   /** The repository that holds the old versions. */
   readonly root: string;
+  /** The index that Git used for the diff. */
+  readonly indexFile?: string;
   /** The folder that holds the new pictures. */
   readonly top: string;
   /** The commit or tree that the diff starts from. */
@@ -49,16 +51,56 @@ const picturesLimit = 134_217_728;
 /** Each copy starts Git, and a review can open with many files in view. */
 const copiesAtOnce = 6;
 
+const readGitPicture = Effect.fn('readGitPicture')(function* (
+  root: string,
+  object: string,
+  limit: number,
+) {
+  const size = Number(yield* git(root, ['cat-file', '-s', object]));
+
+  if (!Number.isSafeInteger(size) || size <= 0 || size > limit) {
+    return new Uint8Array();
+  }
+
+  const blob = yield* execute(root, ['cat-file', 'blob', object]);
+
+  return blob.code === 0 ? blob.bytes : new Uint8Array();
+});
+
+const copySkippedPicture = Effect.fn('copySkippedPicture')(function* (
+  { root, indexFile }: Captured,
+  path: string,
+  copy: string,
+  room: number,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const args = ['--literal-pathspecs', 'ls-files', '-t', '--stage', '-z', '--', path];
+  const entry = yield* git(root, args, undefined, indexFile);
+  // Only S (skip-worktree) means that Git meant to leave this file out.
+  const object = /^S 100[0-7]{3} ([a-f0-9]+) 0\t/u.exec(entry)?.[1];
+
+  if (object === undefined) {
+    return Infinity;
+  }
+
+  const bytes = yield* readGitPicture(root, object, room);
+
+  if (bytes.length === 0) {
+    return Infinity;
+  }
+
+  yield* fs.writeFile(copy, bytes);
+
+  return bytes.length;
+});
+
 /**
  * Copies the changed pictures, so a later edit cannot reach an open review. One that cannot be read
  * only loses its preview.
  */
-const capturePictures = Effect.fn('capturePictures')(function* (
-  top: string,
-  folder: string,
-  files: PatchIndex['files'],
-) {
+const capturePictures = Effect.fn('capturePictures')(function* (captured: Captured) {
   const fs = yield* FileSystem.FileSystem;
+  const { top, folder, files } = captured;
   const copies = new Map<number, string>();
   let total = 0;
 
@@ -72,8 +114,19 @@ const capturePictures = Effect.fn('capturePictures')(function* (
     const room = Math.min(pictureLimit, picturesLimit - total);
 
     const size = yield* fs.stat(source).pipe(
-      Effect.map((info) => Number(info.size)),
-      Effect.tap((bytes) => (bytes > room ? Effect.void : fs.copyFile(source, copy))),
+      Effect.matchEffect({
+        onFailure: (error) =>
+          Predicate.isTagged(error.reason, 'NotFound') && captured.indexFile !== undefined
+            ? copySkippedPicture(captured, file.path, copy, room)
+            : Effect.succeed(Infinity),
+        onSuccess: (info) => {
+          const bytes = Number(info.size);
+
+          return bytes > room
+            ? Effect.succeed(Infinity)
+            : Effect.as(fs.copyFile(source, copy), bytes);
+        },
+      }),
       Effect.orElseSucceed(() => Infinity),
     );
 
@@ -129,18 +182,10 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
 }, Effect.scoped);
 
 /** Answers what the window asks about a diff, without reading the working files again. */
-export const serve = Effect.fn('serve')(function* ({
-  root,
-  top,
-  base,
-  folder,
-  files,
-  slices,
-  target,
-  quiet,
-}: Captured) {
+export const serve = Effect.fn('serve')(function* (captured: Captured) {
+  const { root, base, folder, files, slices, target, quiet } = captured;
   const fs = yield* FileSystem.FileSystem;
-  const pictures = yield* capturePictures(top, folder, files);
+  const pictures = yield* capturePictures(captured);
   const wholePatch = yield* fs.open(target, { flag: 'r' });
   const quietPatch = yield* fs.open(quiet.target, { flag: 'r' });
   const firstQuiet = slices.length;
@@ -461,19 +506,6 @@ export const serve = Effect.fn('serve')(function* ({
     readVersions,
   });
 
-  const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
-    const object = base + ':' + path;
-    const size = Number(yield* git(root, ['cat-file', '-s', object]));
-
-    if (size > pictureLimit) {
-      return new Uint8Array();
-    }
-
-    const blob = yield* execute(root, ['cat-file', 'blob', object]);
-
-    return blob.code === 0 ? blob.bytes : new Uint8Array();
-  });
-
   /** An image address, or nothing for the side where the file does not exist. */
   const readPicture = Effect.fn('readPicture')(
     function* (id: number, side: typeof Side.Type) {
@@ -499,7 +531,7 @@ export const serve = Effect.fn('serve')(function* ({
       const bytes =
         side === 'after' && copy !== undefined
           ? yield* fs.readFile(copy)
-          : yield* readOldPicture(file.from ?? file.path);
+          : yield* readGitPicture(root, base + ':' + (file.from ?? file.path), pictureLimit);
 
       return pictureAddress(bytes) ?? (yield* unavailable);
     },

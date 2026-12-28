@@ -172,7 +172,7 @@ const build = Effect.fn('build')(
 
         const [, marked] = yield* atOnce([show, readGenerated(root, Array.from(possible))]);
 
-        return { isQuietRead, marked };
+        return { isQuietRead, marked, checkout };
       }),
     ).pipe(
       Effect.tapError(({ message }) =>
@@ -180,7 +180,7 @@ const build = Effect.fn('build')(
       ),
     );
 
-    const [{ isQuietRead, marked }, suggested, limitTo] = yield* atOnce([
+    const [{ isQuietRead, marked, checkout }, suggested, limitTo] = yield* atOnce([
       capture,
       readSuggestion(root, usual.ref, { own, remembered }),
       readLagottoFile((args) => execute(root, args), { ref: usual.ref, base: usual.name }),
@@ -192,8 +192,7 @@ const build = Effect.fn('build')(
     const hiding = { target: quietTarget, index: isQuietRead ? quiet : undefined };
 
     const served = yield* serve({
-      root,
-      top,
+      ...checkout,
       base: ancestor,
       folder,
       files,

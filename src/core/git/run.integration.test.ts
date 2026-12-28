@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Option } from 'effect';
 import { expect } from 'vitest';
 
 import { createFixture } from '../../../scripts/fixture.ts';
@@ -71,4 +71,47 @@ it.effect('says when the temporary folder is among files that are elsewhere', ()
 
     expect((yield* Effect.flip(readReview(root))).message).toContain('Set TMPDIR to a folder');
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect.each(['committed', 'staged'])(
+  'keeps the %s pictures outside a sparse checkout when comparing with a parent branch',
+  (version) =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      yield* files.makeDirectory(root + '/art');
+      yield* files.writeFileString(root + '/art/logo.gif', 'GIF89a \0old');
+      yield* runGit(root, ['add', 'art']);
+      yield* runGit(root, ['commit', '-m', 'old picture']);
+      yield* runGit(root, ['branch', 'parent']);
+      yield* files.writeFileString(root + '/art/logo.gif', 'GIF89a \0new');
+      yield* files.writeFileString(root + '/art/added.gif', 'GIF89a \0added');
+      yield* runGit(root, ['add', 'art']);
+      yield* runGit(root, ['commit', '-m', 'pictures']);
+
+      if (version === 'staged') {
+        yield* runGit(root, ['reset', '--soft', 'parent']);
+      }
+
+      const compare = readReview(root, () => Effect.succeed({ name: 'parent' }));
+      const full = yield* compare;
+      yield* runGit(root, ['sparse-checkout', 'set', '--cone', 'src']);
+      expect(yield* files.exists(root + '/art/logo.gif')).toBe(false);
+      const review = yield* compare;
+      yield* runGit(root, ['reset', '--mixed', 'parent']);
+
+      for (const path of ['art/logo.gif', 'art/added.gif']) {
+        const original = full.files.findIndex((file) => file.path === path);
+        const sparse = review.files.findIndex((file) => file.path === path);
+
+        for (const side of ['before', 'after'] as const) {
+          const expected = yield* full.readPicture(original, side);
+
+          expect(yield* Effect.option(review.readPicture(sparse, side))).toEqual(
+            Option.some(expected),
+          );
+        }
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
