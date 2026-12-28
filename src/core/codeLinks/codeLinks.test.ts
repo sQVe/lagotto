@@ -234,6 +234,31 @@ it.effect('reads `using`, and a `var` that is also a parameter', () =>
   }),
 );
 
+it.effect('follows a string key on a namespace and leaves a computed key alone', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'kit.ts': 'export function ‸render() {}',
+      'app.ts':
+        "import * as kit from './kit';\nkit['render']();\nconst render = 'other'; kit[render]();",
+    });
+
+    expect(found?.used).toEqual(['app.ts:2:5']);
+    expect(found?.unsure).toEqual([]);
+  }),
+);
+
+it.effect('lists an imported type in a JSDoc comment as a possible use', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'kit.ts': 'export interface ‸Options {}',
+      'app.js': "/**\n * @param {import('./kit').Options} options\n */\nfunction show(options) {}",
+    });
+
+    expect(found?.used).toEqual([]);
+    expect(found?.unsure).toEqual(['app.js:2:27']);
+  }),
+);
+
 it.effect('looks for a namespace before the dot of a type', () =>
   Effect.gen(function* () {
     const node = { 'node.ts': 'export interface Node {}\n' };
