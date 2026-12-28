@@ -63,6 +63,8 @@ export const openings = (
   /** Nothing when the reader named no folder. */
   root: string | undefined,
   visits: Pick<ReturnType<typeof savedReviews>, 'read'>,
+  /** The repositories that the reader removed. */
+  findRemoved: Effect.Effect<readonly string[], never, FileSystem.FileSystem>,
 ): Openings => {
   /** The shared Git folder of the first worktree, once that was read. */
   let first: string | undefined;
@@ -153,14 +155,18 @@ export const openings = (
         last = undefined;
       });
 
-      const reading = last === undefined ? Effect.undefined : readWorktree(last, ask);
+      // Another host can remove a repository too, so ask the file.
+      const removed = yield* findRemoved;
+      const isLeft = (repository = '') => removed.includes(repository);
+      const back = last !== undefined && isLeft(opened.get(last)) ? undefined : last;
+      const reading = back === undefined ? Effect.undefined : readWorktree(back, ask);
       const again = yield* Effect.tapError(reading, () => forgetLast);
 
       if (again) {
         return again;
       }
 
-      return yield* root === undefined ? openSaved(ask) : openRoot(root, ask);
+      return yield* root === undefined || isLeft(first) ? openSaved(ask) : openRoot(root, ask);
     }),
     openFolder: Effect.fn('openFolder')(function* (folder: string, ask: AskBase) {
       return (yield* readWorktree(folder, ask)) ?? (yield* goneFrom(folder));

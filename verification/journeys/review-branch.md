@@ -1220,6 +1220,15 @@ change files that match on the branch.
     to the end of each page, with the footer in sight.
 11. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
     each control below its text.
+12. Hide a file in another project and add a comment there. Go back, and on the page of that project
+    press Remove. Expect the list without it, and a message with Undo that goes away after some
+    seconds. Expect Ctrl+O not to list it either. Remove one more and press Undo with the keyboard
+    alone. Expect it back in its place. Open the first project again and expect the comment, and the
+    file still hidden.
+13. Press Ctrl+O, right-click the project on screen and pick Remove from Lagotto. Expect the last
+    review of another project, with the message. Press Undo and expect the first review. Remove
+    every project. Expect the start page without them, and Undo to open the last one again. Remove
+    it once more, restart without `--repo` and expect the start page, not that review.
 
 ## Change how code looks
 
@@ -1295,12 +1304,13 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
     comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and
     expect Cut and Copy grey and Paste to work. Right-click a file header, and expect only our menu.
 11. Add a second repository and press Ctrl+O. Right-click its name above its branches. Expect
-    Project settings… and Copy folder path, and copy the path. Expect the whole path, without ~.
-    Expect the list to stay open. Open the menu again and press Escape twice. Expect first the menu
-    and then the list to close. Repeat after typing a part of its name, and on a project behind
-    “more projects”. Pick Project settings… and expect the list gone and Settings on the page of
-    that project, not the one on screen. Right-click a branch in the list and expect no menu. Press
-    Ctrl+K, type `project settings`, press Enter and expect the page of the project on screen.
+    Project settings…, Copy folder path and Remove from Lagotto, and copy the path. Expect the whole
+    path, without ~. Expect the list to stay open. Open the menu again and press Escape twice.
+    Expect first the menu and then the list to close. Repeat after typing a part of its name, and on
+    a project behind “more projects”. Pick Project settings… and expect the list gone and Settings
+    on the page of that project, not the one on screen. Right-click a branch in the list and expect
+    no menu. Press Ctrl+K, type `project settings`, press Enter and expect the page of the project
+    on screen.
 
 ## Read the tooltips
 

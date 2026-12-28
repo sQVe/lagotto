@@ -162,7 +162,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedIn(folder).read()).toEqual({ repositories: [], choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 9');
+    expect(yield* files.readFileString(path)).toContain('"version": 10');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -422,7 +422,7 @@ it.live('saves what Settings shows apart from what belongs to this computer', ()
     expect(yield* readJson(folders.config + '/settings.json')).toEqual({ version: 5, wrap: false });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 9,
+      version: 10,
       sidebar: false,
       hidden: { '/one/.git': 'docs/' },
     });
@@ -452,7 +452,7 @@ it.live('moves the settings of an older Lagotto, and what was chosen since wins'
     });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 9,
+      version: 10,
       grouping: 'kind',
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -538,6 +538,45 @@ it.live('remembers the repositories that were opened, and forgets the ones that 
 
     yield* choices.save({ elsewhere: { [api]: '' } }, web);
     expect((yield* choices.read(api)).choices.hide).toBe('');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('leaves out a removed repository until it is opened again, and keeps what it hides', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const [shop, web] = [folder + '/shop/.git', folder + '/web/.git'];
+    const { read, remember, removed, setRemoved } = savedIn(folder);
+
+    const listed = Effect.map(read(web), ({ repositories }) =>
+      repositories.map(({ name }) => name),
+    );
+
+    for (const repository of [shop, web]) {
+      yield* files.makeDirectory(repository, { recursive: true });
+      yield* remember(repository);
+    }
+
+    // What it hides must not bring it back.
+    yield* save(folder, { elsewhere: { [shop]: 'dist/' } });
+    yield* setRemoved(shop, true);
+
+    expect(yield* listed).toEqual(['web']);
+    expect(yield* removed).toEqual([shop]);
+
+    // The one on screen is always there, also right after it was removed.
+    yield* setRemoved(web, true);
+    expect(yield* listed).toEqual(['web']);
+    yield* setRemoved(web, false);
+
+    yield* setRemoved(shop, false);
+    expect(yield* listed).toEqual(['shop', 'web']);
+    yield* setRemoved(shop, true);
+    yield* remember(shop);
+
+    expect(yield* listed).toEqual(['shop', 'web']);
+    expect((yield* read(shop)).choices.hide).toBe('dist/');
+    expect(yield* removed).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -635,7 +674,7 @@ it.live('stops an older Lagotto from saving before it moves the settings', () =>
       })),
     );
 
-    expect(seen).toEqual([{ version: 9, wrap: false }]);
-    expect(yield* readJson(path)).toEqual({ version: 9 });
+    expect(seen).toEqual([{ version: 10, wrap: false }]);
+    expect(yield* readJson(path)).toEqual({ version: 10 });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

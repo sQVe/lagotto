@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Schedule } from 'effect';
+import { Effect, FileSystem, Schedule, Struct } from 'effect';
 import { expect } from 'vitest';
 
 import { createFixture } from '../../scripts/fixture.ts';
@@ -135,6 +135,70 @@ it.live('opens no other branch when the last one is gone, but lists those opened
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('opens and lists no review of a project that was removed, until it is put back', () =>
+  Effect.gen(function* () {
+    const { main, start, visit } = yield* prepare;
+
+    yield* visit(main);
+
+    yield* start((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const { repository } = review;
+
+        yield* client.setRemoved({ repository, isRemoved: true });
+        expect(yield* failsWith(client)).toBeInstanceOf(NothingOpen);
+        expect((yield* client.findOpened()).reviews).toEqual([]);
+
+        yield* client.setRemoved({ repository, isRemoved: false });
+        expect((yield* client.findOpened()).reviews).toMatchObject([{ folder: main }]);
+        expect((yield* client.readReview({})).review.folder).toBe(main);
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('opens the folder of the start no more once its project is removed, until it is back', () =>
+  Effect.gen(function* () {
+    const { main, start } = yield* prepare;
+
+    yield* start(
+      (client) =>
+        Effect.gen(function* () {
+          const { repository } = (yield* client.readReview({})).review;
+
+          yield* client.setRemoved({ repository, isRemoved: true });
+          expect(yield* failsWith(client)).toBeInstanceOf(NothingOpen);
+
+          yield* client.setRemoved({ repository, isRemoved: false });
+          expect((yield* client.readReview({})).review.folder).toBe(main);
+        }),
+      main,
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('does not go back to a project that another host removed', () =>
+  Effect.gen(function* () {
+    const { main, start } = yield* prepare;
+
+    yield* start(
+      (client) =>
+        Effect.gen(function* () {
+          const { repository } = (yield* client.readReview({})).review;
+
+          yield* start((other) => other.setRemoved({ repository, isRemoved: true })).pipe(
+            Effect.provide(NodeServices.layer),
+          );
+
+          expect(yield* failsWith(client)).toBeInstanceOf(NothingOpen);
+          expect((yield* client.findOpened()).reviews).toEqual([]);
+        }),
+      main,
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('says why the last review cannot be read, and still lists it', () =>
   Effect.gen(function* () {
     const { files, main, start, visit } = yield* prepare;
@@ -211,13 +275,13 @@ it.live('opens no other branch that took the place of the last one, but lists it
 
     const findOutdated = start((client) =>
       Effect.map(client.findOpened(), ({ reviews }) =>
-        reviews.map(({ name, isOutdated }) => ({ name, isOutdated })),
+        reviews.map((review) => Struct.pick(review, ['name', 'isOutdated', 'isMoved'])),
       ),
     );
 
     expect(yield* findOutdated).toEqual([{ name: 'topic', isOutdated: true }]);
     yield* runGit(topic, ['checkout', '-q', '-b', 'later']);
     expect(yield* start(failsWith)).toBeInstanceOf(NothingOpen);
-    expect(yield* findOutdated).toEqual([{ name: 'later', isOutdated: false }]);
+    expect(yield* findOutdated).toEqual([{ name: 'later', isOutdated: false, isMoved: true }]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

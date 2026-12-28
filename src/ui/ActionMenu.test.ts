@@ -111,6 +111,18 @@ it.effect('the menu of a project copies where it is, and leads to its settings',
   }),
 );
 
+it.effect('the menu of a project removes it', () =>
+  Effect.gen(function* () {
+    const folder = '/code/shop/.git';
+    const story = yield* Story.make(ActionMenu, props);
+    const menu = { kind: 'project' as const, index: 0, path: folder, byKey: false, anchor };
+
+    story.send(ActionMenuMessage.OpenedMenu({ menu })).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action: 'removeProject' }));
+    story.emitted({ _tag: 'PickedRemoveProject', folder });
+  }),
+);
+
 it.effect('reports a new menu and a failed copy', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ActionMenu, props);

@@ -3,11 +3,11 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../tests/reviewStories.ts';
-import { FadeSwitcher, FocusDiff } from '../browser.ts';
-import { ReviewMessage } from '../definition.ts';
-import { FindProject, ReadAgain, ReadReview } from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
+import { loaded } from '../../../../../tests/reviewStories.ts';
+import { FadeSwitcher, FocusDiff } from '../../browser.ts';
+import { ReviewMessage } from '../../definition.ts';
+import { FindProject, ReadAgain, ReadReview } from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const folder = '/work/shop';
 

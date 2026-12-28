@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import type { FoundChanges } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
+import { undoNotice } from '../../kit/controls/undoNotice.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
@@ -41,9 +42,39 @@ export const outdatedFiles = ({ newer }: Pick<Ready, 'newer'>): FoundChanges['fi
 export const turnSidebar = (open: boolean): Message =>
   ReviewMessage.PickedChoices({ changes: { sidebar: open } });
 
+/** Offers to put back the project that was just removed. */
+export const drawRestore = (
+  h: H,
+  { removed }: Pick<Ready, 'removed'>,
+): Drawn<HTMLDivElement, 'div'> | null =>
+  removed === undefined
+    ? null
+    : undoNotice(h, `Removed ${removed.project.name}. Its folder and comments are untouched.`, {
+        undo: ReviewMessage.PickedRestore(),
+        close: ReviewMessage.ClosedRemoved(),
+      });
+
+/** An open dialog shows that offer itself, because nobody can use the page behind it. */
+export const drawRemoved = (
+  h: H,
+  { settings, switcher, removed }: Pick<Ready, 'settings' | 'switcher' | 'removed'>,
+  place: 'settings' | 'switcher' | 'page',
+): Drawn<HTMLDivElement, 'div'> | null => {
+  const isHere = {
+    settings: settings.open,
+    switcher: switcher.open && !settings.open,
+    page: !settings.open && !switcher.open,
+  };
+
+  return isHere[place] ? drawRestore(h, { removed }) : null;
+};
+
 export const drawAlerts = (
   h: H,
   {
+    settings,
+    switcher,
+    removed,
     problem,
     choicesProblem,
     settingsProblem,
@@ -114,12 +145,14 @@ export const drawAlerts = (
     close: ReviewMessage.ClosedDeleted(),
   });
 
+  const taken = drawRemoved(h, { settings, switcher, removed }, 'page');
+
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
   const problems = [...saving, wrongSearch, wrongEditor, failedLoad, unkept];
 
   return h.div
     .class('alerts')
-    .children(...problems, kept, deleted, copyFailure, news, otherBase, goneFile);
+    .children(...problems, kept, taken, deleted, copyFailure, news, otherBase, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>

@@ -7,6 +7,7 @@ import type { SavedFile } from '../savedFile/savedFile.ts';
 import {
   addPatterns,
   applyChanges,
+  byName,
   defaultChoices,
   formatChoices,
   formatSettings,
@@ -42,6 +43,12 @@ const withHide = (hidden: Readonly<Record<string, string>>, repository: string, 
   return hide === '' ? others : { ...others, [repository]: hide };
 };
 
+const withRemoved = (saved: SavedChoices, removed: readonly string[]): SavedChoices => {
+  const { removed: _, ...others } = saved;
+
+  return removed.length === 0 ? others : { ...others, removed };
+};
+
 const isEmpty = (record: Readonly<Record<string, unknown>>) => Struct.keys(record).length === 0;
 
 /**
@@ -63,6 +70,13 @@ export const savedChoices = ({
   hasOpened: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>;
   /** Adds a repository to those that Settings lists, and forgets the ones that are gone. */
   remember: (repository: string) => Effect.Effect<void, never, FileSystem.FileSystem>;
+  /** Takes a repository off the list, or puts it back. Everything else about it stays. */
+  setRemoved: (
+    repository: string,
+    isRemoved: boolean,
+  ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+  /** The repositories that the reader removed. */
+  removed: Effect.Effect<readonly string[], never, FileSystem.FileSystem>;
   /** Moves settings that an older Lagotto saved with the choices to their own file. */
   moveSettings: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
@@ -102,11 +116,12 @@ export const savedChoices = ({
         { concurrency: 'unbounded' },
       );
 
-      const { hidden = {}, opened = [], ...choices } = withoutOldSettings(kept.saved);
+      const { hidden = {}, opened = [], removed = [], ...choices } = withoutOldSettings(kept.saved);
       const { [repository ?? '']: hide = defaultChoices.hide, ...elsewhere } = hidden;
 
       const known = new Set([...opened, ...Struct.keys(elsewhere)]);
 
+      removed.forEach((folder) => known.delete(folder));
       known.delete(repository ?? '');
 
       const others = yield* areThere([...known]);
@@ -118,7 +133,7 @@ export const savedChoices = ({
 
           return { folder, name, path, current: folder === repository };
         })
-        .toSorted((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+        .toSorted(byName);
 
       return {
         choices: {
@@ -187,10 +202,11 @@ export const savedChoices = ({
     remember: Effect.fn('remember')(
       function* (repository) {
         const { saved, problem } = yield* readSaved(choicesFile);
-        const { opened = [] } = saved;
+        const { opened = [], removed = [] } = saved;
+        const isKnown = opened.includes(repository) && !removed.includes(repository);
 
         // The next choice replaces a damaged file, and this is not one.
-        if (problem !== undefined || opened.includes(repository)) {
+        if (problem !== undefined || isKnown) {
           return;
         }
 
@@ -201,11 +217,26 @@ export const savedChoices = ({
             (folder) => there.has(folder) || !opened.includes(folder),
           );
 
-          return { ...now, opened: [...new Set([...kept, repository])] };
+          return withRemoved(
+            { ...now, opened: [...new Set([...kept, repository])] },
+            (now.removed ?? []).filter((folder) => folder !== repository),
+          );
         });
       },
       (effect) => Effect.ignore(effect),
     ),
+    setRemoved: Effect.fn('setRemoved')(
+      (repository, isRemoved) =>
+        changeSaved(choicesFile, (now) => {
+          const others = (now.removed ?? []).filter((folder) => folder !== repository);
+
+          const removed = isRemoved ? [...others, repository] : others;
+
+          return withRemoved(now, removed);
+        }),
+      (effect) => Effect.uninterruptible(effect),
+    ),
+    removed: Effect.map(readSaved(choicesFile), ({ saved }) => saved.removed ?? []),
     moveSettings: Effect.gen(function* () {
       const { saved } = yield* readSaved(choicesFile);
 

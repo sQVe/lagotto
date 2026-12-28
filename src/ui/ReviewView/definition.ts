@@ -121,6 +121,10 @@ export const Load = Schema.Struct({
   left: Review.fields.leftBase,
   /** The worktree to load, when it is not the one on screen. */
   folder: Schema.optionalKey(Schema.String),
+  /** The project on screen, to remove once everything is saved. Nothing is read then. */
+  removes: Schema.optionalKey(Schema.String),
+  /** What the start page lists if the worktree does not load, once the project on screen is removed. */
+  start: Schema.optionalKey(OpenedLast),
 });
 
 /** The comments that were copied, and the version that was on screen then. */
@@ -141,6 +145,13 @@ const foundEdits = {
   edits: Schema.Int,
   files: Schema.Array(EditedFile),
 };
+
+/** A project that was just taken off the list, for as long as that can be undone with a button. */
+export const Removed = Schema.Struct({
+  project: Repository,
+  /** The review that was on screen, when it was of this project. */
+  folder: Schema.optionalKey(Schema.String),
+});
 
 const askedSettings = {
   page: Schema.optionalKey(Page),
@@ -202,6 +213,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Without a folder, the reader picked none. */
   FoundProject: { folder: Schema.NullOr(Schema.String) },
   FailedProject: { message: Schema.String },
+  /** By its Git folder. */
+  PickedRemove: { project: Schema.String },
+  /** Taken off the list, with the reviews to go to when it was on screen. */
+  RemovedProject: { project: Schema.String, ...OpenedLast.fields },
+  FailedRemoval: { message: Schema.String },
+  FailedRestore: { removed: Removed, message: Schema.String },
+  PickedRestore: {},
+  RestoredProject: { removed: Removed },
+  ClosedRemoved: {},
+  PassedRemoved: {},
   RequestedBases: {},
   OpenedBases: {},
   FoundBases: { bases: Bases },
@@ -474,6 +495,7 @@ const ReviewModel = Schema.Union([
     state: Schema.Literal('empty'),
     ...OpenedLast.fields,
     problem: Schema.UndefinedOr(Schema.String),
+    removed: Schema.UndefinedOr(Removed),
   }),
   Schema.Struct({
     state: Schema.Literal('ready'),
@@ -670,6 +692,7 @@ const ReviewModel = Schema.Union([
       /** The Git folder of the project whose page shows, or nothing for the list of all. */
       scope: Schema.UndefinedOr(Schema.String),
     }),
+    removed: Schema.UndefinedOr(Removed),
     /** Whether the picture of the keyboard is open. */
     keyboard: Schema.Boolean,
     /** Whether the font that the reader wants cannot draw code. */

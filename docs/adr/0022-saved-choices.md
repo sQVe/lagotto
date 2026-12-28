@@ -29,6 +29,13 @@ repository. A repository goes by its shared Git folder, as for
 [viewed files](./0023-viewed-files.md), so all its worktrees hide the same. Every other choice is
 the same everywhere, also what to hide in all repositories.
 
+Removing a project only takes it off the list. `choices.json` notes it as removed, and what it
+hides, its marks and its comments stay, so removing asks nothing and can be undone. A removed
+project does not open by itself at a start, and opening it again puts it back on the list. Removing
+the project on screen goes to the review that the reader left last in another project. It opens no
+folder where another branch is checked out by now, because the reader did not choose that one.
+Without such a review, the start page shows.
+
 When each branch was last opened is in `opened.json` in the data folder, apart from the choices. It
 changes with every load, and a new version of it must not stop an older checkout from saving
 choices. The list of branches needs it to put the last ones first and to mark those that changed

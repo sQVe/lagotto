@@ -26,7 +26,7 @@ import { dialog, dialogFooter } from '../../kit/overlays/dialog.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { ownFont } from '../../kit/style/codeStyle.ts';
-import { commands, keysOf, openProjectName } from '../commands.ts';
+import { commands, keysOf, openProjectName, removeProjectName } from '../commands.ts';
 import { syntax } from '../filterMenu.ts';
 import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
@@ -70,10 +70,14 @@ interface SettingsDialog<M> {
   readonly passed: Hiding['passed'];
   /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
   readonly problem: string | undefined;
+  /** What just happened to a project. */
+  readonly notice: View.Input<M>;
   readonly closed: M;
   /** Asks for a folder, where that can be done. */
   readonly openedProject: M | undefined;
   readonly focusedFont: M;
+  /** Takes a project off the list, by its Git folder. */
+  readonly removed: (project: string) => M;
   readonly pickedPage: (page: typeof Page.Type) => M;
   readonly pickedScope: (scope: string | undefined) => M;
   readonly changed: (changes: typeof ChoiceChanges.Type) => M;
@@ -394,6 +398,12 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       .children('Projects');
 
     const folder = h.code.class('settingShared').children(place);
+    const says = 'Its folder, marks and comments stay. Open the project again to bring it back.';
+
+    const remove = button(h, 'small', settings.removed(project.folder))
+      .class('settingButton')
+      .attr('aria-label', removeProjectName)
+      .children('Remove');
 
     return [
       h.div
@@ -412,6 +422,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
           drawHide(),
           drawEverywhere(),
           drawLagottoFile(),
+          h.div.class('setting').children(drawText(removeProjectName, says), remove),
         ),
     ];
   };
@@ -564,12 +575,15 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       ? h.p.class('settingProblem', 'settingsUnsaved').attr('role', 'alert').children(problem)
       : null;
 
+  const { notice } = settings;
+  const said = notice === null ? null : h.div.class('settingsNotice').children(notice);
+
   const content =
     page === undefined
       ? null
       : [
           h.nav.class('settingsPages').attr('aria-label', 'Settings').children(pages.map(drawTab)),
-          h.div.class('settingsContent').children(unsaved, drawPage[page]()),
+          h.div.class('settingsContent').children(unsaved, said, drawPage[page]()),
           dialogFooter(h, []),
         ];
 

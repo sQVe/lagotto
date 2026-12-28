@@ -1,8 +1,8 @@
-import { FadeSwitcher } from '../browser.ts';
-import { ReviewDefinition } from '../definition.ts';
-import { FindProject, ReadReview } from '../host.ts';
-import { withoutPick } from './loading.ts';
-import { goTo } from './switching/switching.ts';
+import { FadeSwitcher } from '../../browser.ts';
+import { ReviewDefinition } from '../../definition.ts';
+import { FindProject, ReadReview } from '../../host.ts';
+import { withoutPick } from '../loading.ts';
+import { goTo } from '../switching/switching.ts';
 
 /** Opens a project from a folder that the reader picks or drops. */
 export const openingProjectUpdates = {

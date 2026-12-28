@@ -28,6 +28,18 @@ export const WaitForProject = Command.make(
   ({ opening }) => Effect.as(Effect.sleep('1 second'), ReviewMessage.WaitedForProject({ opening })),
 );
 
+/** Goes to where the keys work, for a button that goes away. */
+const focusAround = () => {
+  const dialog = document.querySelector('dialog[open]');
+  const inDialog = '.paletteInput, [aria-current="page"]';
+
+  const place =
+    dialog?.querySelector<HTMLElement>(inDialog) ??
+    document.querySelector<HTMLElement>('.diff, .start button');
+
+  place?.focus({ preventScroll: true });
+};
+
 /** Gives the reader time to press Undo. The focus must not go away with the button. */
 export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('5 seconds').pipe(
@@ -37,6 +49,19 @@ export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: '
       }
 
       return ReviewMessage.PassedDeleted();
+    }),
+  ),
+);
+
+/** The same for a project that was removed, from a dialog or from the page. */
+export const WaitForRemoved = Command.make('WaitForRemoved', { args: {}, mode: 'switch' }, () =>
+  Effect.sleep('6 seconds').pipe(
+    Effect.map(() => {
+      if (document.activeElement?.closest('.alert')) {
+        focusAround();
+      }
+
+      return ReviewMessage.PassedRemoved();
     }),
   ),
 );
@@ -235,6 +260,15 @@ export const FocusSetting = Command.make(
   'FocusSetting',
   { args: { setting: Setting } },
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
+);
+
+/** Keeps the focus in the dialog, whose button for a project went away with it. */
+export const LeaveRemoved = Command.make('LeaveRemoved', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    focusAround();
+
+    return ReviewMessage.MovedFocus();
+  }),
 );
 
 /** Goes to the way back from the page of a project, or to the row of the one whose page closed. */

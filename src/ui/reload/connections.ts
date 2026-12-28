@@ -39,14 +39,28 @@ export class Connections extends Context.Service<
         let used = -1;
         let latest = -1;
 
-        const close = Effect.fn('close')(function* (version: number) {
-          const connection = opened.get(version);
-
-          opened.delete(version);
-
-          if (connection) {
-            yield* Scope.close(connection.scope, Exit.void);
+        const close = Effect.fn('close')(function* (version: number, scope: Scope.Closeable) {
+          // The start page begins again with the first version, which must not close with the older.
+          if (opened.get(version)?.scope === scope) {
+            opened.delete(version);
           }
+
+          yield* Scope.close(scope, Exit.void);
+        });
+
+        /** Closes every version that this is true for by now. */
+        const closeWhere = (isOver: (version: number) => boolean) => {
+          const over = Array.from(opened).filter(([version]) => isOver(version));
+
+          return Effect.forEach(over, ([version, { scope }]) => close(version, scope));
+        };
+
+        const keep = Effect.fn('keep')(function* (
+          version: number,
+          connection: { client: Client; scope: Scope.Closeable },
+        ) {
+          yield* closeWhere((other) => other === version);
+          opened.set(version, connection);
         });
 
         const at = (version: number) =>
@@ -67,10 +81,10 @@ export class Connections extends Context.Service<
         const open = <A, E>(version: number, read: (client: Client) => Effect.Effect<A, E>) =>
           Effect.gen(function* () {
             // A version that was read but never shown.
-            const unused = Array.from(opened.keys()).filter((other) => other > used);
+            const closeUnused = closeWhere((other) => other > used);
 
             latest = version;
-            yield* Effect.forEach(unused, close);
+            yield* closeUnused;
 
             const scope = yield* Scope.fork(lifetime);
 
@@ -82,7 +96,7 @@ export class Connections extends Context.Service<
               if (version < latest) {
                 yield* Scope.close(scope, Exit.void);
               } else {
-                opened.set(version, { client, scope });
+                yield* keep(version, { client, scope });
               }
 
               return result;
@@ -96,11 +110,9 @@ export class Connections extends Context.Service<
           apart: (ask) =>
             Effect.scope.pipe(Effect.flatMap(connectIn), Effect.flatMap(ask), Effect.scoped),
           use: Effect.fnUntraced(function* (version) {
-            const others = Array.from(opened.keys()).filter((other) => other !== version);
-
             used = version;
 
-            yield* Effect.forEach(others, close).pipe(
+            yield* closeWhere((other) => other !== version).pipe(
               Effect.delay(closeDelay),
               Effect.forkIn(lifetime),
             );

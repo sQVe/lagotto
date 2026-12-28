@@ -11,6 +11,7 @@ import { Logo } from '../../Logo.ts';
 import { ageOf } from '../../switcher.ts';
 import { ReviewMessage } from '../definition.ts';
 import type { Empty, Message } from '../definition.ts';
+import { drawRestore } from '../drawing.ts';
 
 type H = Html.H<Message>;
 
@@ -78,5 +79,7 @@ export const drawStart = (
     .onMount(keys)
     .children(logo, reason, opened, ways);
 
-  return h.div.children(page, Tooltip(h, {}));
+  const alerts = h.div.class('alerts').children(drawRestore(h, model));
+
+  return h.div.children(page, Tooltip(h, {}), alerts);
 };

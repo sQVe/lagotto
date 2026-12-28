@@ -183,6 +183,21 @@
   font-size: var(--text-small);
 }
 
+/* Looks like the other controls, because no dialog button is beside it. */
+.settingButton {
+  flex-shrink: 0;
+  border: 1px solid var(--color-control-edge);
+}
+
+.settingsNotice {
+  margin-bottom: var(--space-5);
+
+  /* Undo and Close stay together at the end. */
+  > .alert > p {
+    flex: 1;
+  }
+}
+
 .settingField,
 .settingShared {
   flex: 0 1 220px;

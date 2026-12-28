@@ -241,6 +241,7 @@ export const openReview = ({
     passed: [],
     repositories,
     settings: { open: false, page: undefined, scope: undefined },
+    removed: undefined,
     keyboard: false,
     lacksFont: false,
     fonts: [],
@@ -311,7 +312,9 @@ export const openingUpdates = {
     context.set(openReview(loaded)),
   ),
   FoundNothing: ReviewDefinition.update('FoundNothing', (context, { reviews, now, problem }) =>
-    context.set({ state: 'empty', reviews, now, problem }).run(EnterStart.make({})),
+    context
+      .set({ state: 'empty', reviews, now, problem, removed: undefined })
+      .run(EnterStart.make({})),
   ),
   PickedOpened: ReviewDefinition.update('PickedOpened', (context, { folder }) =>
     context.model.state === 'empty'

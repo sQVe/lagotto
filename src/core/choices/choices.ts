@@ -3,6 +3,11 @@ import { Schema, Struct } from 'effect';
 import { addPattern, patternsIn } from '../pathPatterns/pathPatterns.ts';
 import { savedFormat } from '../savedFile/format.ts';
 
+interface Named {
+  readonly name: string;
+  readonly path: string;
+}
+
 export const Grouping = Schema.Literals(['folder', 'kind']);
 
 export const SyntaxTheme = Schema.Literals([
@@ -248,6 +253,8 @@ const SavedChoices = Schema.Struct({
   hidden: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /** The Git folders of the repositories that were opened. */
   opened: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Those that the reader removed. What they hide stays, for when they open them again. */
+  removed: Schema.optionalKey(Schema.Array(Schema.String)),
   ...oldSettings,
 });
 
@@ -268,16 +275,19 @@ const versions = {
   hiddenEverywhere: 7,
   code: 8,
   settingsApart: 9,
+  removed: 10,
 } as const;
 
-const sinceApart = ['opened'] as const;
+const sinceRemoved = ['removed'] as const;
+const sinceApart = [...sinceRemoved, 'opened'] as const;
 const sinceCode = [...sinceApart, 'font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
 const sinceEverywhere = [...sinceCode, 'hideEverywhere'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
-  versions.settingsApart,
+  versions.removed,
   new Map<number, Schema.Decoder<SavedChoices>>([
-    [versions.settingsApart, SavedChoices],
+    [versions.removed, SavedChoices],
+    [versions.settingsApart, SavedChoices.mapFields(Struct.omit(sinceRemoved))],
     [versions.code, SavedChoices.mapFields(Struct.omit(sinceApart))],
     [versions.hiddenEverywhere, SavedChoices.mapFields(Struct.omit(sinceCode))],
     [versions.hidden, SavedChoices.mapFields(Struct.omit(sinceEverywhere))],
@@ -285,3 +295,7 @@ export const { parse: parseChoices, format: formatChoices } = savedFormat(
   ]),
   2,
 );
+
+/** Two repositories can have the same name. */
+export const byName = (one: Named, other: Named): number =>
+  one.name.localeCompare(other.name) || one.path.localeCompare(other.path);
