@@ -394,6 +394,8 @@ export const nameLinks = ({
       name,
       ...(from === undefined ? {} : { from }),
       definitions: yield* list(version, definitions),
+      ...(found.passedIn && { passedIn: yield* list(version, [found.passedIn]) }),
+      ...(found.stopped === undefined ? {} : { stopped: found.stopped }),
       uses: yield* list(version, uses),
       unknown: yield* list(version, unknown),
       tooLong,

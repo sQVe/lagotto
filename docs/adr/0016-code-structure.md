@@ -16,6 +16,11 @@ imports. Add these rules one language at a time, starting with TypeScript and Ja
 name that the rules cannot link as unknown and never guess. Use text search where a language has no
 rules.
 
+Follow a destructured parameter only when one call outside tests supplies it. Read explicit
+properties, spreads and returned objects in the order that decides which value wins. Follow one more
+such parameter at most. Keep the local definition when a step is uncertain, because another caller
+or a later property can supply a different value.
+
 Files such as Vue components hold code of these languages inside another one. Find by text search
 which of them may use the name, and say how many, because a name that they use is not unused.
 

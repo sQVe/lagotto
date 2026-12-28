@@ -1,3 +1,5 @@
+import type { Expression, Parameter } from './arguments.ts';
+
 /** Where a name is: its line from 1, and its characters in that line from 0 to before the end. */
 export interface Position {
   readonly line: number;
@@ -20,6 +22,10 @@ export interface Binding {
   readonly meanings: Set<Meaning>;
   readonly definitions: Position[];
   imported?: Imported;
+  parameter?: Parameter | 'unknown';
+  source?: Expression;
+  result?: Expression;
+  reassigned?: boolean;
   /** Where the parts of a namespace or an enum find each other's names. */
   members?: Scope;
   /** Whether it can be more than one thing, or have parts elsewhere. */

@@ -1,5 +1,7 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm';
 
+import { readArguments } from './arguments.ts';
+import type { Expression } from './arguments.ts';
 import {
   visitCatch,
   visitConditional,
@@ -31,6 +33,8 @@ import { openScope } from './scopes.ts';
 import type { Binding, Meaning, Position, Scope } from './scopes.ts';
 
 export interface Name extends Position {
+  arguments?: Expression[];
+  indirect?: boolean;
   readonly text: string;
   readonly link: Link | undefined;
   readonly meaning: Meaning | undefined;
@@ -466,6 +470,10 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
     const binding = link && 'binding' in link ? link.binding : undefined;
 
     // It no longer has to be what it was imported as.
+    if (binding) {
+      binding.reassigned = true;
+    }
+
     if (binding?.imported) {
       binding.isUnclear = true;
     }
@@ -497,6 +505,7 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
     return { line, start, end, text, meaning, isMember, link: isSure ? link : undefined };
   });
 
+  readArguments(references, names);
   const exports = new Map(Array.from(exported, ([name, find]) => [name, check(find())]));
 
   // Code elsewhere can reach what an object holds, by the same name.

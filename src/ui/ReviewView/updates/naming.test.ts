@@ -254,3 +254,33 @@ test('a name in the code of a deleted file is looked up in the version that has 
   expect(nameIn([{ path: 'a.ts', status: 'D' }], spot)?.side).toBe('before');
   expect(nameIn([{ path: 'a.ts', status: 'M' }], spot)?.side).toBe('after');
 });
+
+it.effect('visits the passing line and asks separately about the supplied definition', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    const supplied = {
+      ...found,
+      definitions: listOf(place('one.ts', 7, 0)),
+      passedIn: listOf(place('one.ts', 8, 0)),
+    };
+
+    story
+      .send(ReviewMessage.AskedName({ at }))
+      .resolve(EnterBeside, moved)
+      .resolve(FindName, ReviewMessage.FoundName({ version: 0, by: 'name 0', found: supplied }))
+      .resolve(EnterDrawn, moved)
+      .send(ReviewMessage.ClickedNamedPlace({ row: 1 }));
+
+    expect(story.model).toMatchObject({ line: { line: 8 } });
+
+    story.send(ReviewMessage.AskedName({ at: { ...at, line: 7 } }));
+
+    expect(story.model).toMatchObject({ names: [{ state: 'found' }, { state: 'asked' }] });
+
+    story
+      .resolve(EnterBeside, moved)
+      .resolve(FindName, answer('name 1'))
+      .resolve(EnterDrawn, moved);
+  }),
+);

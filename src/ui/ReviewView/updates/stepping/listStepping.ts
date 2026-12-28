@@ -53,8 +53,11 @@ const stepInSearch = (model: Ready, step: Step): Went => {
   return inDiff(goToMatch(model, at + change));
 };
 
-const countRows = ({ found: { definitions, uses, unknown }, listsUnknown }: FoundName) =>
-  definitions.places.length + uses.places.length + (listsUnknown ? unknown.places.length : 0);
+const countRows = ({ found: { definitions, passedIn, uses, unknown }, listsUnknown }: FoundName) =>
+  definitions.places.length +
+  (passedIn?.places.length ?? 0) +
+  uses.places.length +
+  (listsUnknown ? unknown.places.length : 0);
 
 const stepInNames = (model: Ready, by: string, step: Step): Went => {
   const answer = model.names.find((one) => one.by === by);

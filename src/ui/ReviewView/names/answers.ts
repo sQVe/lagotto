@@ -73,9 +73,10 @@ export const nameInMatch = (
 
 /** Every place, in the order of the rows. */
 export const placesOf = ({
-  found: { definitions, uses, unknown },
+  found: { definitions, passedIn, uses, unknown },
 }: FoundName): readonly (typeof NamedPlace.Type)[] => [
   ...definitions.places,
+  ...(passedIn?.places ?? []),
   ...uses.places,
   ...unknown.places,
 ];
@@ -95,7 +96,7 @@ export const answerWith = (
       }
     : { by, at, state: 'nothing' };
 
-/** Whether the answer is about the name, because it asked at the name or lists it. */
+/** Whether the answer is about the name, because it asked at the name or lists the same binding. */
 export const isAbout = (answer: NameAnswer | undefined, at: typeof NameAt.Type): boolean => {
   if (!answer?.at || answer.at.side !== at.side) {
     return false;
@@ -103,7 +104,9 @@ export const isAbout = (answer: NameAnswer | undefined, at: typeof NameAt.Type):
 
   const { path, line, character } = at;
   const found = answer.state === 'found' ? answer.found : undefined;
-  const listed = found ? [...found.definitions.places, ...found.uses.places] : [];
+
+  const local = found?.passedIn ? [] : (found?.definitions.places ?? []);
+  const listed = found ? [...local, ...found.uses.places] : [];
 
   const isListed = listed.some((place) => {
     const isInLine = place.path === path && place.line === line;

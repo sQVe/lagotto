@@ -396,6 +396,10 @@ export const NamePlaces = Schema.Struct({
   /** The module it comes from, when its definition is out of reach. */
   from: Schema.optionalKey(Schema.String),
   definitions: NamedPlaces,
+  passedIn: Schema.optionalKey(NamedPlaces),
+  stopped: Schema.optionalKey(
+    Schema.Union([Schema.Int, Schema.Literals(['value', 'parameter', 'caller'])]),
+  ),
   uses: NamedPlaces,
   /** Places with the same name that can lead somewhere else. */
   unknown: NamedPlaces,
