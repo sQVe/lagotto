@@ -419,6 +419,8 @@
   place-items: center;
   padding: var(--space-6);
   pointer-events: none;
+  transition: opacity 150ms ease-out;
+  view-transition-name: opening;
 
   &::before {
     content: '';
@@ -427,6 +429,25 @@
     background: var(--color-surface);
     opacity: 0.75;
   }
+}
+
+@starting-style {
+  .opening {
+    opacity: 0;
+  }
+}
+
+::view-transition-old(opening) {
+  animation-duration: 150ms;
+}
+
+/* Only what is over the review fades out. The page under it takes clicks meanwhile. */
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
 }
 
 .openingCard {

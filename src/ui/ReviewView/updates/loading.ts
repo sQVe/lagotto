@@ -21,6 +21,10 @@ export const withoutPick = (load: Ready['load']): Ready['load'] => ({
   step: 'none',
 });
 
+/** Whether the review is faded while another branch or base loads. */
+const isCovered = ({ folder, base }: Ready['load']): boolean =>
+  folder !== undefined || base !== undefined;
+
 /** Loads newer changes, and says when there are any. */
 export const loadingUpdates = {
   RequestedLoad: ReviewDefinition.update('RequestedLoad', (context) => {
@@ -60,9 +64,11 @@ export const loadingUpdates = {
     const kept = newer.review.base === model.review.base ? [] : [KeepFocus.make({})];
     const focus = isOther ? [FocusDiff.make({})] : kept;
 
-    return context
+    const shown = context
       .set(next)
       .run(UseVersion.make({ version: newer.version }), ...notices, ...focus, ...listAgain(next));
+
+    return isCovered(model.load) ? shown.viewTransition() : shown;
   }),
   UsedVersion: ReviewDefinition.update('UsedVersion', (context) => {
     const { model } = context;

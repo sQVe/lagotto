@@ -163,6 +163,8 @@ export interface ReviewPane {
   readonly keep: (holdsCurrent: boolean) => Omit<KeptReview, 'sameBase'>;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
   readonly ready: () => Promise<void>;
+  /** Waits a moment for the first code to be drawn. */
+  readonly drawn: () => Promise<void>;
   /** Puts this version on screen after it was held back. */
   readonly show: () => void;
   readonly close: () => void;
