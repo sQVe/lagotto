@@ -1,7 +1,7 @@
 import type { Layout } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
-import { rowDepths, rowTop } from '../layout/stops.ts';
+import { rowBox, rowDepths } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn, isReserved } from '../mounted.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
@@ -19,6 +19,8 @@ interface Context {
 export interface StopDepths {
   /** How far below the top of its block a change is. Until its page is drawn, that is a guess. */
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** How far below the top of its block a row ends, without the comment below it. */
+  readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   readonly measure: (items: Iterable<Mounted>) => void;
   /** Whether every line has one row, so that nothing has to be measured. */
   readonly isUnwrapped: (item: Mounted) => boolean;
@@ -84,7 +86,7 @@ export const stopDepths = ({
       return measured;
     }
 
-    const top = rowTop(drawn, drawing().layout, row);
+    const top = rowBox(drawn, drawing().layout, row)?.top;
 
     return top === undefined ? undefined : top - item.element.getBoundingClientRect().top;
   };
@@ -115,8 +117,24 @@ export const stopDepths = ({
     return isMissing ? 0 : row * rowHeight();
   };
 
+  const bottomOf = ({ block, row }: Pick<Stop, 'block' | 'row'>): number => {
+    if (block.rows === undefined) {
+      return block.height;
+    }
+
+    const item = mounted.get(blockKey(block));
+    const isKnown = !item || isUnwrapped(item) || isDrawing();
+    const drawn = isKnown ? undefined : drawnIn(mounted, block.page);
+    const box = drawn && rowBox(drawn, drawing().layout, row);
+
+    return item && box
+      ? box.bottom - item.element.getBoundingClientRect().top
+      : depthOf({ block, row }) + rowHeight();
+  };
+
   return {
     depthOf,
+    bottomOf,
     measure(items): void {
       for (const item of items) {
         item.stopDepths = undefined;

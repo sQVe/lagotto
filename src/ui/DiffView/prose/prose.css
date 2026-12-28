@@ -39,20 +39,12 @@
     --change-sign: '−';
   }
 
-  /* The change last jumped to. */
-  &[data-current] {
-    --change-bar: var(--change-color);
-    --edited-bar: var(--color-attention);
-
-    background: var(--color-surface-inset);
-  }
-
   /* What a click on the colored edge selects. */
   &[data-lit] {
     cursor: pointer;
   }
 
-  &:is([data-lit], [data-current]).edited {
+  &[data-lit].edited {
     background: linear-gradient(
       to right,
       var(--color-document) var(--bar-start),
@@ -61,11 +53,11 @@
     );
   }
 
-  &:is([data-lit], [data-current])[data-change='ins'] {
+  &[data-lit][data-change='ins'] {
     --change-background: var(--color-code-added-current);
   }
 
-  &:is([data-lit], [data-current])[data-change='del'] {
+  &[data-lit][data-change='del'] {
     --change-background: var(--color-code-removed-current);
   }
 
@@ -87,7 +79,7 @@
     background: none;
   }
 
-  &[data-viewed]:is([data-lit], [data-selected], [data-current]) {
+  &[data-viewed]:is([data-lit], [data-selected]) {
     --change-background: var(--color-surface-inset);
 
     color: var(--color-code-viewed-picked);

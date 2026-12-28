@@ -68,24 +68,9 @@
   --diffs-computed-diff-line-bg: var(--color-code);
 }
 
-/* The change last jumped to. When it is viewed, its numbers stay bold on a shade, so the reader can
-   find it, but turn gray, because color means that it is not viewed yet. */
-[data-column-number][data-current]:not([data-selected]) {
+/* The current change, which has a frame around it too. */
+[data-column-number][data-current] {
   font-weight: 600;
-
-  &[data-line-type='change-addition'] {
-    background-color: var(--color-code-added-current);
-  }
-
-  &[data-line-type='change-deletion'] {
-    background-color: var(--color-code-removed-current);
-  }
-
-  &[data-viewed][data-line-type^='change-'] {
-    --one-color: var(--color-code-viewed-picked);
-
-    background-color: var(--color-surface-inset);
-  }
 }
 
 /* Between the numbers and the code, over the gap that Pierre leaves there. */

@@ -33,7 +33,7 @@ interface Context {
   readonly prune: BlockDrawing['prune'];
   readonly announcing: Omit<Announcing, 'passOver' | 'release'>;
   readonly reading: Pick<CurrentStop, 'now'>;
-  readonly changes: Pick<ChangeMarks, 'show' | 'takeUnmeasured'>;
+  readonly changes: Pick<ChangeMarks, 'placeFrame' | 'show' | 'takeUnmeasured'>;
   readonly depths: Pick<StopDepths, 'measure'>;
   readonly buttons: Pick<SelectedButtons, 'place'>;
   readonly comments: Pick<CommentPainting, 'focus' | 'mark' | 'place'>;
@@ -112,6 +112,7 @@ export const reviewDrawing = ({
       announcing.tellChange();
     }
 
+    changes.placeFrame(reading.now());
     buttons.place();
   };
 

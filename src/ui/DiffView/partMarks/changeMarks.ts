@@ -7,14 +7,16 @@ import { holdsChange, markLines, rowFrom, showViewedLines } from '../layout/stop
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn } from '../mounted.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
+import { changeFrame } from './changeFrame.ts';
 import type { PartMarks } from './partMarks.ts';
 import type { StopDepths } from './stopDepths.ts';
 
 interface Context {
+  readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
-  readonly marks: Pick<PartMarks, 'isViewed' | 'viewed'>;
+  readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'viewed'>;
   readonly stops: Pick<StopList, 'after'>;
-  readonly depths: Pick<StopDepths, 'isUnwrapped'>;
+  readonly depths: Pick<StopDepths, 'bottomOf' | 'depthOf' | 'isUnwrapped'>;
   readonly layout: () => Layout;
   readonly isFileViewed: (index: number) => boolean;
   /** Whether pages are being drawn, when each measurement would lay them out again. */
@@ -24,6 +26,8 @@ interface Context {
 /** Shows on the drawn pages which change is the current one, and what is viewed. */
 export interface ChangeMarks {
   readonly show: (items: Iterable<Mounted>, current: Stop | undefined) => void;
+  /** Puts the frame around the current change where its lines are, once they are drawn. */
+  readonly placeFrame: (current: Stop | undefined) => void;
   /** Other lines are viewed, so every page shows its marks again. */
   readonly renew: () => void;
   /** The wrapped pages that are still there and whose changes are at a guess, once each. */
@@ -31,6 +35,7 @@ export interface ChangeMarks {
 }
 
 export const changeMarks = ({
+  canvas,
   mounted,
   marks,
   stops,
@@ -39,6 +44,7 @@ export const changeMarks = ({
   isFileViewed,
   isDrawing,
 }: Context): ChangeMarks => {
+  const frame = changeFrame({ canvas, mounted, marks, depths });
   let viewedVersion = 1;
   const unmeasured = new Set<Mounted>();
 
@@ -99,7 +105,12 @@ export const changeMarks = ({
           markItem(item, current, next);
         }
       }
+
+      if (!isDrawing()) {
+        frame.place(current);
+      }
     },
+    placeFrame: frame.place,
     renew(): void {
       viewedVersion++;
     },

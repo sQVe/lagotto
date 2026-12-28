@@ -1,7 +1,15 @@
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { Mounted } from '../mounted.ts';
 import { changeMarks } from './changeMarks.ts';
+
+beforeEach(() => {
+  vi.stubGlobal('document', { createElement: () => ({ setAttribute: () => {} }) });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** What the row of a file without lines to show, such as a binary file, is marked with. */
 const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: () => [] }) => {
@@ -20,10 +28,11 @@ const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: 
   } as unknown as Mounted;
 
   changeMarks({
+    canvas: { append: () => {} } as unknown as HTMLElement,
     mounted: new Map([[0, item]]),
-    marks: { isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
+    marks: { endOf: () => undefined, isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
     stops: { after: () => undefined },
-    depths: { isUnwrapped: () => true },
+    depths: { bottomOf: () => 0, depthOf: () => 0, isUnwrapped: () => true },
     layout: () => 'unified',
     isFileViewed: () => isFileViewed,
     isDrawing: () => false,

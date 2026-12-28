@@ -80,7 +80,7 @@ const openReview = () => {
       forget: nothing,
     },
     reading: { now: nothing },
-    changes: { show: nothing, takeUnmeasured: () => [] },
+    changes: { placeFrame: nothing, show: nothing, takeUnmeasured: () => [] },
     depths: { measure: nothing },
     buttons: { place: nothing },
     comments: { focus: nothing, mark: nothing, place: nothing },

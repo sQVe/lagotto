@@ -304,6 +304,23 @@
   font-weight: 400;
 }
 
+/* Around the current change, on both sides. It lies on the code, so nothing moves when it does. */
+.changeFrame {
+  position: absolute;
+  z-index: 1;
+  left: var(--card-start, var(--space-4));
+  right: var(--card-end);
+  box-sizing: content-box;
+  border: 1px solid var(--color-control-edge);
+  border-radius: var(--radius-control);
+  box-shadow: 0 1px 3px var(--color-shadow);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 /* What a reader can do with the selected lines, at the right end of the first one. A box of its own,
    because it covers text and lines of any color. */
 .partButtons {
