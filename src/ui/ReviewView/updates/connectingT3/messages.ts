@@ -14,4 +14,13 @@ export const t3Messages = {
     problem: Schema.optionalKey(Schema.String),
   },
   PressedDisconnectT3: {},
+  /** The reader went to a branch in Lagotto while it follows T3. */
+  WentByHand: { at: Schema.Finite },
+  /** The code from T3 that lets Lagotto follow it. */
+  TypedFollowCode: { code: Schema.String },
+  TurnedFollow: { isOn: Schema.Boolean },
+  AnsweredFollow: {
+    isOn: Schema.optionalKey(Schema.Boolean),
+    problem: Schema.optionalKey(Schema.String),
+  },
 };

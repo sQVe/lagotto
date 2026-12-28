@@ -32,7 +32,7 @@ import { syntax } from '../filterMenu.ts';
 import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
 import { codePreview } from './codePreview.ts';
-import { connectName, drawT3 } from './drawT3.ts';
+import { connectName, drawT3, followName } from './drawT3.ts';
 import type { T3Connection } from './drawT3.ts';
 
 export const Page = Schema.Literals(['appearance', 'diff', 'projects', 't3']);
@@ -55,6 +55,7 @@ export const Setting = Schema.Literals([
   'projectName',
   'compareWith',
   't3',
+  'followT3',
 ]);
 
 type Setting = typeof Setting.Type;
@@ -88,6 +89,8 @@ interface SettingsDialog<M> {
   readonly typedT3Code: (code: string) => M;
   readonly connectedT3: M;
   readonly disconnectedT3: M;
+  readonly typedFollowCode: (code: string) => M;
+  readonly turnedFollow: (isOn: boolean) => M;
   readonly focusedFont: M;
   /** The branches of the project on screen to suggest, once they are known. */
   readonly bases: typeof Bases.Type | undefined;
@@ -120,6 +123,7 @@ export const foundSettings = {
   editor: { name: 'Editor command', page: 'diff' },
   hide: { name: 'Hide files', page: 'projects' },
   t3: { name: connectName, page: 't3' },
+  followT3: { name: followName, page: 't3' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
 
 export type FoundSetting = keyof typeof foundSettings;
@@ -196,7 +200,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawSetting = (
-    setting: Exclude<Setting, 'hide' | 'projectName' | 'compareWith' | 't3'>,
+    setting: Exclude<Setting, 'hide' | 'projectName' | 'compareWith' | 't3' | 'followT3'>,
     row: { name: string; about: View.Input<M>; control: View.Input<M> },
   ) => {
     const usual = defaultChoices[setting];
@@ -637,6 +641,9 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         typedCode: settings.typedT3Code,
         connected: settings.connectedT3,
         disconnected: settings.disconnectedT3,
+        followId: controlOf('followT3'),
+        typedFollowCode: settings.typedFollowCode,
+        turnedFollow: settings.turnedFollow,
       }),
   };
 

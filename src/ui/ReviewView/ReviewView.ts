@@ -53,6 +53,7 @@ import {
   drawHiddenBelow,
   drawListState,
   drawLoad,
+  drawLost,
   drawWork,
   drawNoMatches,
   drawOpening,
@@ -77,6 +78,7 @@ import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
 import { connectingT3Updates, followingT3 } from './updates/connectingT3/connectingT3.ts';
+import { followingUpdates } from './updates/connectingT3/following.ts';
 import { t3Layer } from './updates/connectingT3/hostT3.ts';
 import { copyingUpdates, passingOf } from './updates/copying/copying.ts';
 import { loadingUpdates } from './updates/loading.ts';
@@ -173,6 +175,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...copyingUpdates,
     ...choosingUpdates,
     ...connectingT3Updates,
+    ...followingUpdates,
     ...choosingBaseUpdates,
     ...loadingUpdates,
     ...stoppingUpdates,
@@ -381,6 +384,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             load.inSidebar,
             commentsButton(h, model),
             drawWork(h, model),
+            drawLost(h, model),
           ),
           drawViews(h, model),
           h.div.class('fileTools').children(
@@ -507,6 +511,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           typedT3Code: (code) => ReviewMessage.TypedT3Code({ code }),
           connectedT3: ReviewMessage.PressedConnectT3(),
           disconnectedT3: ReviewMessage.PressedDisconnectT3(),
+          typedFollowCode: (code) => ReviewMessage.TypedFollowCode({ code }),
+          turnedFollow: (isOn) => ReviewMessage.TurnedFollow({ isOn }),
           focusedFont: ReviewMessage.FocusedFont(),
           bases: model.bases,
           focusedBase: ReviewMessage.OpenedBases(),

@@ -5,6 +5,7 @@ import type { Connections } from '../../../reload/connections.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready, ReviewMessage } from '../../definition.ts';
+import { changeFollow, goToOpened } from './following.ts';
 import { ConnectT3, DisconnectT3, findT3 } from './hostT3.ts';
 
 const change = (model: Ready, changes: Partial<Ready['t3']>): Ready => ({
@@ -39,18 +40,33 @@ export const followingT3 = (
 
 /** Connects Lagotto to T3 in Settings. */
 export const connectingT3Updates = {
-  FoundT3: ReviewDefinition.update('FoundT3', ({ model }, { state, problem, work }) => {
+  FoundT3: ReviewDefinition.update('FoundT3', (context, { state, problem, work, follow }) => {
+    const { model } = context;
+
     if (model.state !== 'ready') {
       return model;
     }
 
     const { t3 } = model;
-    const isSame = t3.state === state && t3.fileProblem === problem;
+    const isKnown = t3.state === state && t3.fileProblem === problem;
+    const following = { state: follow?.state, fileProblem: follow?.problem };
+
+    const isFollowKnown =
+      t3.follow.state === following.state && t3.follow.fileProblem === following.fileProblem;
+
+    const isSame = isKnown && isFollowKnown && Equal.equals(model.work, work);
 
     // The answer comes every second, and is most often the same.
-    return isSame && Equal.equals(model.work, work)
+    const found = isSame
       ? model
-      : { ...change(model, { state, fileProblem: problem }), work };
+      : {
+          ...changeFollow(change(model, { state, fileProblem: problem }), following),
+          work,
+        };
+
+    const next = goToOpened(found, follow);
+
+    return next.model === model ? model : context.set(next.model).run(...next.run);
   }),
   TypedT3Code: ReviewDefinition.update('TypedT3Code', ({ model }, { code }) =>
     model.state === 'ready' ? change(model, { code }) : model,

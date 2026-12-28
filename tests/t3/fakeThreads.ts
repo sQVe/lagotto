@@ -8,6 +8,8 @@ export interface FakeThread {
   readonly relationship?: 'fork' | 'subagent';
   readonly delegatedFrom?: object;
   readonly settled?: boolean;
+  /** When the reader last opened it. */
+  readonly openedAt?: number;
 }
 
 /** One that T3 runs on. The first one is this one. */
@@ -110,3 +112,17 @@ export const threadTools = (
     ],
   ];
 };
+
+/** Lists the threads of this computer as T3 does for its own apps. */
+export const threadsForApps = ({ projects, threads }: FakeComputer): object => ({
+  schemaVersion: 2,
+  projects: projects.map(({ id, folder }) => ({ id, workspaceRoot: folder })),
+  threads: threads.map(({ id, project, status, branch, folder, openedAt }) => ({
+    id,
+    projectId: project,
+    status,
+    branch,
+    worktreePath: folder ?? null,
+    opens: openedAt === undefined ? null : { openedAt, score: 1, picks: [] },
+  })),
+});

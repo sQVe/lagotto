@@ -17,6 +17,7 @@ import { drawSniffingDog } from '../Logo.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
+import { aboutFollow } from '../settingsDialog/drawT3.ts';
 import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { describeProblem } from './choicesProblem.ts';
@@ -461,6 +462,26 @@ export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, '
           .children('Shows pushed work only');
 
   return h.div.class('goingOn').children(drawStatus(h, going), note);
+};
+
+/** Says that Lagotto does not follow T3 now, although the reader wants it to. */
+export const drawLost = (h: H, { t3 }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
+  const { state = 'never' } = t3.follow;
+
+  if (['never', 'off', 'on'].includes(state)) {
+    return null;
+  }
+
+  const open = button(
+    h,
+    'link',
+    ReviewMessage.RequestedSettings({ page: 't3', setting: 'followT3' }),
+  )
+    .class('lostT3')
+    .attrs(tip(aboutFollow[state]))
+    .children('Not following T3');
+
+  return h.div.class('goingOn').children(open);
 };
 
 /** Fills the place of the diff in a review without files. */

@@ -33,18 +33,20 @@ const Approval = Schema.Union([
 const nowhere = 'http://127.0.0.1:9/';
 
 /** All that the sign-in may do. */
-const readsOnly = 'orchestration:read';
+export const readsOnly = 'orchestration:read';
 
 const makeSecret = () => randomBytes(secretLength).toString('base64url');
 
-const cannotReach = new ReviewError({ message: 'Lagotto could not reach T3. Try again.' });
+export const cannotReach: ReviewError = new ReviewError({
+  message: 'Lagotto could not reach T3. Try again.',
+});
 
 export const cannotForget: ReviewError = new ReviewError({
   message:
     'T3 could not end a sign-in that Lagotto no longer has. It ends by itself within 30 days.',
 });
 
-const refusedCode = new ReviewError({
+export const refusedCode: ReviewError = new ReviewError({
   message: 'T3 did not take the code. Each one works once, so create a new one.',
 });
 
@@ -118,7 +120,7 @@ export const signOut = Effect.fn('signOut')(
 );
 
 /** T3 gives a code, or a link that ends in one. */
-const codeIn = (text: string) => {
+export const codeIn = (text: string): string => {
   const [, code] = /[#&?]token=([^&\s]+)/u.exec(text) ?? [];
 
   return code ?? text.trim();

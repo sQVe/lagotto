@@ -6,6 +6,7 @@ import { ReviewError } from '../../core/review.ts';
 import type { T3 } from '../../core/t3/t3.ts';
 import type { AwayBranch, FoundT3, PushedBranch } from '../../core/t3/work.ts';
 import { awayBranches } from './awayBranches.ts';
+import { openedHere } from './openedHere.ts';
 import { workFinder } from './workFinder.ts';
 
 type Away = ReturnType<typeof awayBranches>;
@@ -47,14 +48,22 @@ export const withT3 = ({
   readonly checkOut: (away: AwayBranch) => FromGit<string, ReviewError>;
   readonly connectT3: (asked: { readonly code: string }) => ReturnType<T3['connect']>;
   readonly disconnectT3: () => T3['disconnect'] | typeof withoutT3;
+  readonly followT3: (asked: {
+    readonly isOn: boolean;
+    readonly code?: string;
+  }) => ReturnType<T3['follow']> | typeof withoutT3;
 } => {
   const findWork = workFinder(t3, isAdded);
+  const findOpened = openedHere({ t3, opening, isAdded });
   const { take, checkOut, findNewer } = awayBranches({ opening, isAdded });
 
   return {
     take,
     checkOut,
-    findT3: ({ repositories }) => findWork(repositories),
+    findT3: ({ repositories }) =>
+      Effect.zipWith(findWork(repositories), findOpened, (found, open) => ({ ...found, ...open }), {
+        concurrent: true,
+      }),
     findPushed: (pushed, { client }) => {
       const root = rootOf(client.id);
 
@@ -62,5 +71,6 @@ export const withT3 = ({
     },
     connectT3: ({ code }) => t3?.connect(code) ?? withoutT3,
     disconnectT3: () => t3?.disconnect ?? withoutT3,
+    followT3: ({ isOn, code }) => t3?.follow(isOn, code) ?? withoutT3,
   };
 };

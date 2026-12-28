@@ -359,6 +359,47 @@ it.effect('saves marks before it removes the project on screen', () =>
   }),
 );
 
+it.effect('removes the project before it follows T3 to another one', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const folder = '/work/web/topic';
+
+    const opened = (at: number) =>
+      ReviewMessage.FoundT3({
+        state: 'on',
+        work: [],
+        follow: { state: 'on', opened: { folder, at } },
+      });
+
+    story
+      .send(opened(1))
+      .send(ReviewMessage.ToggledViewed({ index: 0 }))
+      .keepPending(SaveMarks)
+      .send(ReviewMessage.PickedRemove({ project: shop.folder }))
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
+      .keepPending(SaveMarks)
+      .send(opened(2))
+      .resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }))
+      .resolve(
+        RemoveProject,
+        ReviewMessage.RemovedProject({ project: shop.folder, reviews: [apiReview], now: 0 }),
+      )
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff())
+      .keepPending(ReadAgain)
+      .keepPending(WaitForRemoved)
+      .send(opened(2));
+
+    story
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff())
+      .expectExact(WaitForRemoved.make({}), ReadAgain.make({ version: 2, folder, leaves: true }))
+      .resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'Gone' }))
+      .resolve(LeaveRemoved, ReviewMessage.MovedFocus())
+      .resolve(WaitForRemoved, ReviewMessage.PassedRemoved());
+  }),
+);
+
 it.effect('offers Undo again when it did not work', () =>
   Effect.gen(function* () {
     const story = yield* start;

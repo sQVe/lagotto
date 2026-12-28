@@ -37,7 +37,8 @@ most a minute. Read a file again only when its size, times or place on the disk 
 during a rebase, because its files are half done.
 
 Another branch is another review, so name it instead of counting its files. A load stays the
-reader's choice, because the text must not change under someone who reads it.
+reader's choice, because the text must not change under someone who reads it. Opening a thread in T3
+is such a choice too, once the reader lets Lagotto follow it ([ADR 0052](./0052-t3-connection.md)).
 
 ## Consequences
 

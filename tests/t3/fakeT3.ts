@@ -7,7 +7,7 @@ import type { Scope } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { NetAddress } from 'effect/net';
 
-import { threadTools } from './fakeThreads.ts';
+import { threadsForApps, threadTools } from './fakeThreads.ts';
 import type { FakeComputer } from './fakeThreads.ts';
 
 export interface FakeT3 {
@@ -17,6 +17,8 @@ export interface FakeT3 {
   readonly tokens: Set<string>;
   /** The codes that the reader made in T3, which each work once. */
   readonly codes: Set<string>;
+  /** The sign-ins from a code that read what T3 has for its own apps. */
+  readonly appTokens: Set<string>;
   /** What a sign-in from a code may do, or nothing when T3 does not say. */
   approves: string | undefined;
   /** Where it runs, with what goes on there. */
@@ -91,6 +93,7 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       origin,
       tokens: new Set(),
       codes: new Set(),
+      appTokens: new Set(),
       approves: 'orchestration:read',
       computers: [{ name: 'desktop', projects: [], threads: [] }],
       read: [],
@@ -143,6 +146,25 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       });
     };
 
+    const exchangeCode = (asked: URLSearchParams) => {
+      const code = asked.get('subject_token') ?? '';
+
+      if (!t3.codes.delete(code)) {
+        return HttpServerResponse.jsonUnsafe({ code: 'auth_invalid' }, { status: 401 });
+      }
+
+      const token = 'app-' + code;
+
+      t3.appTokens.add(token);
+
+      return HttpServerResponse.jsonUnsafe({ access_token: token, scope: asked.get('scope') });
+    };
+
+    const answerApp = (token: string, protocol: string | undefined) =>
+      t3.appTokens.has(token) && protocol === '2' && t3.computers[0]
+        ? HttpServerResponse.jsonUnsafe(threadsForApps(t3.computers[0]))
+        : unauthorized;
+
     const answerCall = (text: string, token: string) => {
       const call = Option.getOrUndefined(decodeCall(text));
 
@@ -178,6 +200,8 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
         yield* t3.waits.get(String(about)) ?? Effect.void;
       }
 
+      const token = (request.headers['authorization'] ?? '').slice('Bearer '.length);
+
       const answers: Record<string, () => HttpServerResponse.HttpServerResponse> = {
         '/.well-known/oauth-authorization-server': () =>
           HttpServerResponse.jsonUnsafe({
@@ -194,8 +218,10 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
 
           return HttpServerResponse.empty();
         },
-        '/mcp': () =>
-          answerCall(text, (request.headers['authorization'] ?? '').slice('Bearer '.length)),
+        '/mcp': () => answerCall(text, token),
+        '/oauth/token': () => exchangeCode(new URLSearchParams(text)),
+        '/api/orchestration/shell': () =>
+          answerApp(token, request.headers['x-t3-orchestration-protocol']),
       };
 
       return t3.instead.get(pathname) ?? answers[pathname]?.() ?? notFound;

@@ -6,7 +6,7 @@ import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { ReadReview, RemoveProject, RestoreProject } from '../../host.ts';
 import { removeShown } from '../../versions/loading.ts';
-import { goTo } from '../switching/goTo.ts';
+import { goTo, openFolder } from '../switching/goTo.ts';
 
 type Repositories = Ready['repositories'];
 
@@ -77,7 +77,8 @@ export const removingUpdates = {
       settings: { ...model.settings, open: false },
     };
 
-    const { model: going, run } = goTo(closed, next.folder);
+    // The reader did not choose this one, so it does not hold against a thread in T3.
+    const { model: going, run } = openFolder(closed, next.folder);
 
     return context.set(going).run(...run, WaitForRemoved.make({}));
   }),

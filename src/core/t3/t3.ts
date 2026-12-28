@@ -7,6 +7,8 @@ import { savedFormat } from '../savedFile/format.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import { connectTo } from './mcp.ts';
+import { openedThreads, stillThere } from './opened.ts';
+import type { OpenedThreads } from './opened.ts';
 import { findServer } from './server.ts';
 import { cannotForget, signIn, signOut } from './signIn.ts';
 import { followThreads } from './threads.ts';
@@ -22,13 +24,21 @@ interface FoundThreads {
   readonly threads: readonly Thread[];
 }
 
+/** The parts of it that need nothing more to run. */
+interface Following {
+  readonly findOpened: Effect.Effect<Effect.Success<OpenedThreads['find']>>;
+  readonly follow: (...args: Parameters<OpenedThreads['turn']>) => Effect.Effect<void, ReviewError>;
+}
+
 interface Options {
   /** How long to wait between two looks at the threads of a computer, in milliseconds. */
   readonly pause?: number;
+  /** The shortest wait between two looks at what is open in T3, in milliseconds. */
+  readonly openedPause?: number;
 }
 
 /** The T3 on this computer, which the reader can let Lagotto read. */
-export interface T3 {
+export interface T3 extends Following {
   readonly find: Effect.Effect<FoundThreads>;
   /** Takes a code that the reader made in T3. */
   readonly connect: (code: string) => Effect.Effect<void, ReviewError>;
@@ -55,7 +65,7 @@ const finish = <A, E, R>(change: Effect.Effect<A, E, R>) =>
 
 export const makeT3 = Effect.fn('makeT3')(function* (
   dataFolder: string,
-  { pause = 3000 }: Options = {},
+  { pause = 3000, openedPause = 1000 }: Options = {},
 ): Effect.fn.Return<T3, never, Services> {
   const given = yield* Effect.context<Services>();
 
@@ -80,6 +90,8 @@ export const makeT3 = Effect.fn('makeT3')(function* (
       instead: 'stays apart from T3',
     },
   };
+
+  const opened = openedThreads(dataFolder, openedPause);
 
   /** What goes on in T3 with the sign-in that was last used. */
   let followed:
@@ -186,11 +198,20 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     const server = yield* findServer;
     const { token } = yield* change(({ disconnects = 0 }) => ({ disconnects: disconnects + 1 }));
 
+    // T3 has to hear of the first sign-in also when the second one cannot be forgotten.
+    const forgotten = yield* Effect.result(opened.forget);
+
     yield* forget(server, token);
+
+    const isFollowing = yield* Effect.fromResult(forgotten);
+
+    yield* isFollowing ? Effect.fail(stillThere) : Effect.void;
   });
 
   return {
     find: Effect.provideContext(find, services),
+    findOpened: Effect.provideContext(opened.find, services),
+    follow: (isOn, code) => Effect.provideContext(finish(opened.turn(isOn, code)), services),
     connect: (code) => Effect.provideContext(finish(connect(code)), services),
     disconnect: Effect.provideContext(finish(disconnect), services),
   };

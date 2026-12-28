@@ -114,6 +114,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
   letters:
     'single key, one key, disable hotkeys, disable shortcuts, turn off keys, speech input, dictation, voice control, accessibility, vim, wcag',
   t3: 'threads, agents, t3 code, link, integration, sign in, disconnect, working, idle, status',
+  followT3:
+    'open thread, same thread, sync, switch along, go along, track, mirror, t3 code, auto switch',
   hide: 'ignore files, exclude, glob, wildcard, gitignore, pattern, skip files, omit paths, filter out, hide extension, mask files',
 };
 

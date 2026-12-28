@@ -7,7 +7,7 @@ import type { Ready } from '../../definition.ts';
 import { CountLeft, FindBranches } from '../../host.ts';
 import { placeOfReader } from '../../versions/newer.ts';
 import { gettingStill } from './checkingOut.ts';
-import { goTo } from './goTo.ts';
+import { goTo, noteChoice } from './goTo.ts';
 
 const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
@@ -213,11 +213,15 @@ export const switchingUpdates = {
 
     return context.set(next.model).run(...next.run);
   }),
-  EnteredBranch: ReviewDefinition.update('EnteredBranch', ({ model }) =>
-    model.state === 'ready'
-      ? { ...model, switcher: { ...model.switcher, isEntered: true } }
-      : model,
-  ),
+  EnteredBranch: ReviewDefinition.update('EnteredBranch', (context) => {
+    const { model } = context;
+
+    return model.state === 'ready'
+      ? context
+          .set({ ...model, switcher: { ...model.switcher, isEntered: true } })
+          .run(...noteChoice(model))
+      : model;
+  }),
   FoundBranches: ReviewDefinition.update('FoundBranches', (context, { repository, found }) => {
     const { model } = context;
 

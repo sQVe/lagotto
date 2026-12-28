@@ -1,7 +1,7 @@
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { CheckOut } from '../connectingT3/hostT3.ts';
-import { goTo } from './goTo.ts';
+import { goTo, noteChoice } from './goTo.ts';
 
 /** What is on its way, without what failed. */
 export const gettingStill = (
@@ -25,7 +25,7 @@ export const checkingOutUpdates = {
 
     return context
       .set({ ...model, switcher: { ...model.switcher, checkingOut } })
-      .run(CheckOut.make(away));
+      .run(CheckOut.make(away), ...noteChoice(model));
   }),
   CheckedOut: ReviewDefinition.update('CheckedOut', (context, { folder }) => {
     const { model } = context;

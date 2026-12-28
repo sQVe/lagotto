@@ -56,6 +56,22 @@ both: load them. A load then fetches them and moves the branch forward before it
 are edits or commits here that the pushed branch lacks, change nothing, say why and load what is
 here. Never merge or rebase, also not after a push that replaced commits.
 
+Follow the thread that is open in T3 when the reader turns that on, because looking up a branch by
+its name is the work that this connection takes away. T3 saves when each thread was last opened, but
+gives that to its own apps alone, and refuses the sign-in of other programs there. So the reader
+pastes a second code, because each one works once. Lagotto trades it for a second sign-in, which can
+only read whatever the code allows, and keeps it apart from the first one. Only this computer is
+followed, because the others would each need a code and an address.
+
+Go to a thread only when it was opened after the one before, so a branch that the reader picks in
+Lagotto stays until they open another thread. What was open before Lagotto started does not count.
+Go at once, also in the middle of a review. The reader is in T3 then, and what they wrote is saved.
+Stay when that cannot be saved. Never go to a project that they do not have in Lagotto, which could
+start its programs.
+
+Ask for that list every second, and less often when it takes long. When T3 answers in another way
+than Lagotto knows, stop following and say so beside the branch. The rest does not depend on it.
+
 Without T3, reviews work as before. Only Settings says what is wrong.
 
 Lagotto has no system for extensions. T3 is the only program of its kind here, so the shape of one
@@ -64,6 +80,15 @@ would be a guess. The code for T3 is one module instead.
 ## Consequences
 
 A sign-in lasts 30 days. After that, the reader connects again.
+
+T3 lets no program end the second sign-in. After a disconnect, the reader has to revoke it in T3, or
+it ends after 30 days. Lagotto forgets it either way, and says so.
+
+T3 lists only the 25 threads that were settled last, so opening an older one does nothing. The whole
+list would grow without end, and is asked for every second.
+
+Following can break with any update of T3. Every part of Lagotto that asks for the list is in one
+file for that reason.
 
 Other programs of the reader can open the file with the sign-in, as they can with that of most
 command line tools. All it allows is reading threads.
@@ -79,6 +104,10 @@ MCP cannot tell what is on the disk of another computer, such as edits or commit
 pushed.
 
 ## Alternatives considered
+
+Following could use the tools for other programs instead, once T3 says there when a thread was
+opened. That needs a change in T3. The title of its window names the thread, but titles are not
+unique, and each desktop gives them in its own way.
 
 T3's own app gets each change at once over an internal connection. That one is private, can change
 with every update, and needs a connection to each computer.

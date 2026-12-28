@@ -197,6 +197,22 @@ export const isListed = (known: Known, folder: string): FromGit<boolean> =>
     worktrees.some((worktree) => worktree.folder === folder),
   );
 
+/** The repository that lists a folder as a worktree, if it is one that Git may start programs in. */
+export const findListed = Effect.fn('findListed')(function* <R>(
+  folder: string,
+  isTrusted: (repository: string) => Effect.Effect<boolean, never, R>,
+) {
+  const repository = yield* readRepository(folder);
+
+  if (!(yield* isTrusted(repository))) {
+    return undefined;
+  }
+
+  const known = { repository, opened: new Set([folder]) };
+
+  return (yield* isListed(known, folder)) ? repository : undefined;
+});
+
 const readBranches = Effect.fn('readBranches')(function* (repository: string, defaultRef: string) {
   const fields = ['refname', 'committerdate:unix', 'upstream', 'upstream:track'];
   const format = '--format=' + fields.map((field) => '%(' + field + ')').join('%00');

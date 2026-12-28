@@ -1,7 +1,7 @@
-import { Effect, Layer, Schema } from 'effect';
+import { Clock, Effect, Layer, Schema } from 'effect';
 import { Command } from 'effect/ui';
 
-import { AwayBranch } from '../../../../core/t3/work.ts';
+import { AwayBranch, FollowT3 as Asked } from '../../../../core/t3/work.ts';
 import { Connections } from '../../../reload/connections.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { explain } from '../../host.ts';
@@ -80,5 +80,44 @@ export class CheckOut extends Command.Service<CheckOut>()('lagotto/ui/CheckOut',
   );
 }
 
+/** Turns following on or off. A code is traded in first. */
+export class FollowT3 extends Command.Service<FollowT3>()('lagotto/ui/FollowT3', {
+  args: Asked.fields,
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { apart } = yield* Connections;
+
+      return (asked) =>
+        apart((client) => client.followT3(asked)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.AnsweredFollow({ isOn: asked.isOn }),
+            onFailure: (error) => ReviewMessage.AnsweredFollow({ problem: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+/** Notes when the reader went to a branch, after which an earlier thread in T3 does not count. */
+export class NoteChoice extends Command.Service<NoteChoice>()('lagotto/ui/NoteChoice', {
+  args: {},
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.map(Clock.currentTimeMillis, (at) => ReviewMessage.WentByHand({ at })),
+    ),
+  );
+}
+
 /** What the connection to T3 needs from the host. */
-export const t3Layer = Layer.mergeAll(ConnectT3.layer, DisconnectT3.layer, CheckOut.layer);
+export const t3Layer = Layer.mergeAll(
+  ConnectT3.layer,
+  DisconnectT3.layer,
+  CheckOut.layer,
+  FollowT3.layer,
+  NoteChoice.layer,
+);

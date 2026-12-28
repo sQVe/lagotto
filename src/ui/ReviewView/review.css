@@ -142,6 +142,15 @@
   -webkit-app-region: no-drag;
 }
 
+.lostT3 {
+  justify-self: start;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 400;
+  -webkit-app-region: no-drag;
+}
+
 .base {
   overflow: hidden;
   text-overflow: ellipsis;

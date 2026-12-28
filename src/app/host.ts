@@ -444,13 +444,18 @@ export const host = Effect.fn('host')(function* (
   const isAdded = (repository: string) =>
     opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
 
+  /** Reading a review of a project that the reader removed would bring that back. */
+  const isInUse = Effect.fnUntraced(function* (repository: string) {
+    return !(yield* choices.removed).includes(repository) && (yield* isAdded(repository));
+  });
+
   const findBranches = branchLists({ opening, visits, comments, isAdded });
   const rootOf = (client: number) => sessions.get(client)?.loaded.review.root;
 
   const { take, ...asksOfT3 } = withT3({
     t3,
     opening,
-    isAdded,
+    isAdded: isInUse,
     rootOf,
   });
 
