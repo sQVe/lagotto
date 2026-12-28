@@ -22,6 +22,8 @@ export const openProjectName = 'Open project…';
 
 export const projectSettingsName = 'Project settings';
 
+export const removeProjectName = 'Remove from Lagotto';
+
 export const copyBranchName = 'Copy branch name';
 export const baseName = 'Compare with another branch';
 export const besideWidthName = 'Resize diff';

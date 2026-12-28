@@ -50,6 +50,7 @@ export const drawActionMenu = (
       CommentedSelection: () => ReviewMessage.RequestedComment(),
       PickedProjectSettings: ({ folder }) =>
         ReviewMessage.RequestedSettings({ page: 'projects', project: folder }),
+      PickedRemoveProject: ({ folder }) => ReviewMessage.PickedRemove({ project: folder }),
       OpenedMenu: () => ReviewMessage.CompletedNotice(),
       StartedCopy: () => ReviewMessage.CompletedNotice(),
       FailedCopy: () => ReviewMessage.FailedCopy(),

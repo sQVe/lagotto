@@ -95,7 +95,7 @@ it.effect.each(['/.git', '/.bare'])('the menu of a project in the root copies %s
   }),
 );
 
-it.effect('the menu of a project copies where it is, and leads to its settings', () =>
+it.effect('the menu of a project copies where it is, leads to its settings and removes it', () =>
   Effect.gen(function* () {
     const folder = '/code/shop/.git';
     const story = yield* Story.make(ActionMenu, props);
@@ -108,6 +108,8 @@ it.effect('the menu of a project copies where it is, and leads to its settings',
     story.resolve(CopyText, ActionMenuMessage.CopiedText());
     story.send(ActionMenuMessage.PickedAction({ action: 'projectSettings' }));
     story.emitted({ _tag: 'PickedProjectSettings', folder });
+    story.send(ActionMenuMessage.PickedAction({ action: 'removeProject' }));
+    story.emitted({ _tag: 'PickedRemoveProject', folder });
   }),
 );
 

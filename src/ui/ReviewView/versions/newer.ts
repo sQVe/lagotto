@@ -243,6 +243,7 @@ export const showNewer = (
       'choicesProblem',
       'settingsProblem',
       'settings',
+      'removed',
       'lacksFont',
       'fonts',
       'drawn',

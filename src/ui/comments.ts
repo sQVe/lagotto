@@ -3,7 +3,7 @@ import type { Html } from 'effect/ui/html';
 import { addInOrder } from '../core/comments/order.ts';
 import { noFile } from '../core/review.ts';
 import type { Comment, Comments, ConfirmedComment, ShownComment } from '../core/review.ts';
-import { button } from '../kit/controls/button.ts';
+import { undoNotice } from '../kit/controls/undoNotice.ts';
 import { plural } from '../kit/plural.ts';
 
 type Shown = typeof ShownComment.Type;
@@ -243,13 +243,5 @@ export const drawDeleted = <M>(
 ): Html.Element<M, never, Html.Events, HTMLDivElement, 'div'> | null => {
   const deleted = count === 1 ? 'Comment' : plural(count, 'comment');
 
-  return count === 0
-    ? null
-    : h.div
-        .class('alert', 'calm')
-        .children(
-          h.p.attr('role', 'status').children(deleted + ' deleted.'),
-          button(h, 'small', messages.undo).children('Undo'),
-          button(h, 'small', messages.close).children('Close'),
-        );
+  return count === 0 ? null : undoNotice(h, deleted + ' deleted.', messages);
 };

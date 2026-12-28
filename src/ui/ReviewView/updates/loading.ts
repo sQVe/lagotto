@@ -3,7 +3,7 @@ import { Schema, Struct } from 'effect';
 import { FoundChanges } from '../../../core/review.ts';
 import { sayNews } from '../../reload/announce.ts';
 import { hasNews } from '../../reload/loadButton.ts';
-import { FocusDiff, KeepFocus, WaitForNotice } from '../browser.ts';
+import { FocusDiff, KeepFocus, LeaveRemoved, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { ReadReview, UseVersion } from '../host.ts';
@@ -17,7 +17,7 @@ const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
 
 /** Ends a load, or a try to load, for good. */
 export const withoutPick = (load: Ready['load']): Ready['load'] => ({
-  ...Struct.omit(stayHere(load), ['base']),
+  ...Struct.omit(stayHere(load), ['base', 'start']),
   step: 'none',
 });
 
@@ -138,6 +138,15 @@ export const loadingUpdates = {
 
     if (!isAwaited) {
       return model;
+    }
+
+    // The review on screen is of a project that is no longer there.
+    if (model.load.start) {
+      const { removed } = model;
+
+      return context
+        .set({ state: 'empty', ...model.load.start, problem: message, removed })
+        .run(LeaveRemoved.make({}));
     }
 
     const next = { ...model, load: withoutPick(model.load), loadProblem: message, reached: '' };

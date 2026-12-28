@@ -38,7 +38,7 @@ import { branchLists } from './branchLists.ts';
 import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
-import { openedLast } from './openedLast.ts';
+import { openedLast, withoutRemoved } from './openedLast.ts';
 import { openings } from './openings.ts';
 import { matchSteps, compareMarks, markedFile, readQueue, renamedFiles } from './reviewMarks.ts';
 import { openSinceView } from './since/view.ts';
@@ -475,7 +475,8 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
-  const opening = openings(root, visits);
+  const listedVisits = withoutRemoved(visits, choices);
+  const opening = openings(root, listedVisits, choices.removed);
   const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -658,7 +659,7 @@ export const host = Effect.fn('host')(function* (
 
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
-    findOpened: () => openedLast({ opening, visits, home: folders.home }),
+    findOpened: () => openedLast({ opening, visits: listedVisits, home: folders.home }),
     readReview: ({ folder, base: picked, previous }, { client }) => {
       const { ask, save } = askFor(picked);
 
@@ -701,6 +702,7 @@ export const host = Effect.fn('host')(function* (
         (found) => found ?? null,
       ),
     readChoices: (_, { client }) => choices.read(sessions.get(client.id)?.review.repository),
+    setRemoved: ({ repository, isRemoved }) => choices.setRemoved(repository, isRemoved),
     saveChoices: ({ changes }, { client }) =>
       choices.save(changes, sessions.get(client.id)?.review.repository),
     saveMarks: ({ marks, places = [] }, { client }) => {

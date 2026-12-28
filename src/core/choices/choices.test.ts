@@ -19,6 +19,7 @@ test.for([
   ['{"version":6,"hideWhitespace":false}', { hideWhitespace: false }],
   ['{"version":6,"hidden":{"/a/.git":"*.snap"}}', { hidden: { '/a/.git': '*.snap' } }],
   ['{"version":7,"hideEverywhere":"*.snap"}', { hideEverywhere: '*.snap' }],
+  ['{"version":9,"opened":["/a/.git"]}', { opened: ['/a/.git'] }],
   [
     '{"version":6,"grouping":"kind","markdown":"source","layout":"split","filesWidth":320}',
     { grouping: 'kind', markdown: 'source', layout: 'split', filesWidth: 320 },
@@ -42,7 +43,8 @@ test.for([
   ['{"version":4,"grouping":"kind"}', 'retired'],
   ['{"version":6,"sidebar":"yes"}', 'damaged'],
   ['{"version":8,"opened":[]}', 'damaged'],
-  ['{"version":10,"tabs":4}', 'newer'],
+  ['{"version":9,"removed":[]}', 'damaged'],
+  ['{"version":11,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(parseChoices(text)).toEqual({ state });
 });
@@ -58,6 +60,7 @@ test('reads back what it writes', () => {
     filesWidth: 320,
     hidden: { '/a/.git': '*.snap, docs/' },
     opened: ['/a/.git', '/b/.git'],
+    removed: ['/b/.git'],
     hideEverywhere: 'dist/',
     font: 'My "best" font',
     textSize: 24,

@@ -2,6 +2,7 @@ import { Clock, Effect, Option } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import type { savedChoices } from '../core/choices/file.ts';
 import { nameRepository } from '../core/choices/repositories.ts';
 import { isStillIn, readName, readState } from '../core/git/worktrees/worktrees.ts';
 import type { savedReviews } from '../core/openedReviews.ts';
@@ -63,6 +64,7 @@ const describe = Effect.fn('describe')(function* (visit: Visit, home: string | u
     project: nameRepository(repository, home),
     opened,
     isOutdated: branch === visit.branch && !isSame,
+    ...(branch !== visit.branch && { isMoved: true as const }),
   };
 });
 
@@ -103,3 +105,16 @@ export const openedLast = ({
 
     return { reviews: reviews.flat(), now: yield* Clock.currentTimeMillis };
   });
+
+/** The visits without those of a repository that the reader removed, to choose what opens. */
+export const withoutRemoved = (
+  visits: Pick<ReturnType<typeof savedReviews>, 'read'>,
+  choices: Pick<ReturnType<typeof savedChoices>, 'removed'>,
+): Pick<ReturnType<typeof savedReviews>, 'read'> => ({
+  read: Effect.gen(function* () {
+    const [read, removed] = yield* Effect.all([visits.read, choices.removed]);
+    const latest = read.latest.filter(({ repository }) => !removed.includes(repository));
+
+    return { ...read, latest };
+  }),
+});

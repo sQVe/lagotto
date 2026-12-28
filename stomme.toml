@@ -325,6 +325,10 @@ imports = []
 path = "src/kit/controls/switch.ts"
 imports = []
 
+[modules."kit/controls/undoNotice"]
+path = "src/kit/controls/undoNotice.ts"
+imports = ["kit/controls/button"]
+
 [modules."kit/icons"]
 path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
@@ -1306,6 +1310,7 @@ imports = [
   "kit/FileTree",
   "kit/controls/button",
   "kit/controls/resizer",
+  "kit/controls/undoNotice",
   "kit/icons",
   "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
@@ -1393,7 +1398,7 @@ imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
 
 [modules."ui/comments"]
 path = "src/ui/comments.ts"
-imports = ["core/comments", "core/review", "kit/controls/button", "kit/plural"]
+imports = ["core/comments", "core/review", "kit/controls/undoNotice", "kit/plural"]
 
 [modules."ui/fileSelection"]
 path = "src/ui/fileSelection.ts"

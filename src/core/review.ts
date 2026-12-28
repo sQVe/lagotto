@@ -613,6 +613,8 @@ export const OpenedLast = Schema.Struct({
       opened: Schema.Finite,
       /** Whether it changed since. */
       isOutdated: Schema.Boolean,
+      /** Whether another branch is checked out there now. */
+      isMoved: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
   now: Schema.Finite,
@@ -724,6 +726,11 @@ export class Reviews extends RpcGroup.make(
       problem: Schema.optionalKey(Schema.String),
       settingsProblem: Schema.optionalKey(Schema.String),
     }),
+  }),
+  /** Takes a project off the list, or puts it back. Its marks, comments and choices stay. */
+  Rpc.make('setRemoved', {
+    payload: { repository: Schema.String, isRemoved: Schema.Boolean },
+    error: ReviewError,
   }),
   Rpc.make('saveChoices', { payload: { changes: ChoiceChanges }, error: ReviewError }),
   Rpc.make('readBase', {

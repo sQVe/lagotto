@@ -23,6 +23,7 @@ import {
   changesToSave,
   copiedComments,
   PlaceToCopy,
+  Removed,
   ReviewMessage,
 } from './definition.ts';
 import { nameTime } from './versions/nameTime.ts';
@@ -215,6 +216,59 @@ export class FindProject extends Command.Service<FindProject>()('lagotto/ui/Find
             onFailure: (error) => ReviewMessage.FailedProject({ message: explain(error) }),
           }),
         );
+    }),
+  );
+}
+
+/** Takes a project off the list, and then finds the reviews that are left to go to. */
+export class RemoveProject extends Command.Service<RemoveProject>()('lagotto/ui/RemoveProject', {
+  args: { project: Schema.String },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { apart } = yield* Connections;
+
+      const remove = Effect.fnUntraced(function* (client: Client, repository: string) {
+        yield* client.setRemoved({ repository, isRemoved: true });
+
+        // It is off the list by now, so the start page has to do without these.
+        return yield* client
+          .findOpened()
+          .pipe(Effect.orElseSucceed(() => ({ reviews: [], now: 0 })));
+      });
+
+      return ({ project }) =>
+        apart((client) => remove(client, project)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (found) => ReviewMessage.RemovedProject({ project, ...found }),
+            onFailure: (error) => ReviewMessage.FailedRemoval({ message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class RestoreProject extends Command.Service<RestoreProject>()('lagotto/ui/RestoreProject', {
+  args: { removed: Removed },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { apart } = yield* Connections;
+
+      return ({ removed }) => {
+        const asked = { repository: removed.project.folder, isRemoved: false };
+
+        return apart((client) => client.setRemoved(asked)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.RestoredProject({ removed }),
+            onFailure: (error) => ReviewMessage.FailedRemoval({ message: explain(error) }),
+          }),
+        );
+      };
     }),
   );
 }
@@ -705,6 +759,8 @@ export const hostLayer = Layer.mergeAll(
   FindBranches.layer,
   CountLeft.layer,
   FindProject.layer,
+  RemoveProject.layer,
+  RestoreProject.layer,
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,

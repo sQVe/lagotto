@@ -47,6 +47,7 @@ import { drawActionMenu } from './drawActionMenu.ts';
 import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
 import {
   drawAlerts,
+  drawRemoved,
   drawBase,
   drawEmpty,
   drawHeading,
@@ -79,8 +80,9 @@ import { copyingUpdates, passingOf } from './updates/copying/copying.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { namingUpdates, shownName } from './updates/naming.ts';
-import { openingProjectUpdates } from './updates/openingProject.ts';
 import { belongingIn, openingUnchangedUpdates, relatesOf } from './updates/openingUnchanged.ts';
+import { openingProjectUpdates } from './updates/projects/openingProject.ts';
+import { removingUpdates } from './updates/projects/removing.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { enteringOf, searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
@@ -171,6 +173,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...sinceUpdates,
     ...switchingUpdates,
     ...openingProjectUpdates,
+    ...removingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
     ...namingUpdates,
@@ -477,6 +480,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           turnedQuiet: ReviewMessage.TurnedQuiet(),
           openedProject: requestProject(h.props),
           rightClick: menu.inSwitcher,
+          notice: drawRemoved(h, model, 'switcher'),
         }),
         settingsDialog(h, {
           ...model.settings,
@@ -491,6 +495,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           openedProject: requestProject(h.props),
           focusedFont: ReviewMessage.FocusedFont(),
           repositories: model.repositories,
+          notice: drawRemoved(h, model, 'settings'),
+          removed: (folder) => ReviewMessage.PickedRemove({ project: folder }),
           pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),
           pickedScope: (scope) => ReviewMessage.PickedScope({ scope }),
           changed: (changes) => ReviewMessage.PickedChoices({ changes }),

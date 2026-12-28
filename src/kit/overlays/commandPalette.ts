@@ -74,6 +74,8 @@ interface Palette<M> {
   readonly back: M | undefined;
   /** The window's right-click menu, which nobody can use outside an open dialog. */
   readonly rightClick?: View.Node<M> | null;
+  /** What just happened, below the list. */
+  readonly notice?: View.Input<M>;
 }
 
 // Every row is in the page, so a review of thousands of files would open slowly.
@@ -296,7 +298,9 @@ export const commandPalette = <M>(
   const content = palette.drawn ? search() : null;
   const hints = palette.drawn ? footer() : null;
 
-  return dialog(h, palette)
-    .class('palette')
-    .children(content, hints, palette.rightClick ?? null);
+  const { notice = null, rightClick = null } = palette;
+
+  const said = notice === null ? null : h.div.class('paletteNotice').children(notice);
+
+  return dialog(h, palette).class('palette').children(content, said, hints, rightClick);
 };

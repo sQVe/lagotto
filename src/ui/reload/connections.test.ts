@@ -116,3 +116,23 @@ it.effect('closes a version that was read after a later one opened', () =>
     expect(listOpen()).toEqual([0, 2]);
   }).pipe(Effect.scoped),
 );
+
+it.effect('begins again with the first version, which the end of the older one leaves open', () =>
+  Effect.gen(function* () {
+    const { connections, listOpen } = yield* prepare();
+
+    yield* connections.open(0, Effect.succeed);
+    yield* connections.use(0);
+    yield* connections.open(1, Effect.succeed);
+    yield* connections.use(1);
+
+    const again = yield* connections.open(0, Effect.succeed);
+
+    yield* connections.use(0);
+    expect(listOpen()).toEqual([1, 2]);
+
+    yield* TestClock.adjust('35 seconds');
+    expect(listOpen()).toEqual([2]);
+    expect(yield* connections.current).toBe(again);
+  }).pipe(Effect.scoped),
+);

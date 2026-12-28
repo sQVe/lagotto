@@ -15,6 +15,7 @@ import {
   keysOf,
   onlyName,
   projectSettingsName,
+  removeProjectName,
 } from './commands.ts';
 import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
@@ -81,6 +82,7 @@ const Events = UiSchema.TaggedEnum({
   FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
   PickedProjectSettings: { folder: Schema.String },
+  PickedRemoveProject: { folder: Schema.String },
   /** Copies what is selected beside the diff. */
   CopiedBeside: {},
   CopiedPlace: {},
@@ -378,6 +380,7 @@ const asideActions = (index: number) => {
 const projectActions = [
   { actions: [{ value: 'projectSettings', label: projectSettingsName + '…' }] },
   { actions: [{ value: 'projectPath', label: 'Copy folder path' }] },
+  { actions: [{ value: 'removeProject', label: removeProjectName }] },
 ];
 
 const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>
@@ -510,6 +513,8 @@ export const ActionMenu = Html.component({
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
         case 'projectSettings':
           return context.emit(Events.PickedProjectSettings({ folder: path }));
+        case 'removeProject':
+          return context.emit(Events.PickedRemoveProject({ folder: path }));
         case 'putBack':
           return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
         default:

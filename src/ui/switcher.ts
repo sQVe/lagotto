@@ -34,6 +34,8 @@ interface SwitcherDialog<M> extends Place {
   /** Asks for a folder, where that can be done. */
   readonly openedProject?: M | undefined;
   readonly rightClick: View.Node<M> | null;
+  /** What just happened to a project. */
+  readonly notice: View.Input<M>;
 }
 
 type Listing = Pick<
@@ -608,6 +610,7 @@ export const switcherDialog = <M>(
     turnedQuiet,
     openedProject,
     rightClick,
+    notice,
     ...state
   }: typeof Switcher.Type & SwitcherDialog<M>,
 ): Html.Element<M, never, Html.EventsOf<'dialog'>, HTMLDialogElement, 'dialog'> => {
@@ -635,5 +638,6 @@ export const switcherDialog = <M>(
     closed,
     back: undefined,
     rightClick,
+    notice,
   });
 };

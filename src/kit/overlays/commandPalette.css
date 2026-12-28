@@ -216,3 +216,12 @@
   color: var(--color-text-quiet);
   text-align: center;
 }
+
+.paletteNotice {
+  padding: 0 var(--space-5) var(--space-3);
+
+  /* Undo and Close stay together at the end. */
+  > .alert > p {
+    flex: 1;
+  }
+}

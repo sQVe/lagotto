@@ -6,13 +6,19 @@ import type { Ready } from './definition.ts';
 
 type FileProblems = Pick<Ready, 'choicesProblem' | 'settingsProblem'>;
 
-/** What is wrong with the choices. A file that cannot be used can also be why a save failed. */
+/**
+ * What is wrong with the choices. A file that cannot be used can also be why a save failed. Settings
+ * covers the page, so there it also says why a load, or a removal, did not go on.
+ */
 export const describeProblem = ({
   problem,
   choicesProblem,
   settingsProblem,
-}: FileProblems & Pick<Ready, 'problem'>): string | undefined => {
-  const problems = new Set([choicesProblem, settingsProblem, problem]);
+  loadProblem,
+}: FileProblems & Pick<Ready, 'problem'> & Partial<Pick<Ready, 'loadProblem'>>):
+  | string
+  | undefined => {
+  const problems = new Set([loadProblem, choicesProblem, settingsProblem, problem]);
 
   problems.delete(undefined);
 
