@@ -77,14 +77,14 @@ const prepare = async ({ selected = [{}], viewed = false }: Given = {}) => {
     },
     selected: () => now.selected as never,
     current: () => now.stop,
-    stops: { numberOf: ({ row }) => row },
+    stops: { again: ({ row }) => (row === now.stop.row ? now.stop : stopAt(row)) },
     aboutHere: () => Promise.resolve({ first: { block: {}, row: 0 } } as never),
     noteName: () => false,
     depthOf: () => 0,
     rowHeight: () => 0,
     scrollPosition: () => 0,
     physicalScrollTop: () => 0,
-    mark: (stop) => marked.push(stop),
+    presses: () => ({ pressButton: (stop) => marked.push(stop) }),
     comment: () => {},
   });
 

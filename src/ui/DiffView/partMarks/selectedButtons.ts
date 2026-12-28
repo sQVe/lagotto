@@ -22,7 +22,7 @@ interface Context {
   readonly selected: () => readonly Selected[];
   /** The current change, when some of it is on screen. */
   readonly current: () => Stop | undefined;
-  readonly stops: Pick<StopList, 'numberOf'>;
+  readonly stops: Pick<StopList, 'again'>;
   /** Where a comment on what is selected would start, or one on the current change. */
   readonly aboutHere: () => Promise<Place | undefined>;
   /** Remembers the name that was clicked or selected, and says whether there is one. */
@@ -31,8 +31,10 @@ interface Context {
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly physicalScrollTop: () => number;
-  /** Marks what is selected, or the change that was clicked. */
-  readonly mark: (stop: Stop | undefined) => void;
+  readonly presses: () => {
+    /** Marks a change that was clicked, or without one what is selected. */
+    readonly pressButton: (stop: Stop | undefined) => void;
+  };
   readonly comment: () => void;
 }
 
@@ -75,21 +77,20 @@ export const selectedButtons = ({
   rowHeight,
   scrollPosition,
   physicalScrollTop,
-  mark,
+  presses,
   comment,
 }: Context): SelectedButtons => {
-  /** The change whose edge was clicked. New heights make its stop anew, but not its number. */
-  let opened: { readonly index: number; readonly change: number } | undefined;
+  /** The change whose edge was clicked, as it was then. Marks can part it or join it with others. */
+  let opened: Stop | undefined;
 
   const clickedStop = () => {
-    const stop = opened && current();
-    const isSame = stop?.block.index === opened?.index;
+    const stop = opened && stops.again(opened);
 
-    return stop && isSame && stops.numberOf(stop) === opened?.change ? stop : undefined;
+    return stop && stop === current() ? stop : undefined;
   };
 
   const marking = markButton(() => {
-    mark(clickedStop());
+    presses().pressButton(clickedStop());
     // The button goes away with the focus, and the keys that scroll need it.
     node.focus({ preventScroll: true });
   });
@@ -262,7 +263,7 @@ export const selectedButtons = ({
   };
 
   const open = (stop: Stop) => {
-    opened = { index: stop.block.index, change: stops.numberOf(stop) };
+    opened = stop;
     show();
   };
 

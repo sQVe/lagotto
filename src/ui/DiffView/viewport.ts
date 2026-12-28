@@ -144,7 +144,9 @@ export const viewport = (
     (part) => placeOfPart(laid.plan.blocks, part),
     report.copying,
     report.offering,
-    () => buttons.show(),
+    () => {
+      buttons.show();
+    },
     (event) => {
       const stop = pointed.edgeAt(event);
 
@@ -383,7 +385,7 @@ export const viewport = (
     aboutHere: subjects.aboutHere,
     noteName: names.note,
     depthOf: depths.depthOf,
-    mark: (stop) => presses.pressButton(stop),
+    presses: () => presses,
     comment: report.pressedComment,
   });
 
@@ -597,9 +599,8 @@ export const viewport = (
     ...place,
     pointed,
     light: selecting.light,
-    pickFile: move.pick,
-    pickStop: (stop) => move.toChange(stop.block.index, stops.numberAt(stop), false),
-    openButtons: buttons.open,
+    move,
+    buttons,
   });
 
   watchHeaders(root, signal, (index) => {

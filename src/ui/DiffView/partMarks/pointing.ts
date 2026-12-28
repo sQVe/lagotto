@@ -1,10 +1,12 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
+import type { StopList } from '../layout/stopList.ts';
 import { firstStop } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
 import { emptyCell, numberAt, numberCell } from '../selection/codeRange.ts';
 import type { Hunk } from '../selection/picks.ts';
 import type { PartMarks } from './partMarks.ts';
+import type { SelectedButtons } from './selectedButtons.ts';
 
 interface Context {
   readonly mounted: MountedBlocks;
@@ -20,11 +22,13 @@ interface Watched {
   readonly pointed: PointedChange;
   readonly marks: Pick<PartMarks, 'hunkOf'>;
   readonly light: (hunk: Hunk | undefined) => void;
-  /** Makes a file the current one without going there. */
-  readonly pickFile: (index: number) => void;
-  readonly pickStop: (stop: Stop) => void;
-  /** Shows the buttons of a change whose edge was clicked. */
-  readonly openButtons: (stop: Stop) => void;
+  readonly move: {
+    /** Makes a file the current one without going there. */
+    readonly pick: (index: number) => void;
+    readonly toChange: (index: number, change: number, go: boolean) => void;
+  };
+  readonly stops: Pick<StopList, 'numberAt'>;
+  readonly buttons: Pick<SelectedButtons, 'open'>;
 }
 
 /** Finds the change that the pointer is at. */
@@ -117,9 +121,9 @@ export const watchPointer = ({
   pointed: { changeAt, edgeAt },
   marks,
   light,
-  pickFile,
-  pickStop,
-  openButtons,
+  move,
+  stops,
+  buttons,
 }: Watched): void => {
   let pointed: Stop | HTMLElement | undefined;
 
@@ -175,7 +179,7 @@ export const watchPointer = ({
   }
 
   const pressAt = (item: Mounted, event: PointerEvent) => {
-    pickFile(item.block.index);
+    move.pick(item.block.index);
 
     const stop = changeAt(item, event);
 
@@ -185,10 +189,10 @@ export const watchPointer = ({
 
     const selects = event.ctrlKey || event.metaKey || event.shiftKey;
 
-    pickStop(stop);
+    move.toChange(stop.block.index, stops.numberAt(stop), false);
 
     if (!selects && edgeAt(event)) {
-      openButtons(stop);
+      buttons.open(stop);
     }
   };
 

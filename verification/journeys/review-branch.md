@@ -906,12 +906,12 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    number and expect only its line to light up. Click the edge and expect the frame there, the
    colors of the change as before, nothing selected and the two buttons at its first line. Expect
    “Mark change as viewed” on the check. Scroll, and expect the buttons to stay with the change for
-   as long as it is the current one and some of it is on screen. Expect them gone after Escape, J,
-   C, Space and a click in the code. With files selected too, expect the first Escape to keep them.
-   Click the edge of a viewed change and press the check, and expect the mark gone. Do the same with
-   Space. In a viewed file, expect that to leave only this change. Ctrl+click the edge and copy.
-   Expect the new version, or the old one when the change only removes lines. Drag the sidebar by
-   its own edge and expect that to work as before.
+   as long as it is the current one and some of it is on screen. A change of layout can take them
+   away. Expect them gone after Escape, J, C, Space and a click in the code. With files selected
+   too, expect the first Escape to keep them. Click the edge of a viewed change and press the check,
+   and expect the mark gone. Do the same with Space. In a viewed file, expect that to leave only
+   this change. Ctrl+click the edge and copy. Expect the new version, or the old one when the change
+   only removes lines. Drag the sidebar by its own edge and expect that to work as before.
 5. Click a line number and expect the whole line selected, also a blank one. Click it again and
    expect nothing selected. Select it, then drag from it and expect the lines on the way selected.
    Click another with Shift and expect every line between, also upwards. Drag down the numbers,
