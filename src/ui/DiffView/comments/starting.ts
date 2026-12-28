@@ -25,6 +25,12 @@ interface Context {
 }
 
 interface Actions extends Context {
+  readonly subjects: Context['subjects'] & Pick<ReturnType<typeof commentSubjects>, 'aboutPlaces'>;
+  readonly report: {
+    /** Says what to copy with its place, which can be nothing. */
+    readonly placed: (asked: readonly Asked[]) => void;
+    readonly copying: (step: 'failed') => void;
+  };
   readonly files: readonly FileEntry[];
   readonly starts: () => ReadonlyMap<number, number>;
   readonly spot: {
@@ -124,11 +130,13 @@ export const startComments = (
   context: Actions,
 ): {
   readonly comment: ReturnType<typeof starting>;
+  readonly copyPlace: () => void;
   readonly fallbackFile: () => number | undefined;
   readonly showNote: (index: number, id: string) => void;
   readonly fileComment: (index: number) => void;
 } => {
   const { comments, spot, starts, selected, files, visit, isHeldBack, putOff } = context;
+  const { once, subjects, report } = context;
 
   const fallbackFile = () => {
     const index = spot.chosen?.index ?? spot.current;
@@ -148,6 +156,35 @@ export const startComments = (
         }
       },
     }),
+    copyPlace() {
+      // The reader still sees the version before, and this one can have other lines.
+      if (isHeldBack()) {
+        report.copying('failed');
+
+        return;
+      }
+
+      once(async (isHere) => {
+        const about = await subjects.aboutPlaces().catch(() => undefined);
+
+        if (!isHere()) {
+          return;
+        }
+
+        if (!about) {
+          report.copying('failed');
+
+          return;
+        }
+
+        const places = about.map(({ index, covered }) => ({
+          index,
+          covered: files[index]?.kind === 'deleted' ? aboutDeleted(covered) : covered,
+        }));
+
+        report.placed(places);
+      });
+    },
     fallbackFile,
     showNote(index: number, id: string) {
       visit(index);

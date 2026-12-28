@@ -54,6 +54,10 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
   load: 'reload, refresh, update, sync, fetch latest, new edits, newer files, read again, out of date, stale',
   copy: 'clipboard, copy text, selected lines, copy code, highlighted text, copy snippet, copy range, copy diff',
+  copyPlace:
+    'yank, copy path, copy line number, copy reference, ask agent, clipboard, path and code, quote code, context',
+  copyComments:
+    'yank all, copy feedback, copy review, export comments, hand over, clipboard, send comments, all notes',
 };
 
 const kindSynonyms: Record<typeof Group.Type, Synonyms> = {

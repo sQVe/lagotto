@@ -16,13 +16,15 @@ type Pressed =
   | 'next'
   | 'previous'
   | 'whole'
-  | 'named';
+  | 'named'
+  | 'copied';
 
 const keys: Readonly<Record<string, Pressed>> = {
   [commands.backInDiff.key]: 'back',
   [commands.nextChange.key]: 'next',
   [commands.previousChange.key]: 'previous',
   [commands.names.key]: 'named',
+  [commands.copyPlace.key]: 'copied',
   // As in the menu of a file, which has no hotkey for it.
   f: 'whole',
 };
@@ -115,12 +117,18 @@ const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
   return keys[key];
 };
 
+/** With Shift, a letter is another key, and none of those is about the area. */
+const passShifted = (event: KeyboardEvent, typed: string) => {
+  if (typed !== commands.copyComments.key) {
+    event.stopPropagation();
+  }
+};
+
 const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
   const typed = event.key.toLowerCase();
 
-  // With Shift, a letter is another key, and none of those has a meaning here.
   if (event.shiftKey && isLetter(typed)) {
-    event.stopPropagation();
+    passShifted(event, typed);
 
     return;
   }

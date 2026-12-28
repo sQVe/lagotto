@@ -8,9 +8,11 @@ import { Lines } from '../../core/lineRanges.ts';
 import {
   Bases,
   Cleared,
+  Code,
   Comment,
   CommentCode,
   Comments,
+  Covered,
   EditedFile,
   FileLine,
   Found,
@@ -61,6 +63,16 @@ const PresentedFile = Schema.Struct({
 export const PresentedReview = Schema.Struct({
   ...Review.fields,
   files: Schema.Array(PresentedFile),
+});
+
+/** Lines to copy with the path of their file, and with a comment when they are for that. */
+export const PlaceToCopy = Schema.Struct({
+  /** Missing for a file that the review leaves alone. */
+  index: Schema.optionalKey(Schema.Int),
+  path: Schema.String,
+  status: Schema.String,
+  comment: Schema.optionalKey(Schema.String),
+  covered: Covered,
 });
 
 /** What the reader marked, and which files moved. */
@@ -396,6 +408,27 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedCopyComments: {},
   ReadCode: { version: Schema.Int, code: Schema.Array(CommentCode) },
   CopiedComments: copiedComments,
+  PressedCopyPlace: {},
+  /** The same in the area, for its file or for the row that has the focus. */
+  PressedCopyPlaceBeside: {},
+  /** The row that has the focus in a list of places, if one has. */
+  AskedPlaceRow: { row: Schema.optionalKey(Schema.Int) },
+  /** None when there is nothing to copy there. */
+  FoundPlaces: {
+    version: Schema.Int,
+    places: Schema.Array(Schema.Struct({ index: Schema.Int, covered: Covered })),
+    by: Schema.Literals(['diff', 'beside']),
+    /** The only file there, when the review leaves it alone. */
+    path: Schema.optionalKey(Schema.String),
+  },
+  ReadPlaces: {
+    version: Schema.Int,
+    read: Schema.Array(Schema.Struct({ place: PlaceToCopy, code: Code })),
+  },
+  FailedPlaces: {},
+  CopiedPlace: { name: Schema.String },
+  /** The reader pressed a key, so what was said last can go. */
+  PassedNotice: {},
 });
 
 const ReviewModel = Schema.Union([
@@ -629,6 +662,10 @@ const ReviewModel = Schema.Union([
     folders: Folds,
     foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
     copyFailed: Schema.Boolean,
+    /** Whose answer the last copy waits for. Any other answer is for an older one. */
+    copying: Schema.UndefinedOr(Schema.Literals(['diff', 'beside', 'places', 'comments'])),
+    /** What was just copied, or why nothing was. */
+    told: Schema.UndefinedOr(Schema.String),
     /** Where a step to the next or previous file stopped at the end of a list. */
     paused: Schema.UndefinedOr(
       Schema.Struct({

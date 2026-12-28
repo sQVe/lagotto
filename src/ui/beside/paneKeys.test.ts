@@ -123,6 +123,16 @@ test.each(['J', 'K', 'R', 'C'])('Shift and %s do nothing in the area', (key) => 
   expect(pressInList(key, { shiftKey: true })).toEqual({ row: 1, asked: [], reachesReview: false });
 });
 
+test('Y copies in the area, and Shift+Y copies the comments of the whole review', () => {
+  expect(pressInList('y')).toEqual({ row: 1, asked: ['copied'], reachesReview: false });
+
+  expect(pressInList('Y', { shiftKey: true })).toEqual({
+    row: 1,
+    asked: [],
+    reachesReview: true,
+  });
+});
+
 test.each([
   ['d', { ctrlKey: true }, 2],
   ['u', { ctrlKey: true }, 0],

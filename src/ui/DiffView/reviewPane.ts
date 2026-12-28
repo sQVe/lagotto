@@ -57,6 +57,7 @@ export interface Reports {
   readonly escaped: () => void;
   /** Answers where the reader is, at a line of the new version of a file. */
   readonly located: (index: number, line: number) => void;
+  readonly placed: (asked: readonly Asked[]) => void;
   /** The name that the reader asks about, or nothing when there is none where they are. */
   readonly named: (spot: NameSpot | undefined, wentOn: boolean) => void;
   /** The button for whitespace changes of a file was clicked. */
@@ -133,6 +134,8 @@ export interface ReviewPane {
   readonly copy: () => void;
   /** Asks where the reader is, in one file, or anywhere for -1. */
   readonly locate: (index: number) => void;
+  /** Asks for what is selected, or else the current change, to copy it with its place. */
+  readonly copyPlace: () => void;
   readonly fallbackFile: () => number | undefined;
   readonly fileComment: (index: number) => void;
   readonly showNote: (index: number, id: string) => void;

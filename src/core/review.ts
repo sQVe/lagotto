@@ -215,14 +215,17 @@ const aboutFile = {
   index: Schema.Int,
 };
 
-const aboutLines = {
-  ...aboutFile,
-  kind: Schema.tag('lines'),
+const covered = {
   lines: Lines,
   characters: Schema.optionalKey(Characters),
   /** The version whose last line the comment is under. */
   under: Schema.Literals(['old', 'new']),
 };
+
+/** Which part of a file something is about. */
+export const Covered = Schema.Struct(covered);
+
+const aboutLines = { ...aboutFile, kind: Schema.tag('lines'), ...covered };
 
 const ReviewComment = Schema.Struct(aboutReview);
 
@@ -250,7 +253,7 @@ export const ShownComment = Schema.Union([
 const Excerpts = Schema.Array(Schema.Array(Schema.String));
 
 /** The lines of code in each range of old and of new lines. */
-const Code = Schema.Struct({ old: Excerpts, new: Excerpts });
+export const Code = Schema.Struct({ old: Excerpts, new: Excerpts });
 
 export type Code = typeof Code.Type;
 
@@ -652,6 +655,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('readCommentCode', {
     payload: { comments: Schema.Array(LinesComment) },
     success: Schema.Array(CommentCode),
+    error: ReviewError,
+  }),
+  /** Reads some lines of a file. One that the review leaves alone has no index. */
+  Rpc.make('readCode', {
+    payload: { index: Schema.optionalKey(Schema.Int), path: Schema.String, lines: Lines },
+    success: Code,
     error: ReviewError,
   }),
   /** What is hidden in the repository comes with the choices once its review is read. */

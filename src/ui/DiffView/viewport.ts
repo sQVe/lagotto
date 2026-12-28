@@ -564,6 +564,7 @@ export const viewport = (
     spot,
     visit: move.visit,
     once: presses.once,
+    report,
     isHeldBack: announce.isHeldBack,
     putOff: report.putOff,
     goTo(top) {

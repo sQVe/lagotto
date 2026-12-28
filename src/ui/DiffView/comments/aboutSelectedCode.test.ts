@@ -33,8 +33,7 @@ const blocks = pages.map((_, index): Block => ({
 
 const documents = { loaded: new Map(), rendered: new Set<number>() };
 
-/** What a comment would be about, from a character of one file to a character of another one. */
-const aboutFrom = async (offset: number, end: number) => {
+const subjectsFrom = (offset: number, end: number) => {
   const code: Selected = {
     kind: 'code',
     side: 'right',
@@ -43,7 +42,7 @@ const aboutFrom = async (offset: number, end: number) => {
     pages: [0, 1, 2].slice(0, end + 1),
   };
 
-  const { aboutSelected } = commentSubjects({
+  return commentSubjects({
     comments: { fits: () => true },
     blocks: () => blocks,
     documents,
@@ -59,8 +58,11 @@ const aboutFrom = async (offset: number, end: number) => {
     currentStop: () => undefined,
     isClosed: () => false,
   });
+};
 
-  const about = await aboutSelected();
+/** What a comment would be about, from a character of one file to a character of another one. */
+const aboutFrom = async (offset: number, end: number) => {
+  const about = await subjectsFrom(offset, end).aboutSelected();
 
   return about && { index: about.index, start: about.first.block.index, ...about.covered };
 };
@@ -76,4 +78,13 @@ test.for([
 
 test('a selection without a line in any file gives nothing to comment on', async () => {
   expect(await aboutFrom(4, 1)).toBeUndefined();
+});
+
+test('a copy has the lines of every file in the selection', async () => {
+  const places = await subjectsFrom(2, 2).aboutPlaces();
+
+  expect(places.map(({ index, covered }) => [index, covered.lines.new])).toEqual([
+    [0, [[2, 2]]],
+    [2, [[1, 1]]],
+  ]);
 });

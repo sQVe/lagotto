@@ -17,7 +17,13 @@ import { isSendingComment, isStartingComment } from '../DiffView/comments/commen
 import { Pages } from '../DiffView/pageReaders.ts';
 import type { PageSource } from '../DiffView/pageReaders.ts';
 import { Connections } from '../reload/connections.ts';
-import { changedChoices, changesToSave, copiedComments, ReviewMessage } from './definition.ts';
+import {
+  changedChoices,
+  changesToSave,
+  copiedComments,
+  PlaceToCopy,
+  ReviewMessage,
+} from './definition.ts';
 import { nameTime } from './versions/nameTime.ts';
 
 type Client = Effect.Success<Connections['Service']['current']>;
@@ -457,6 +463,36 @@ export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
   );
 }
 
+export class ReadPlaces extends Command.Service<ReadPlaces>()('lagotto/ui/ReadPlaces', {
+  args: { version: Schema.Int, places: Schema.Array(PlaceToCopy) },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      const read = Effect.fn('readPlace')(function* (place: typeof PlaceToCopy.Type) {
+        const { index, path, covered } = place;
+        const about = index === undefined ? { path } : { index, path };
+        const client = yield* current;
+
+        return { place, code: yield* client.readCode({ ...about, lines: covered.lines }) };
+      });
+
+      return ({ version, places }) =>
+        Effect.forEach(places, read, { concurrency: 8 }).pipe(
+          // The browser allows a copy only shortly after the press.
+          Effect.timeout('3 seconds'),
+          Effect.match({
+            onSuccess: (all) => ReviewMessage.ReadPlaces({ version, read: all }),
+            onFailure: () => ReviewMessage.FailedPlaces(),
+          }),
+        );
+    }),
+  );
+}
+
 export class FindBases extends Command.Service<FindBases>()('lagotto/ui/FindBases', {
   args: {},
   success: ReviewMessage,
@@ -628,6 +664,7 @@ export const hostLayer = Layer.mergeAll(
   SaveComments.layer,
   SavePlace.layer,
   ReadCommentCode.layer,
+  ReadPlaces.layer,
   OpenInEditor.layer,
   FindBases.layer,
   FindUnchanged.layer,

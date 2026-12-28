@@ -135,6 +135,20 @@ export const commands = {
   },
   load: { name: 'Load changes', short: 'Load changes', key: 'r', modified: false },
   copy: { name: 'Copy selection', short: 'Copy', key: 'c', modified: true, shifted: false },
+  copyPlace: {
+    name: 'Copy with place',
+    short: 'Copy with place',
+    key: 'y',
+    modified: false,
+    shifted: false,
+  },
+  copyComments: {
+    name: 'Copy all comments',
+    short: 'Copy all comments',
+    key: 'y',
+    modified: false,
+    shifted: true,
+  },
   keyboard: { name: 'Hotkeys on a keyboard', short: 'These keys', key: '?', modified: false },
 } as const satisfies Record<string, Command & { readonly short: string }>;
 

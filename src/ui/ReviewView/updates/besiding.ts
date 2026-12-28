@@ -1,5 +1,6 @@
 import { HtmlCommand } from 'effect/ui/html';
 
+import { plural } from '../../../kit/plural.ts';
 import {
   actBeside,
   chooseComment,
@@ -331,18 +332,24 @@ export const besidingUpdates = {
   PressedCopyComments: ReviewDefinition.update('PressedCopyComments', (context) => {
     const { model } = context;
 
-    if (model.state !== 'ready' || model.comments.length === 0) {
+    if (model.state !== 'ready') {
       return model;
+    }
+
+    if (model.comments.length === 0) {
+      return context.set({ ...model, told: 'No comments to copy.' }).run(WaitForNotice.make({}));
     }
 
     const comments = model.comments.map(toSave).filter((comment) => comment.kind === 'lines');
 
-    return context.set(model).run(ReadCommentCode.make({ version: model.version, comments }));
+    return context
+      .set({ ...model, copying: 'comments' })
+      .run(ReadCommentCode.make({ version: model.version, comments }));
   }),
   ReadCode: ReviewDefinition.update('ReadCode', (context, { version, code: read }) => {
     const { model } = context;
 
-    if (model.state !== 'ready') {
+    if (model.state !== 'ready' || model.copying !== 'comments') {
       return model;
     }
 
@@ -367,7 +374,11 @@ export const besidingUpdates = {
     }
 
     return context
-      .set(withBeside(model, (beside) => ({ ...beside, copied: true })))
+      .set({
+        ...withBeside(model, (beside) => ({ ...beside, copied: true })),
+        copyFailed: false,
+        told: 'Copied ' + plural(comments.length, 'comment') + '.',
+      })
       .run(WaitForNotice.make({}), NoteCopy.make({ version, comments }));
   }),
 };

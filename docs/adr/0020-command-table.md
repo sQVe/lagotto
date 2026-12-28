@@ -70,6 +70,12 @@ Select lines with Shift and the up or down arrow, because editors do. The first 
 first line of the current change, so that a reader who came there with J starts where they look.
 With no change on screen it takes the first line there. Escape clears the lines.
 
+Copy what the reader is at with Y, together with its path, line numbers and code, because they often
+ask about code somewhere else. Y is the key for copying in Vim. Lists beside the diff copy the row
+that has the focus. Say what was copied or that nothing was, because a copy shows nothing by itself.
+The browser allows a copy only just after a key press, so give up when the code takes too long to
+read. Shift+Y copies all comments, which is the same act for the whole review.
+
 Give a letter to what a reader does many times in a review. Changing the width of the diff and the
 branch to compare with have none, because they are picked about once. Both are in the command menu.
 

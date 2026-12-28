@@ -61,6 +61,7 @@ export const Beside = Schema.Struct({
     'turnView',
     'locate',
     'copy',
+    'copyPlace',
     'comment',
     'name',
   ]),

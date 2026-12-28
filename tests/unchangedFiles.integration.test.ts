@@ -114,3 +114,20 @@ it.effect('says why a file does not open', () =>
     expect(yield* review.readPage(empty.first)).toContain('This file is empty.');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('reads the lines of a file that did not change, also when it was not opened', () =>
+  Effect.gen(function* () {
+    const { review, write } = yield* open();
+
+    const first = yield* review.readUnchanged('lib/long é.ts');
+
+    // Its lines are those that the reader sees, not those of a later edit.
+    yield* write('lib/long é.ts', 'edited\n');
+
+    const again = yield* review.readUnchanged('lib/long é.ts');
+
+    expect(first.new.slice(0, 2)).toEqual(['line 1', 'line 2']);
+    expect(again.new).toEqual(first.new);
+    expect(again.new).toHaveLength(250);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

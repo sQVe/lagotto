@@ -13,6 +13,8 @@ import { indexPatch } from './pages/pages.ts';
 import type { Entry } from './pages/pages.ts';
 import type { Readable } from './pages/snapshot.ts';
 import { execute, git } from './run.ts';
+import { versionsIn } from './versions.ts';
+import type { Versions } from './versions.ts';
 
 type Opened = typeof ReviewFile.Type;
 
@@ -30,6 +32,10 @@ interface UnchangedFiles {
   readonly open: (
     path: string,
   ) => Effect.Effect<Opened, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
+  /** Every line of a file, which is the same in both versions. */
+  readonly read: (
+    path: string,
+  ) => Effect.Effect<Versions, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
   /** What holds a page that `open` added. */
   readonly fileOf: (page: number) => Readable | undefined;
 }
@@ -107,6 +113,7 @@ export const unchangedFiles = ({
   const listing = Semaphore.makeUnsafe(1);
   const opening = Semaphore.makeUnsafe(1);
   const opened = new Map<string, Opened>();
+  const patches = new Map<string, Buffer>();
   const added: { readonly first: number; readonly file: Readable }[] = [];
   let known: ReadonlyMap<string, string> | undefined;
 
@@ -203,6 +210,7 @@ export const unchangedFiles = ({
 
     added.push({ first: indexed.first, file });
     opened.set(path, shown);
+    patches.set(path, patch);
 
     return shown;
   });
@@ -227,6 +235,16 @@ export const unchangedFiles = ({
     }),
     // One at a time, because the pages of a file follow each other.
     open: (path) => opening.withPermit(load(path)),
+    read: (path) =>
+      Effect.gen(function* () {
+        yield* opening.withPermit(load(path));
+
+        const patch = patches.get(path);
+
+        return patch
+          ? versionsIn(patch)
+          : yield* Effect.die(new Error('A read file has no patch.'));
+      }),
     fileOf: (page) => added.findLast(({ first }) => page >= first)?.file,
   };
 };

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
-import { commentText, describeAbsence } from './commentText.ts';
+import { commentText, describeAbsence, oneCommentText, placeText } from './commentText.ts';
 
 type Comment = typeof ShownComment.Type;
 type LinesComment = typeof ShownLinesComment.Type;
@@ -255,5 +255,34 @@ test('a comment on a whole file names the file and quotes no code', () => {
 
   expect(copy({ ...comment, index: -1, path: 'src/b.ts' })).toBe(
     '`src/b.ts` (whole file, no longer in the review)\n\n> Move this.\n',
+  );
+});
+
+test.for([
+  [
+    'lines',
+    { lines: { old: [], new: [[17, 18]] }, under: 'new' },
+    { old: [], new: [['const a = 1;', 'const b = 2;']] },
+    'src/a.ts:17-18',
+    '`src/a.ts:17-18`\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n\n',
+  ],
+  [
+    'removed and added lines',
+    { lines: { old: [[4, 4]], new: [[5, 5]] }, under: 'new' },
+    { old: [['old();']], new: [['new();']] },
+    'src/a.ts (old 4, new 5)',
+    '`src/a.ts` (old 4, new 5)\n\nOld line 4:\n\n```ts\nold();\n```\n\nNew line 5:\n\n```ts\nnew();\n```\n\n',
+  ],
+] as const)('a place with %s has room for a question below it', ([, covered, code, name, text]) => {
+  expect(placeText(covered, file, code)).toEqual({ name, text });
+});
+
+test('a comment alone has its place, its code and its text', () => {
+  const comment = about({});
+  const code = new Map([['a', { old: [], new: [['one();']] }]]);
+  const review = { files: [file], branch: 'topic', base: 'main', code };
+
+  expect(oneCommentText(comment, review).text).toBe(
+    '`src/a.ts:3`\n\n```ts\none();\n```\n\n> Why?\n',
   );
 });

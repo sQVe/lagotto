@@ -740,6 +740,18 @@ export const host = Effect.fn('host')(function* (
     findName: (at, { client }) => sessions.get(client.id)?.review.findName(at) ?? reviewGone,
     findUnchanged: ({ query }, { client }) =>
       sessions.get(client.id)?.review.findUnchanged(query) ?? reviewGone,
+    readCode: ({ index, path, lines }, { client }) => {
+      const review = sessions.get(client.id)?.review;
+
+      if (!review) {
+        return reviewGone;
+      }
+
+      const versions =
+        index === undefined ? review.readUnchanged(path) : review.readVersions(index);
+
+      return Effect.map(versions, (read) => codeAt(read, lines));
+    },
     openUnchanged: ({ path }, { client }) =>
       sessions.get(client.id)?.review.openUnchanged(path) ?? reviewGone,
   });

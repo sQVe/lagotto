@@ -48,6 +48,7 @@ const drawRow = (
   return plainButton(h, 'row')
     .class('matchLine')
     .on('click', clicked(row))
+    .attr('data-row', String(row))
     .attr('aria-current', marked)
     .attr('aria-label', `${name}, line ${line}: ${before}${found}${after}`)
     .attr('tabindex', tabIndex)
