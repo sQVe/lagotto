@@ -893,7 +893,11 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Select upwards, within one line, over unchanged lines only and from one file into the next. With
    only unchanged lines selected, expect Space to mark nothing and V to mark the file. Side by side,
    select a changed line in one version and press Space. Expect the line beside it in the other
-   version to stay as it was.
+   version to stay as it was. Mark a few lines in the middle of a long change. Press K twice and
+   expect the frame around the viewed lines alone, and then around what is left above. Press J, then
+   Space. Expect the marks gone and one frame around the whole change. Mark the lines again, press K
+   twice and then Space twice. Expect the part above marked, then the one below. Press U and expect
+   only the last mark gone. Do the same with wrapped lines.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Expect a bar between the number and
    the code of each changed line, and a bar in the same place in a rendered document. Point at the

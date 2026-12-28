@@ -46,7 +46,7 @@ interface Context {
   readonly previews: Pick<Previews, 'evict' | 'takeBelow'>;
   readonly swap: Pick<StageSwap, 'cancel' | 'draw'>;
   readonly prune: BlockDrawing['prune'];
-  readonly announcing: Omit<Announcing, 'passOver' | 'release'>;
+  readonly announcing: Omit<Announcing, 'passOver' | 'release' | 'showMarks'>;
   readonly reading: Pick<CurrentStop, 'now'>;
   readonly changes: Pick<ChangeMarks, 'placeFrame' | 'show' | 'takeUnmeasured'>;
   readonly depths: Pick<StopDepths, 'measure'>;

@@ -22,6 +22,9 @@ J goes to the change after the highlighted one, and K to the one before it, also
 right after a file opens. What is highlighted is what the reader takes as the current change, so J,
 K and Space all act on it.
 
+J and K stop at viewed changes too, also at the viewed part of a change, so that the reader can go
+back to one and take its mark away. Only Space passes by them, to what is left.
+
 J goes to the highlighted change itself when it starts below the screen, where nobody sees it, or is
 in a preview that still loads. When it starts above the screen, J goes to the first change below the
 top of the screen, and K to the start of the last one above it.

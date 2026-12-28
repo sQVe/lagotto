@@ -5,7 +5,7 @@ import type { ColumnRuler } from '../layout/columnRuler.ts';
 import { placeIn } from '../layout/place.ts';
 import type { Layout } from '../layout/place.ts';
 import type { FileEntry } from '../layout/reviewLayout.ts';
-import { stopIn } from '../layout/stops.ts';
+import type { StopList } from '../layout/stopList.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { TextWidth } from '../layout/textWidth.ts';
 import type { MountedBlocks } from '../mounted.ts';
@@ -25,6 +25,9 @@ interface Context {
   readonly look: CodeLook;
   readonly mounted: MountedBlocks;
   readonly spot: ReadingSpot;
+  readonly stops: Pick<StopList, 'numberAt' | 'numberWith' | 'renew'>;
+  /** Reads which lines are beside each other as they are drawn now. */
+  readonly marks: { readonly pairAll: () => void };
   readonly scroller: Pick<Scroller, 'scrollPosition'>;
   readonly settling: Pick<Settling, 'settle' | 'waitForTop'>;
   /** The change last jumped to. */
@@ -61,6 +64,8 @@ export const codeArranging = ({
   chosenStop,
   renderer,
   prune,
+  stops,
+  marks,
   pageHeights,
   width,
   heights,
@@ -76,7 +81,7 @@ export const codeArranging = ({
   };
 
   /** Finds the change jumped to among the stops of the layout now drawn. */
-  const keepChange = (stop: Stop | undefined) => {
+  const keepChange = (stop: Stop | undefined, before: Layout) => {
     spot.leaveMarked();
 
     // The lines are drawn anew, so a long one has to be panned again.
@@ -84,9 +89,18 @@ export const codeArranging = ({
       spot.chosen.match = 'found';
     }
 
-    if (spot.chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
-      spot.chosen.line ??= stop.line;
-      spot.chosen.change = stopIn(stop.block.file, spot.chosen.line, look.layout());
+    marks.pairAll();
+    stops.renew();
+
+    if (!spot.chosen || stop?.block.rows === undefined) {
+      return;
+    }
+
+    if (before === look.layout()) {
+      spot.chosen.change = stops.numberAt(stop);
+    } else if (stop.block.file.unified) {
+      spot.chosen.line ??= stop;
+      spot.chosen.change = stops.numberWith(stop.block, spot.chosen.line);
     }
   };
 
@@ -134,11 +148,11 @@ export const codeArranging = ({
     prune(new Set(kept.map(([id]) => id)));
     const isRestyled = !isSameStyle(next, look.drawing);
 
+    const drawn = look.layout();
+
     look.use(next);
-
-    keepChange(stop);
-
     renderer.arrange(next);
+    keepChange(stop, drawn);
     pageHeights.clear();
 
     if (isRestyled) {

@@ -44,6 +44,12 @@ Keep one history per open review. Undo and redo change only the marks that a ste
 earlier marks stay. Match those lines across loads as for saved marks. A new step after undo
 replaces the steps that could be redone.
 
+Part a change where viewed lines meet lines that are left, and show each part as a change of its
+own. What is left on either side of viewed lines is then read and marked by itself, and a mark in
+the middle can be taken back alone. The parts join when all their lines are viewed again, or none
+are. Side by side, a row counts as viewed when both of its lines are, so marking one version of an
+edit does not part it.
+
 Marks belong to lines, not to changes. A change can split or join with another when lines are added,
 or when the layout or the whitespace shown is different. A rendered document does not show every
 changed line, such as one in a comment. Only a mark on the whole file covers those.
@@ -105,6 +111,9 @@ rename are lost when the file gets another name again, or its old one back. So a
 file that is renamed. A place in the queue has no time, so a window that was opened before the file
 got its old name back can take that place to the other name.
 
+Marking lines changes how many changes a file has. To finish a change that is viewed in the middle
+takes Space twice, once for each side.
+
 Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
 such as closing braces.
 
@@ -114,6 +123,10 @@ file grows with the lines viewed, and each new mark writes all of it again.
 ## Alternatives considered
 
 One fingerprint for each file is smaller, but a small edit would then hide which lines are new.
+
+A change that is viewed in part could stay one. Space then marks all that is left of it at once, but
+the viewed lines cannot be unmarked by themselves, and the frame goes around lines that the reader
+is done with.
 
 A mark could go to any line with the same text. In a file with three equal changes, that would show
 one as viewed that nobody read.

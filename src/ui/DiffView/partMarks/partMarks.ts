@@ -1,3 +1,5 @@
+import { Equal } from 'effect';
+
 import { addLines, countLines, everyLine, noLines, removeLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
 import type { Part } from '../../../core/review.ts';
@@ -9,6 +11,8 @@ import type { Layout } from '../layout/place.ts';
 import { locate } from '../layout/reviewLayout.ts';
 import type { Block, Documents } from '../layout/reviewLayout.ts';
 import { isToView } from '../layout/rowLines.ts';
+import type { StopList } from '../layout/stopList.ts';
+import type { RowsOn } from '../layout/stopParts.ts';
 import { isPending, rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { PageCache } from '../pages/pageCache.ts';
@@ -52,17 +56,30 @@ interface Context {
   readonly cache: PageCache;
   readonly diffOf: PageRenderer['diffOf'];
   readonly blocks: () => Block[];
-  readonly stops: () => readonly Stop[];
+  readonly stops: Pick<StopList, 'again' | 'all' | 'numberAt'>;
+  /** Makes a change that can part or join changes, and gives the reader's own ones new numbers. */
+  readonly regroup: (change: () => void) => void;
   readonly layout: () => Layout;
 }
 
 export interface PartMarks {
   readonly set: (viewed: ReadonlySet<number>, parts: readonly (typeof Part.Type)[]) => void;
   readonly viewed: (index: number) => Lines;
+  /** The viewed lines of each file that is viewed in part. It is another map when they change. */
+  readonly parts: () => ReadonlyMap<number, Lines>;
+  /**
+   * The lines on a page of code with the rows they are drawn in, if they are known. They change only
+   * in `pair`, so changes do not part or join when a page comes or goes.
+   */
+  readonly rowsOn: RowsOn;
+  /** Reads which lines are beside each other on these pages, or on each one that is not read yet. */
+  readonly pair: (pages?: Iterable<number>) => void;
+  /** Reads that again for every page, because the code is drawn in another way. */
+  readonly pairAll: () => void;
   /** How many changed lines are left of a file that is viewed in part. */
   readonly left: (index: number) => number | undefined;
   readonly isViewed: (picked: readonly Picked[]) => boolean;
-  /** A missing page counts as unviewed unless the file has nothing left to view. */
+  /** Counts as unviewed while all its pages are missing, unless the file has nothing left to view. */
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly hunkOf: (stop: Stop) => Promise<Hunk | undefined>;
@@ -71,7 +88,7 @@ export interface PartMarks {
   readonly linesIn: (selected: readonly Selected[]) => Promise<PickedLines | undefined>;
   /**
    * The next change of the same file that is not fully viewed, counted from the first one. Fails
-   * when the file is drawn in another way meanwhile.
+   * when the file is drawn in another way or gets other marks meanwhile.
    */
   readonly nextFrom: (index: number, change: number) => Promise<number | undefined>;
 }
@@ -114,13 +131,68 @@ export const partMarks = ({
   diffOf,
   blocks,
   stops,
+  regroup,
   layout,
 }: Context): PartMarks => {
   let whole: ReadonlySet<number> = new Set();
   let parts = new Map<number, typeof Part.Type>();
+  let partLines: ReadonlyMap<number, Lines> = new Map();
+
+  /** The pages that say which lines are beside each other, with their rows once they were here. */
+  const paired = new Map<
+    number,
+    { file: Block['file']; rows: ReturnType<typeof readRows> | undefined }
+  >();
+
+  let pairings = 0;
 
   const viewed = (index: number) =>
-    whole.has(index) ? everyLine : (parts.get(index)?.lines ?? noLines);
+    whole.has(index) ? everyLine : (partLines.get(index) ?? noLines);
+
+  const drawnRows = (file: Block['file'], page: number) => {
+    const text = cache.peek(page);
+
+    return text === undefined ? undefined : readRows(diffOf({ file, page }, text), layout());
+  };
+
+  const rowsOn: RowsOn = (file, page) => {
+    const known = paired.get(page) ?? { file, rows: drawnRows(file, page) };
+
+    paired.set(page, known);
+
+    return known.rows;
+  };
+
+  const unread = () =>
+    Array.from(paired).flatMap(([page, { rows }]) => (rows === undefined ? page : []));
+
+  const pair = (pages: Iterable<number> = unread()) => {
+    // Only two columns have lines beside each other.
+    if (layout() !== 'split') {
+      return;
+    }
+
+    const found = Array.from(pages).flatMap((page) => {
+      const known = paired.get(page);
+      const rows = known && drawnRows(known.file, page);
+
+      return known && rows && !Equal.equals(known.rows, rows)
+        ? [{ page, file: known.file, rows }]
+        : [];
+    });
+
+    if (found.length === 0) {
+      return;
+    }
+
+    pairings++;
+
+    regroup(() => {
+      for (const { page, file, rows } of found) {
+        paired.set(page, { file, rows });
+      }
+    });
+  };
 
   const isViewed = (picked: readonly Picked[]) =>
     picked.every(({ index, lines }) => isEmpty(removeLines(lines, viewed(index))));
@@ -142,7 +214,7 @@ export const partMarks = ({
 
   const stretchesOf = (stop: Stop): readonly Stretch[] => {
     const all = blocks();
-    const listed = stops();
+    const listed = stops.all();
     const next = listed[listed.indexOf(stop) + 1];
     const stretches: Stretch[] = [];
 
@@ -170,10 +242,30 @@ export const partMarks = ({
     return stretches;
   };
 
-  const linesOf = async (stop: Stop) => {
-    const drawn = layout();
+  /** Where a change is once its pages are here, because those can say that it ends sooner. */
+  const readStretches = async (stop: Stop): Promise<readonly Stretch[]> => {
+    const before = pairings;
+    const stretches = stretchesOf(stop);
+    const coded = stretches.filter(({ block }) => block.rows !== undefined);
+    const pages = coded.map(({ block }) => block.page);
 
-    const read = stretchesOf(stop).map(async (stretch) => {
+    await Promise.all(pages.map((page) => cache.load(page)));
+    pair(pages);
+
+    if (pairings === before) {
+      return stretches;
+    }
+
+    const now = stops.again(stop);
+
+    return now ? readStretches(now) : [];
+  };
+
+  const linesOf = async (stop: Stop): Promise<Lines> => {
+    const drawn = layout();
+    const stretches = await readStretches(stop);
+
+    const read = stretches.map(async (stretch) => {
       const coded = stretch.block.rows !== undefined;
       const text = coded ? await cache.load(stretch.block.page) : undefined;
 
@@ -199,11 +291,12 @@ export const partMarks = ({
       const text = cache.peek(stretch.block.page);
       const lines = readStretch(stretch, text, layout());
 
-      if (!lines || !isEmpty(removeLines(lines, known))) {
+      if (lines && !isEmpty(removeLines(lines, known))) {
         return false;
       }
 
-      some ||= !isEmpty(lines);
+      // The rest of a change is viewed when a part of it is, or it would be several changes.
+      some ||= lines !== undefined && !isEmpty(lines);
     }
 
     return some;
@@ -247,7 +340,7 @@ export const partMarks = ({
   };
 
   const hunkOf = async (stop: Stop) => {
-    const stretches = stretchesOf(stop);
+    const stretches = await readStretches(stop);
 
     return stop.block.row ? hunkInProse(stretches) : hunkInCode(stretches);
   };
@@ -343,8 +436,30 @@ export const partMarks = ({
     set: (nextWhole, nextParts) => {
       whole = nextWhole;
       parts = new Map(nextParts.map((part) => [part.index, part]));
+
+      const inPart = nextParts.filter(({ index }) => !whole.has(index));
+
+      const next = new Map(
+        inPart.map(({ index, lines }) => {
+          const before = partLines.get(index);
+
+          return [index, before && Equal.equals(before, lines) ? before : lines];
+        }),
+      );
+
+      const isSame = inPart.every(({ index }) => next.get(index) === partLines.get(index));
+
+      if (!isSame || next.size !== partLines.size) {
+        partLines = next;
+      }
     },
     viewed,
+    parts: () => partLines,
+    rowsOn,
+    pair,
+    pairAll(): void {
+      pair(paired.keys());
+    },
     left: (index) => (whole.has(index) ? undefined : parts.get(index)?.left),
     isViewed,
     isStopViewed,
@@ -378,16 +493,20 @@ export const partMarks = ({
     },
     nextFrom: async (index, change) => {
       const drawn = layout();
-      const fileOf = () => stops().find(({ block }) => block.index === index)?.block.file;
+      const fileOf = () => stops.all().find(({ block }) => block.index === index)?.block.file;
       const file = fileOf();
+      const known = viewed(index);
 
-      const isDrawnAnew = () => layout() !== drawn || fileOf() !== file;
+      const ownStops = () => stops.all().filter(({ block }) => block.index === index);
+      const start = ownStops()[change];
+
+      const isDrawnAnew = () => layout() !== drawn || fileOf() !== file || viewed(index) !== known;
 
       // One at a time, because the first or second one is nearly always the answer.
-      const search = async (tried: number): Promise<number | undefined> => {
+      const search = async (from: number, tried: number): Promise<number | undefined> => {
         // The stops are made again when a page turns out higher, but keep their numbers.
-        const own = stops().filter(({ block }) => block.index === index);
-        const place = (change + tried) % own.length;
+        const own = ownStops();
+        const place = (from + tried) % own.length;
         const other = own[place];
 
         // Without an answer, nobody may take the rest of the file for viewed.
@@ -399,16 +518,23 @@ export const partMarks = ({
           return undefined;
         }
 
+        const before = pairings;
         const lines = await linesOf(other);
 
         if (isDrawnAnew()) {
           throw new Error('The file is drawn in another way now');
         }
 
-        return isViewed([{ index, lines }]) ? search(tried + 1) : place;
+        if (pairings !== before) {
+          const again = start ? stops.numberAt(start) : 0;
+
+          return search(again, 0);
+        }
+
+        return isViewed([{ index, lines }]) ? search(from, tried + 1) : place;
       };
 
-      return search(0);
+      return search(change, 0);
     },
   };
 };

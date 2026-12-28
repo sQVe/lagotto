@@ -93,7 +93,15 @@ const goPast = (
     checkChosen: () => undefined,
   };
 
-  const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
+  const viewedParts = new Map();
+
+  const stops = stopList({
+    blocks: () => blocks,
+    startOf,
+    layout: () => 'split',
+    parts: () => viewedParts,
+    rowsOn: () => undefined,
+  });
 
   const reading = currentStop({
     stops,
@@ -144,6 +152,7 @@ const goPast = (
     spot,
     scroller: { seek },
     stops,
+    marks: { pair: () => undefined },
     reading,
     announcing: {
       tellChange: () => undefined,

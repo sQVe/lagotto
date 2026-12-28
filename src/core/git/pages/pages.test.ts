@@ -393,6 +393,22 @@ test('a long change is one stop, and each layout counts its own rows', () => {
   ]);
 });
 
+test('says where the edited lines are in each layout, across hunks', () => {
+  const file = patchOf('@@ -1,5 +1,4 @@\n same\n-a\n-b\n+c\n same\n+d\n@@ -90 +90 @@\n-e\n+f\n');
+
+  expect(file?.edits).toEqual([
+    [1, 2, 2, 2, 1],
+    [4, 5, 0, 4, 1],
+    [5, 90, 1, 90, 1],
+  ]);
+
+  expect(file?.unified?.edits).toEqual([
+    [1, 2, 2, 2, 1],
+    [5, 5, 0, 4, 1],
+    [6, 90, 1, 90, 1],
+  ]);
+});
+
 test('stops count on across hunks, also when Git shows no lines around an edit', () => {
   const note = '\\ No newline at end of file\n';
   const file = patchOf('@@ -1,4 +1,5 @@\n' + same(3) + '+a\n@@ -90 +91 @@\n-b\n+c\n' + note);
