@@ -57,6 +57,8 @@ const openReview = () => {
   const laid = laidOut(() => layout(files, new Set(), heights, documents));
   const scrolling = scroller({ node, track, laid, moved: nothing });
 
+  const spot = { checkChosen: nothing, chosen: undefined, current: 0, held: undefined };
+
   const screen = reviewDrawing({
     root,
     node,
@@ -64,7 +66,7 @@ const openReview = () => {
     laid,
     mounted: new Map(),
     scroller: scrolling,
-    spot: { checkChosen: nothing, chosen: undefined, current: 0, held: undefined },
+    spot,
     prefetcher: { hasPrefetchedDocs: () => false, schedule: nothing, update: nothing },
     needs: { collect: () => new Set(), followGaps: nothing },
     previews: { evict: nothing, takeBelow: () => false },
@@ -92,6 +94,9 @@ const openReview = () => {
   return {
     node,
     scrolling,
+    screen,
+    spot,
+    secondStart: laid.startOf(1),
     press(about: Partial<KeyboardEvent>) {
       for (const listening of [page, root]) {
         listening.dispatchEvent(Object.assign(new Event('keydown'), about));
@@ -160,4 +165,17 @@ test.for([
   drawLastPage();
 
   expect(node.scrollTop).toBe(0);
+});
+
+test('docks the next file up to two pixels before its start without scrolling', () => {
+  const { node, screen, spot, secondStart } = openReview();
+
+  node.scrollTop = secondStart - 3;
+  screen.draw();
+  expect(spot.current).toBe(0);
+
+  node.scrollTop = secondStart - 2;
+  screen.draw();
+  expect(spot.current).toBe(1);
+  expect(node.scrollTop).toBe(secondStart - 2);
 });

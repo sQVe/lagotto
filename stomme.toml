@@ -497,6 +497,7 @@ path = "src/ui/DiffView/arranging/folding.ts"
 imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
 ]
