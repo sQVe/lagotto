@@ -29,7 +29,31 @@
 /* The name needs the room. */
 @container (width <= 480px) {
   .beside .fileHeader {
-    min-width: 40%;
+    min-width: max(40%, 136px);
+  }
+
+  .beside[data-back] .fileHeader {
+    min-width: max(40%, 104px);
+  }
+
+  /* The controls must stay in reach, so all text can give way, what is left to read as the last. */
+  .beside :is(.fileSince, .fileHiding) {
+    flex-shrink: 1000;
+  }
+
+  .beside .fileLeft {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* The counts go, because a number that is cut off says something wrong. */
+@container (width <= 360px) {
+  .beside .fileBar:has(> :is(.fileSince, .fileLeft):not([hidden]), > .fileHiding) .fileCounts {
+    display: none;
   }
 }
 
