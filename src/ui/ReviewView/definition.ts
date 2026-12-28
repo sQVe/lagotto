@@ -278,6 +278,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   TypedText: { text: Schema.String },
   /** Asked for the next or previous place in the list beside the diff. */
   PressedPlace: { back: Schema.Boolean },
+  /** N or Shift+N repeats, because the reader keeps it down. */
+  HeldPlaceKey: { back: Schema.Boolean },
   SteppedMatch: { back: Schema.Boolean },
   EnteredMatches: {},
   LeftMatches: {},

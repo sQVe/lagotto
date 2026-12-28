@@ -132,47 +132,64 @@ const describeNone = ({ choices }: Ready) => {
   return 'No list to go through. Press ' + keys.join(' or ') + ' first.';
 };
 
+const stepPlace = (model: Ready, back: boolean) => {
+  const { beside } = model;
+  const list = lastList(beside);
+  const step = back ? -1 : 1;
+  const went = list ? stepIn(model, list, step) : 'none';
+
+  if (!list || went === 'none') {
+    return { model: tell(model, describeNone(model)), run: [] };
+  }
+
+  // The reader sees where they are in the list before the next step.
+  if (!beside.open) {
+    const shown = openAtFile({ ...model, beside: bringBack(beside, list) });
+
+    return { model: shown, run: [ShowRow.make({})] };
+  }
+
+  if (went === 'waits') {
+    return { model, run: [] };
+  }
+
+  if (went === 'end') {
+    const end = back ? 'Start of the list.' : 'End of the list.';
+
+    return { model: tell(model, end), run: [] };
+  }
+
+  const { next, isInDiff } = went;
+
+  return isInDiff
+    ? {
+        model: { ...next, placed: next.sequence },
+        run: [FocusDiff.make({}), ShowRow.make({}), ...searchesAfter(model, next)],
+      }
+    : { model: next, run: [...readShown(next), EnterBeside.make({})] };
+};
+
 /** Goes through the list beside the diff while the reader stays in the code. */
 export const listSteppingUpdates = {
   PressedPlace: ReviewDefinition.update('PressedPlace', (context, { back }) => {
-    const { model } = context;
-
-    if (model.state !== 'ready') {
-      return model;
+    if (context.model.state !== 'ready') {
+      return context.model;
     }
 
-    const { beside } = model;
-    const list = lastList(beside);
-    const step = back ? -1 : 1;
-    const went = list ? stepIn(model, list, step) : 'none';
+    const { model, run } = stepPlace(context.model, back);
 
-    if (!list || went === 'none') {
-      return tell(model, describeNone(model));
+    return context.set(model).run(...run);
+  }),
+  HeldPlaceKey: ReviewDefinition.update('HeldPlaceKey', (context, { back }) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
     }
 
-    // The reader sees where they are in the list before the next step.
-    if (!beside.open) {
-      const shown = openAtFile({ ...model, beside: bringBack(beside, list) });
+    const { told } = context.model;
+    const { model, run } = stepPlace(context.model, back);
+    const isSaid = told !== undefined && model.told?.trimEnd() === told.trimEnd();
 
-      return context.set(shown).run(ShowRow.make({}));
-    }
-
-    if (went === 'waits') {
-      return model;
-    }
-
-    if (went === 'end') {
-      const end = back ? 'Start of the list.' : 'End of the list.';
-
-      return tell(model, end);
-    }
-
-    const { next, isInDiff } = went;
-
-    return isInDiff
-      ? context
-          .set({ ...next, placed: next.sequence })
-          .run(FocusDiff.make({}), ShowRow.make({}), ...searchesAfter(model, next))
-      : context.set(next).run(...readShown(next), EnterBeside.make({}));
+    // Saying the end of a list again and again would make the notice flicker.
+    return isSaid && run.length === 0 ? context.model : context.set(model).run(...run);
   }),
 };

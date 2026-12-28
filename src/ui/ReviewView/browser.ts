@@ -381,8 +381,14 @@ export const keyPresses = (told: string): Stream.Stream<typeof ReviewMessage.Typ
         Queue.offerUnsafe(queue, ReviewMessage.PassedNotice({ told }));
       };
 
+      const press = (event: KeyboardEvent) => {
+        if (!event.repeat) {
+          pass();
+        }
+      };
+
       // Before the key does something that says something new.
-      globalThis.addEventListener('keydown', pass, { signal, capture: true });
+      globalThis.addEventListener('keydown', press, { signal, capture: true });
       yield* Effect.forkScoped(Effect.delay(Effect.sync(pass), '4 seconds'));
     }),
   );

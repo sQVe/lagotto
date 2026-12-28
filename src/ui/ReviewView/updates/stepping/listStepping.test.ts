@@ -145,6 +145,19 @@ it.effect('goes through definition and uses, also in a file that did not change'
   }),
 );
 
+it.effect('a held N says once that the list ends', () =>
+  Effect.gen(function* () {
+    const story = yield* listed;
+    const held = ReviewMessage.HeldPlaceKey({ back: true });
+
+    story.send(next).resolve(FocusDiff, focused).resolve(ShowRow, moved);
+    story.send(held).send(held).send(held);
+    expect(story.model).toMatchObject({ names: [{ row: 0 }], told: 'Start of the list.' });
+    story.send(ReviewMessage.PassedNotice({ told: 'Start of the list.' })).send(held);
+    expect(story.model).toMatchObject({ told: 'Start of the list.' });
+  }),
+);
+
 it.effect('stops at the start of the list', () =>
   Effect.gen(function* () {
     const story = yield* listed;
