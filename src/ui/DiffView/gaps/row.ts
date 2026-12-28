@@ -74,19 +74,6 @@ export const drawGap = (
   row: GapRow,
   open: (from: From, size?: number) => void,
 ): void => {
-  // The old file can arrive between pointerdown and click. Keep the action the reader pressed.
-  const pressed = element.querySelector('button:active');
-
-  if (pressed) {
-    requestAnimationFrame(() => {
-      if (pressed.isConnected) {
-        drawGap(element, row, open);
-      }
-    });
-
-    return;
-  }
-
   const { next, lines, above, below, heading, inBlocks = false } = row;
   const focused = element.querySelector<HTMLButtonElement>('button:focus')?.value;
   const arrows = document.createElement('span');

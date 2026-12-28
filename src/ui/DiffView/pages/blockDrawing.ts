@@ -187,7 +187,22 @@ export const blockDrawing = ({
     matches.show(item);
   };
 
-  const fillGap = ({ block, element }: Mounted) => {
+  const fillGap = (item: Mounted): void => {
+    const { block, element } = item;
+
+    // The old file can arrive between pointerdown and click. Keep the action the reader pressed.
+    const pressed = element.querySelector('button:active');
+
+    if (pressed) {
+      requestAnimationFrame(() => {
+        if (pressed.isConnected) {
+          fillGap(item);
+        }
+      });
+
+      return;
+    }
+
     const { hidden } = gaps.partsOf(block.index, block.gap ?? 0);
 
     if (hidden) {

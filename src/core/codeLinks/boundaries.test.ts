@@ -9,7 +9,7 @@ it.effect('reads named scopes without attaching a trailing or detached comment',
     const source = [
       'const first = 1; // unrelated',
       '// Reviews',
-      'export class Reviews {',
+      'export class Reviews { // class note',
       '  read() {',
       '    return 1;',
       '  }',

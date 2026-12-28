@@ -89,7 +89,7 @@ const startOf = (node: Node) => {
   while (
     previous?.type === 'comment' &&
     previous.endPosition.row + 1 === first.startPosition.row &&
-    previous.previousNamedSibling?.endPosition.row !== previous.startPosition.row
+    previous.previousSibling?.endPosition.row !== previous.startPosition.row
   ) {
     first = previous;
     previous = first.previousNamedSibling;
