@@ -333,3 +333,28 @@ it.effect('starts no more commands for a file that imports many others', () =>
     expect(many).toEqual(few);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('reads the passing line and caller count from the requested side', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    const source =
+      "import {total} from './price';\nfunction show({amount}) { return amount; }\nshow({amount:total});";
+
+    yield* write({ 'show.ts': source });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+    yield* write({ 'show.ts': source + '\nshow({amount:0});' });
+
+    const review = yield* readReview(root);
+    const at = { path: 'show.ts', line: 2, character: 33 };
+    const before = yield* review.findName({ ...at, side: 'before' });
+    const after = yield* review.findName({ ...at, side: 'after' });
+
+    expect(before?.definitions.places[0]?.path).toBe('price.ts');
+    expect(before?.passedIn?.places[0]).toMatchObject({ path: 'show.ts', line: 3, start: 6 });
+    expect(after?.stopped).toBe(2);
+    expect(after?.passedIn).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

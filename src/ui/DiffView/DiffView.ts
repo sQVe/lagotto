@@ -17,11 +17,12 @@ import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFile
 import { Act } from './acts.ts';
 import type { Asked } from './comments/about.ts';
 import { fileLeft } from './kept/fileLeft.ts';
+import { asideOf, placeBefore, startsAtLine } from './kept/firstPlace.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace, watchStops } from './kept/leftPlaces.ts';
 import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
-import { placeToOpen, placeToSave } from './kept/readingPlace.ts';
+import { placeToSave } from './kept/readingPlace.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
 import type { Subject } from './versions.ts';
@@ -366,10 +367,6 @@ const stopEvent = (event: Event) => {
 
 type Named = typeof NamePlace.Type | undefined;
 
-/** Whether what shows beside the diff starts at a line, and not where the reader left it. */
-const startsAtLine = ({ aside, act, line }: Given) =>
-  aside === true && act === 'line' && line !== undefined;
-
 const samePlace = (index: number) => index;
 
 const wayOf = (direction: number) => (direction > 0 ? 1 : -1);
@@ -380,6 +377,8 @@ const drawReview = (
   readers: ReturnType<typeof readersFor>,
   given: Given,
   report: ReturnType<typeof reportTo>,
+  /** Whether this review was not on screen before, so that it fades in. */
+  opens: boolean,
   kept?: KeptReview,
   /** What to go on from instead, at the file that the review starts at. */
   back?: KeptReview,
@@ -389,6 +388,7 @@ const drawReview = (
 
   pane.className = 'reviewPane';
   pane.toggleAttribute('data-waiting', kept !== undefined);
+  pane.toggleAttribute('data-opening', opens);
   node.append(pane);
 
   let performed = startsAtLine(given) && !kept ? undefined : sequence;
@@ -413,6 +413,13 @@ const drawReview = (
 
   if (isMoving && !back) {
     view.first(startsAt);
+  }
+
+  const fadeIn = () => pane.toggleAttribute('data-opening', false);
+
+  // A review that goes on from a kept place fades in when it shows.
+  if (opens && !kept) {
+    view.drawn().then(fadeIn).catch(reportError);
   }
 
   const stops = watchStops(pane, () => {
@@ -576,7 +583,10 @@ const drawReview = (
     keep: (holdsCurrent = false): KeptReview =>
       moveKept(view.keep(holdsCurrent), files, files, { now: samePlace, near: samePlace }),
     ready: view.ready,
-    show: view.show,
+    show: () => {
+      view.show();
+      fadeIn();
+    },
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
     holdPlace: view.holdPlace,
@@ -622,25 +632,6 @@ const drawReview = (
       pane.remove();
     },
   };
-};
-
-/** The one file that shows beside the main diff. */
-const asideOf = ({ version, files, listed, aside }: Given) => {
-  const file = files[listed[0] ?? 0];
-
-  return aside === true && file ? { version, path: file.path } : undefined;
-};
-
-/** Where the reader left what this shows, when they were in it before. */
-const placeBefore = (given: Given) => {
-  const { files, listed, target, place } = given;
-  const beside = asideOf(given);
-
-  if (beside) {
-    return startsAtLine(given) ? undefined : leftPlace(beside);
-  }
-
-  return place && placeToOpen(place, files, listed, target);
 };
 
 export const RenderDiff = Mount.makeStream(
@@ -689,6 +680,8 @@ export const RenderDiff = Mount.makeStream(
                 putOff();
               }
             }),
+            // A file beside the diff opens at once.
+            given === first && given.aside !== true,
             kept,
             kept && left.backTo(given, kept),
           );

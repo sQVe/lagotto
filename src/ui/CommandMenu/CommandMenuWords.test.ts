@@ -7,7 +7,7 @@ import { expect } from 'vitest';
 import { commands, hotkey } from '../commands.ts';
 import { CommandMenu } from './CommandMenu.ts';
 
-const kindNames = ['Code', 'Tests', 'Docs', 'Config', 'Generated'];
+const kindNames = ['Code', 'Tests', 'Docs', 'Config', 'Assets', 'Generated'];
 
 const props = {
   grouping: 'folder' as const,
@@ -133,6 +133,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['show only unit test files', ['Filter by kind: Tests']],
   ['only show documentation changes', ['Filter by kind: Docs']],
   ['filter to yaml and json configs', ['Filter by kind: Config']],
+  ['only show images and fonts', ['Filter by kind: Assets']],
   ['sort tree by directory structure', ['Group files by folder']],
   ['organize files by file type', ['Group files by kind']],
   ['focus on just the current file', ['Show only this file', 'One file at a time']],

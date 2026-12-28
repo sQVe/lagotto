@@ -34,6 +34,7 @@ const groupNames = {
   tests: 'Tests',
   docs: 'Docs',
   config: 'Config',
+  assets: 'Assets',
   generated: 'Generated',
 };
 

@@ -101,11 +101,11 @@ export const viewport = (
 
   node.append(ruler.card, track);
 
-  const look = codeLook(initial, ruler.fits);
+  const look = codeLook(initial, ruler.capacity);
 
   dress(node, look.drawing);
 
-  const renderer = pageRenderer(look.drawing);
+  const renderer = pageRenderer(look.drawing, ruler.card);
 
   renderer.preload(files.map((file) => file.path));
 
@@ -727,6 +727,7 @@ export const viewport = (
       headers.refreshStates();
     },
     ready: returning.ready,
+    drawn: returning.drawn,
     findPage: written.find,
     show: announce.release,
     visit: move.visit,

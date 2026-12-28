@@ -13,7 +13,7 @@ import { findAgain, readLines } from '../scroll/sameLine.ts';
 import type { ReadPage } from '../scroll/sameLine.ts';
 import type { KeptPlace, KeptReview } from './kept.ts';
 import { findRow } from './sameRow.ts';
-import { readyLimit, waitWhile } from './waitWhile.ts';
+import { drawnLimit, readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
   readonly older: KeptReview;
@@ -63,6 +63,8 @@ export interface ReturnToPlace {
   readonly isReturning: () => boolean;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
   readonly ready: () => Promise<void>;
+  /** Waits a moment for the first code to be drawn, and lets what is slower go on. */
+  readonly drawn: () => Promise<void>;
 }
 
 /** How many pages to look through for a line at once, the closest to its earlier place first. */
@@ -449,7 +451,13 @@ export const returnToPlace = ({
     lostRows = undefined;
   };
 
+  const drawn = () => {
+    const end = performance.now() + drawnLimit;
+
+    return waitWhile(() => performance.now() < end && !isReady(), signal);
+  };
+
   const isReturning = () => trip !== undefined && trip.place === older.place;
 
-  return { openRows, holdRow, start, goBack, isReturning, ready };
+  return { openRows, holdRow, start, goBack, isReturning, ready, drawn };
 };

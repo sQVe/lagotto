@@ -106,3 +106,10 @@ export const visitChildren: Visit = (node, scope, reading) => {
     reading.visit(child, scope, reading);
   }
 };
+
+export const wrappers = new Set([
+  'parenthesized_expression',
+  'as_expression',
+  'satisfies_expression',
+  'non_null_expression',
+]);

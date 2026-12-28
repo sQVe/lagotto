@@ -19,7 +19,7 @@ enough to understand the choice and why in one reading.
 - [0024: Hide whitespace changes where a language ignores them](./0024-hidden-whitespace.md)
 - [0027: Draw the top of the window in the page](./0027-window-frame.md)
 - [0028: Highlight code with WebAssembly](./0028-code-highlighting.md)
-- [0029: Show changes at once and fade only dialogs](./0029-motion.md)
+- [0029: Show changes at once and fade only dialogs and other reviews](./0029-motion.md)
 - [0030: Keep a closed file closed until the reader opens it](./0030-closed-files.md)
 - [0031: Copy the icons we use from Lucide](./0031-lucide-icons.md)
 - [0032: Show controls as icons without their names](./0032-icon-controls.md)

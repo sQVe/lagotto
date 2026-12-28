@@ -36,7 +36,7 @@ const measure = (line = ''): Pick<PatchRow, 'length' | 'text'> => {
 };
 
 /**
- * Lists the lines of a page with the row each one is drawn in. Pierre puts lines that look alike
+ * Lists the lines of a page with the row each one is drawn in. The renderer puts similar lines
  * beside each other, so the order can differ from the one Git writes.
  */
 export const readRows = (diff: Drawn | null, layout: Layout): readonly PatchRow[] => {
@@ -85,6 +85,12 @@ export const isChanged = ({ old, new: next }: PatchRow): boolean =>
 export const newLineAt = (rows: readonly PatchRow[], line: PatchRow): number | undefined => {
   if (line.new !== undefined) {
     return line.new;
+  }
+
+  const paired = rows.find((other) => other.row === line.row && other.new !== undefined);
+
+  if (paired) {
+    return paired.new;
   }
 
   const place = rows.indexOf(line);

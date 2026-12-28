@@ -311,3 +311,37 @@ it.effect('says so when the place has no change to mark', () =>
     expect(story.model).toMatchObject({ told: 'No change to mark here.' });
   }),
 );
+
+it.effect('steps both ways over the passing line and skips folded possible uses', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    const answer = {
+      ...found,
+      passedIn: { total: 1, places: [inFile(8)] },
+      uses: { total: 1, places: [inFile(9)] },
+    };
+
+    story
+      .send(ReviewMessage.AskedName({ at }))
+      .resolve(EnterBeside, moved)
+      .resolve(FindName, ReviewMessage.FoundName({ version: 0, by: 'name 0', found: answer }))
+      .resolve(EnterDrawn, moved);
+
+    for (const [step, line] of [
+      [next, 3],
+      [next, 8],
+      [next, 9],
+      [previous, 8],
+      [next, 9],
+    ] as const) {
+      story.send(step).resolve(FocusDiff, focused).resolve(ShowRow, moved);
+      expect(story.model).toMatchObject({ line: { line } });
+    }
+
+    story.send(next);
+    expect(story.model).toMatchObject({ told: 'End of the list.' });
+    story.send(ReviewMessage.PassedNotice({ told: 'End of the list.' }));
+    expect(story.model).toMatchObject({ told: undefined });
+  }),
+);

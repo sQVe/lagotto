@@ -160,12 +160,18 @@
 .canvas {
   position: absolute;
   inset-inline: 0;
+  transition: opacity 100ms ease-out;
 
   > .fileExtent {
     position: absolute;
     width: 100%;
     left: 0;
   }
+}
+
+/* Another review fades in once its first code is drawn, instead of piece by piece. */
+.reviewPane[data-opening] .canvas {
+  opacity: 0;
 }
 
 .page {

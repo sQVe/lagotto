@@ -40,7 +40,15 @@ const follow = Effect.fn('follow')(function* (marked: Files) {
     places.map((place) => [place.path, place.line, place.start].join(':')),
   );
 
-  return { defined, used, unsure, from, ...(tooLong > 0 && { tooLong }) };
+  return {
+    defined,
+    used,
+    unsure,
+    from,
+    passedIn: found.passedIn,
+    stopped: found.stopped,
+    ...(tooLong > 0 && { tooLong }),
+  };
 });
 
 const definedAt = (files: Files) => Effect.map(follow(files), (found) => found?.defined);
@@ -748,5 +756,240 @@ it.effect('does not retrace a chain of exports for each file it reads', () =>
     expect(found?.uses).toHaveLength(2);
     // Each name can follow the import once to prepare files and once to resolve it.
     expect(checks).toBeLessThanOrEqual(4);
+  }),
+);
+
+it.effect('follows the only non-test call through a spread and a returned object', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'send.ts': 'export const send = ({ deliver }) => ‸deliver();',
+      'send.test.ts': "import { send } from './send'; send({ deliver: fake });",
+      'main.ts':
+        "import { send } from './send';\nfunction dispatch() {}\nconst make = () => ({ run: dispatch });\nconst parcel = make();\nconst options = { deliver: parcel.run };\nsend({ ...options });",
+    });
+
+    expect(found?.defined).toEqual(['main.ts:2:9']);
+    expect(found?.passedIn).toMatchObject({ path: 'main.ts', line: 5, start: 18 });
+  }),
+);
+
+it.effect('keeps the nearest passing line when the caller forwards a renamed parameter', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.js': [
+        'const dispatch = () => true;',
+        'function outer({ send: run }) {',
+        '  inner(1, { run });',
+        '}',
+        'function inner(id, { run }) { ‸run(id); }',
+        'outer({ send: dispatch });',
+      ].join('\n'),
+    });
+
+    expect(found?.defined).toEqual(['a.js:1:6']);
+    expect(found?.passedIn).toMatchObject({ path: 'a.js', line: 3, start: 13 });
+    expect(found?.used).toEqual(['a.js:5:30']);
+  }),
+);
+
+it.effect('reads a method from a returned object and lets later properties win', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts': [
+        'function screen() { return { draw() {} }; }',
+        'const { draw } = screen();',
+        'const show = ({ draw }: Options) => ‸draw();',
+        'show({ ...unknown, draw, ...{ other } });',
+      ].join('\n'),
+    });
+
+    expect(found?.defined).toEqual(['a.ts:1:29']);
+    expect(found?.passedIn).toMatchObject({ line: 4, start: 19 });
+  }),
+);
+
+it.effect('keeps the parameter and says where an uncertain route ends', () =>
+  Effect.gen(function* () {
+    for (const [parameter, code, stopped] of [
+      ['run', '', 0],
+      ['run', 'show({run}); show({run});', 2],
+      ['run', 'show({run}); register(show);', 'caller'],
+      ['run', 'show({run(){}});', 'value'],
+      ['run', 'show({run, ...other});', 'value'],
+      ['run', 'const options = {run}; options.run = other; show(options);', 'value'],
+      ['run', 'const options = {...options}; show(options);', 'value'],
+      ['run', 'function make(){if(x)return {run};return {run:other}} show(make());', 'value'],
+      ['run = other', 'show({run});', 'parameter'],
+    ] as const) {
+      const found = yield* follow({
+        'a.ts': `const run = () => 1;\nfunction show({ ${parameter} }) { ‸run(); }\n${code}`,
+      });
+
+      expect(found, code).toMatchObject({ defined: ['a.ts:2:16'], stopped, passedIn: undefined });
+    }
+  }),
+);
+
+it.effect('skips the TypeScript this parameter when counting arguments', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts':
+        'const one = 1, two = 2;\nfunction show(this:void, {run}, other){ ‸run(); }\nshow({run:one},{run:two});',
+    });
+
+    expect(found?.defined).toEqual(['a.ts:1:6']);
+  }),
+);
+
+it.effect('stops at nested parameters and writes through aliases or nested properties', () =>
+  Effect.gen(function* () {
+    for (const [pattern, code] of [
+      ['nested:{run}', 'show({nested:a});'],
+      ['run', 'const alias = a; alias.run = two; show(a);'],
+      ['run', 'function change(item){item.run=two;} change(a); show(a);'],
+      [
+        'run',
+        'const box={cfg:a}; function change(item){item.run=two;} change(box.cfg); show(box.cfg);',
+      ],
+      ['run', 'let b=a; b.run=two; show(a);'],
+      ['run', 'let b; b=a; b.run=two; show(a);'],
+      ['run', 'const b={...{nested:a}}; b.nested.run=two; show(a);'],
+      ['run', '(a as any).run=two; show(a);'],
+      ['run', 'a!.run=two; show(a);'],
+      ['run', '(a).run=two; show(a);'],
+      ['run', 'const b={nested:a}; b.nested.run=two; show(a);'],
+      ['run', 'for(a.run of [two]){} show(a);'],
+      ['run', 'Object.assign(a,{run:two}); show(a);'],
+      ['run', 'const b = {nested:{run:one}}; b.nested.run=two; show(b.nested);'],
+      ['run', "delete a['run']; show(a);"],
+    ] as const) {
+      const found = yield* follow({
+        'a.ts': `const one=1,two=2,a={run:one};\nfunction show({${pattern}}) { ‸run(); }\n${code}`,
+      });
+
+      const reason = pattern === 'run' ? 'value' : 'parameter';
+
+      expect(found?.stopped, code).toBe(reason);
+      expect(found?.passedIn).toBeUndefined();
+    }
+  }),
+);
+
+it.effect('stops at a named recursive expression or a tagged template call', () =>
+  Effect.gen(function* () {
+    const recursive = 'const show = function again({run}) { ‸run(); again({run:two}); };';
+    const tagged = 'function show({run}) { ‸run(); } show`text`;';
+
+    for (const text of [recursive, tagged]) {
+      const found = yield* follow({ 'a.ts': `const one=1,two=2; ${text} show({run:one});` });
+
+      expect(found?.stopped).toBeDefined();
+    }
+  }),
+);
+
+it.effect('can look up a name beside a deeply nested object', () =>
+  Effect.gen(function* () {
+    const text = 'const ‸start = ' + '{a:'.repeat(1700) + 'true' + '}'.repeat(1700);
+
+    expect(yield* definedAt({ 'a.ts': text })).toEqual(['a.ts:1:6']);
+  }),
+);
+
+it.effect('stops when another call can change the supplied object', () =>
+  Effect.gen(function* () {
+    for (const code of [
+      "import { change } from './change'; change(config);",
+      "import * as other from './change'; other.change(config);",
+      'register(config);',
+      'const change = function named(item){item.run=two;}; change(config);',
+      'const box={cfg:config}; function change({cfg}){cfg.run=two;} change(box);',
+      'const box={cfg:config}; function change(item){item.run=two;} change(box.cfg);',
+      'const alias = config; register(alias);',
+      'let alias = config; register(alias);',
+      'registry.register(config);',
+      'function change({cfg}) { cfg.run = two; } change({cfg:config});',
+      'function change(item = {}) { item.run = two; } change(config);',
+      'function change(...items) { items[1].run = two; } change(null,config);',
+    ]) {
+      const found = yield* follow({
+        'app.js': `const one=1,two=2,config={run:one};\nfunction show({run}) { return ‸run; }\n${code}\nshow(config);`,
+        'change.js': 'export function change(item) { item.run = 2; }',
+      });
+
+      expect(found, code).toMatchObject({
+        defined: ['app.js:2:15'],
+        stopped: 'value',
+        passedIn: undefined,
+      });
+    }
+  }),
+);
+
+it.effect('keeps the incoming value through a read-only helper and the imported call itself', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'show.js': 'export function show({run}) { return ‸run; }',
+      'app.js':
+        "import { show } from './show';\nconst one=1, config={run:one}; register(config.run); function read({run}) {return run;} read(config); show(config);",
+    });
+
+    expect(found?.defined).toEqual(['app.js:2:6']);
+  }),
+);
+
+it.effect('stops at JavaScript rest and array patterns', () =>
+  Effect.gen(function* () {
+    for (const pattern of ['...{run}', '[{run}]']) {
+      const found = yield* follow({
+        'a.js': `const one=1; function show(${pattern}){return ‸run;} show({run:one});`,
+      });
+
+      expect(found?.stopped, pattern).toBe('parameter');
+    }
+  }),
+);
+
+it.effect('marks the supplied key inside a nested object', () =>
+  Effect.gen(function* () {
+    for (const call of [
+      'show(bag.nested);',
+      'function outer({nested}) { show(nested); } outer(bag);',
+    ]) {
+      const found = yield* follow({
+        'a.js': `const one=1; function show({run}){return ‸run;}\nconst bag={nested:{\nrun:one}}; ${call}`,
+      });
+
+      expect(found?.passedIn).toMatchObject({ line: 3, start: 0 });
+    }
+  }),
+);
+
+it.effect('distinguishes an earlier caller from a reassigned parameter', () =>
+  Effect.gen(function* () {
+    for (const calls of ['', 'outer({});outer({});']) {
+      const found = yield* follow({
+        'a.js': `function show({run}){return ‸run;} function outer({run}){show({run})} ${calls}`,
+      });
+
+      expect(found?.stopped).toBe('forwarded');
+    }
+
+    const changed = yield* follow({
+      'a.js': 'function show({run}){run=two; return ‸run;} show({run:one});',
+    });
+
+    expect(changed?.stopped).toBe('parameter');
+  }),
+);
+
+it.effect('changing another object does not reassign the function it held', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.js':
+        'const dispatch=()=>1; const bag={nested:{run:dispatch}}; function show({run}) {return ‸run()} show(bag.nested); const options={verify:dispatch}; let alias=options; alias.verify=retry;',
+    });
+
+    expect(found?.defined).toEqual(['a.js:1:6']);
   }),
 );

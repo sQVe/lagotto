@@ -53,8 +53,8 @@ opened.
    the current one marked. Expect no branch without changes and none whose upstream is gone.
 2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
    “Opening” and its name in the middle of the faded window at once, then that review, with the
-   focus in the diff. Do the same from a branch without changes. Add a file there, press R and
-   expect it.
+   focus in the diff. Expect the review and then its code to fade in, without an empty or white
+   flash. Do the same from a branch without changes. Add a file there, press R and expect it.
 3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
    expect the list to close.
@@ -128,18 +128,18 @@ This needs the desktop app, two worktrees of a repository and a new data folder.
 
 ## Find files in the tree
 
-In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and a source file that
-`.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same name
-that holds two files.
+In the fixture, add a test, a workflow under `.github/`, a picture under `docs/`, a
+`pnpm-lock.yaml`, and a source file that `.gitattributes` marks `linguist-generated`. Replace a
+committed file with a folder of the same name that holds two files.
 
 1. Open View, at the bottom of the sidebar, and pick Group files by kind. Expect the groups Code,
-   Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
-   deleted files have an A or a D at the right edge of their row, and modified files have no letter.
-   Point at a row and expect how many changed lines are on screen. Click the crossed-out space bar
-   in a file header and expect that number to follow. Each file header shows the lines added and
-   removed, right after the name. Closed files next to each other join into one list, apart from the
-   open files around it. The replaced file and its folder both have a row. Drag from the end of one
-   file into the next and copy. Expect exactly the dragged text.
+   Tests, Docs, Config, Assets and Generated, in that order, with the diff in the same order. Added
+   and deleted files have an A or a D at the right edge of their row, and modified files have no
+   letter. Point at a row and expect how many changed lines are on screen. Click the crossed-out
+   space bar in a file header and expect that number to follow. Each file header shows the lines
+   added and removed, right after the name. Closed files next to each other join into one list,
+   apart from the open files around it. The replaced file and its folder both have a row. Drag from
+   the end of one file into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
@@ -395,8 +395,12 @@ Use a TypeScript branch where a changed file calls a function from a file that d
    Expect “Imported from”, the module, and “where Lagotto finds no definition” for both.
 9. Look up a function that only a Vue file uses. Expect “Does not cover 1 file in another language
    that may use it” and not “Not used anywhere else”.
-10. Look up a name on a removed line. Expect places from before the change.
-11. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
+10. Press D on a destructured parameter with one caller outside tests. Expect the definition of the
+    supplied name, then “Passed in” with the property, then the local uses. Use Enter to visit each
+    row and Backspace to return from an unchanged file. Add a second call and reload the review.
+    Expect the parameter and a sentence explaining why Lagotto stopped.
+11. Look up a name on a removed line. Expect places from before the change.
+12. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
     here”.
 
 ## Go through a list

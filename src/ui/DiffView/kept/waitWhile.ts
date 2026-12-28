@@ -1,5 +1,7 @@
 /** How long a newer review can take to draw before it shows anyway, in milliseconds. */
 export const readyLimit = 2000;
+/** How long a review that opens stays empty. What is slower says that it loads. */
+export const drawnLimit = 1000;
 const readyStep = 16;
 
 const waitForStep = () =>
