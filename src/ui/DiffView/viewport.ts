@@ -90,7 +90,6 @@ export const viewport = (
   };
 
   const gaps = gapStore(files, read, old, signal, learned, older.opened);
-
   const cache = pageCache(gaps.read);
   const ruler = columnRuler();
 
