@@ -38,6 +38,7 @@ export const workFinder = (
     }
 
     const remotes = yield* readRemotes(repository).pipe(
+      Effect.map((all) => all.map(({ place }) => place)),
       Effect.timeout(longestRead),
       Effect.orElseSucceed(() => []),
     );
@@ -77,7 +78,7 @@ export const workFinder = (
 
       return known
         .filter(({ remotes }) => remotes.includes(remote))
-        .map(({ repository }) => ({ state, elsewhere: { computer, branch, repository } }));
+        .map(({ repository }) => ({ state, elsewhere: { computer, branch, repository, remote } }));
     });
 
     return { ...found, work };

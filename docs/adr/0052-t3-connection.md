@@ -39,6 +39,16 @@ itself. Its list of threads lacks the branch, so read a thread once for each sta
 out threads that are settled, which the reader is done with, and those of subagents: reading one
 tells T3 that its answer arrived.
 
+List the branches that T3 works on elsewhere and that have no worktree here after the others,
+because the reader wants to review those too. A review needs Git and the files on this computer, so
+it can only show pushed work. Say so under the branch.
+
+Picking such a branch fetches it and makes a worktree beside the main one. Nothing else fetches or
+makes one. Refuse when the branch is not pushed, when its folder is there, or when a branch of that
+name here has other commits, and say which. Work that is here never changes. So the fetch itself
+moves no branch, whatever the settings of the repository say. When a branch is worked on in several
+places, get it from the one whose state shows.
+
 Without T3, reviews work as before. Only Settings says what is wrong.
 
 Lagotto has no system for extensions. T3 is the only program of its kind here, so the shape of one
@@ -64,6 +74,10 @@ with every update, and needs a connection to each computer.
 
 The `t3` command needs no sign-in. It took 1.5 seconds for each list, and cannot ask about another
 computer.
+
+Files could be read from the other computer, through T3 or SSH. T3 gives them only over its internal
+connection, and to somebody who can also change them. SSH needs a setup for each computer. Both
+would need a second way to build a review.
 
 The keychain of the system would hide the sign-in better. Linux computers do not all have one, and
 the host runs without a window.

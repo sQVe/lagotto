@@ -104,7 +104,7 @@ imports = [
 
 [modules."app/openedLast"]
 path = "src/app/openedLast.ts"
-imports = ["app/openings", "core/choices", "core/git", "core/openedReviews", "core/review"]
+imports = ["app/openings", "core/choices", "core/git", "core/opened/last", "core/openedReviews"]
 
 [modules."app/openings"]
 path = "src/app/openings.ts"
@@ -157,9 +157,13 @@ imports = [
   "core/viewed",
 ]
 
+[modules."app/t3/awayBranches"]
+path = "src/app/t3/awayBranches.ts"
+imports = ["app/openings", "core/git", "core/review", "core/t3/work"]
+
 [modules."app/t3/withT3"]
 path = "src/app/t3/withT3.ts"
-imports = ["app/t3/workFinder", "core/review", "core/t3", "core/t3/work"]
+imports = ["app/t3/awayBranches", "app/t3/workFinder", "core/review", "core/t3", "core/t3/work"]
 
 [modules."app/t3/workFinder"]
 path = "src/app/t3/workFinder.ts"
@@ -225,6 +229,7 @@ public = [
   "src/core/git/since/carry.ts",
   "src/core/git/since/sections.ts",
   "src/core/git/since/since.ts",
+  "src/core/git/worktrees/checkOut.ts",
   "src/core/git/worktrees/project.ts",
   "src/core/git/worktrees/worktrees.ts",
 ]
@@ -273,6 +278,10 @@ imports = ["core/review", "core/savedFile"]
 path = "src/core/narrow.ts"
 imports = ["core/pathPatterns"]
 
+[modules."core/opened/last"]
+path = "src/core/opened/last.ts"
+imports = []
+
 [modules."core/openedReviews"]
 path = "src/core/openedReviews.ts"
 imports = ["core/savedFile"]
@@ -303,7 +312,14 @@ imports = ["core/fileGroups"]
 
 [modules."core/review"]
 path = "src/core/review.ts"
-imports = ["core/bases", "core/choices", "core/fileGroups", "core/lineRanges", "core/t3/work"]
+imports = [
+  "core/bases",
+  "core/choices",
+  "core/fileGroups",
+  "core/lineRanges",
+  "core/opened/last",
+  "core/t3/work",
+]
 
 [modules."core/savedFile"]
 path = "src/core/savedFile"
@@ -1425,6 +1441,7 @@ imports = [
   "core/hiddenCharacters",
   "core/hiddenFiles",
   "core/lineRanges",
+  "core/opened/last",
   "core/pathPatterns",
   "core/review",
   "core/t3/work",
@@ -1524,8 +1541,9 @@ imports = [
 ]
 
 [modules."ui/branchWork"]
-path = "src/ui/branchWork.ts"
-imports = ["core/t3/work", "kit/controls/status"]
+path = "src/ui/branchWork"
+public = ["src/ui/branchWork/awayBranches.ts", "src/ui/branchWork/branchWork.ts"]
+imports = ["core/review", "core/t3/work", "kit/controls/status"]
 
 [modules."ui/commands"]
 path = "src/ui/commands.ts"

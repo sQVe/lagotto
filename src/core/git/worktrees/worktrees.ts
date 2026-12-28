@@ -56,7 +56,7 @@ const placeOf = (repository: string, { folder, branch }: Pick<Worktree, 'folder'
     : Effect.succeed({ repository, branch });
 
 /** Git can refuse a bare repository that it finds by itself, but not one that is named. */
-const named = ['--git-dir=.'];
+export const named = ['--git-dir=.'];
 
 /** Reads what Git says about one worktree, or nothing when it has no files to review. */
 const readRecord = (record: string): readonly Worktree[] => {
@@ -156,6 +156,29 @@ const listRecords = Effect.fn('listRecords')(function* ({ repository, opened }: 
     return outside === undefined ? [] : [{ ...worktree, folder: outside }];
   });
 });
+
+/**
+ * Finds the main worktree, or the Git folder of a repository without one. With its Git folder
+ * elsewhere, Git names a folder that is no worktree.
+ */
+export const findMain: (repository: string) => FromGit<string | undefined> = Effect.fn('findMain')(
+  function* (repository) {
+    const listed = yield* git(
+      repository,
+      [...named, 'worktree', 'list', '--porcelain', '-z'],
+      'Git could not list the worktrees.',
+    );
+
+    const [first = '', ...details] = (listed.split('\0\0')[0] ?? '').split('\0');
+    const folder = first.slice('worktree '.length);
+
+    if (details.includes('bare') || (yield* isStillIn(folder, repository))) {
+      return folder;
+    }
+
+    return yield* readCheckout({ repository, opened: new Set() });
+  },
+);
 
 /**
  * The worktrees that still belong to the repository. Git also lists a locked one that lost its link,

@@ -1,10 +1,17 @@
 import { expect, it } from 'vitest';
 
-import { workOn } from './branchWork.ts';
+import { awayBranches } from './awayBranches.ts';
+import { awayOn, workOn } from './branchWork.ts';
 
 const place = { repository: '/work/.git', folder: '/work/topic', name: 'topic' };
 const here = { folder: '/work/topic' };
-const away = { computer: 'laptop', repository: '/work/.git', branch: 'topic' };
+
+const away = {
+  computer: 'laptop',
+  repository: '/work/.git',
+  branch: 'topic',
+  remote: 'example.com/acme/shop',
+};
 
 it('says what matters most when several threads work on a branch', () => {
   const idle = { state: 'idle', ...here } as const;
@@ -28,4 +35,26 @@ it('says nothing about other branches, folders and repositories', () => {
   expect(
     workOn([{ state: 'works', elsewhere: away }], { ...place, name: undefined }),
   ).toBeUndefined();
+});
+
+it('names the computer only while nobody works on the branch here', () => {
+  const there = { state: 'works', elsewhere: away } as const;
+
+  expect(awayOn([there], place)).toEqual(away);
+  expect(awayOn([there, { state: 'idle', ...here }], place)).toBeUndefined();
+  expect(awayOn([], place)).toBeUndefined();
+});
+
+it('gets a branch from where the state in the list comes from', () => {
+  const fork = { ...away, computer: 'server', remote: 'example.com/fork/shop' };
+
+  const work = [
+    { state: 'idle', elsewhere: away },
+    { state: 'asks', elsewhere: fork },
+  ] as const;
+
+  const [found] = awayBranches(work, [{ repository: away.repository, branches: [] }]);
+
+  expect(found?.remote).toBe(fork.remote);
+  expect(awayOn(work, place)).toEqual(fork);
 });

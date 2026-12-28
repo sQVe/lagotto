@@ -7,7 +7,7 @@ import type { Ready } from '../../definition.ts';
 import { ReadReview, RemoveProject, RestoreProject } from '../../host.ts';
 import { removeShown } from '../../versions/loading.ts';
 import { stopReading } from '../besiding/choosingBeside.ts';
-import { goTo } from '../switching/switching.ts';
+import { goTo } from '../switching/goTo.ts';
 
 type Repositories = Ready['repositories'];
 

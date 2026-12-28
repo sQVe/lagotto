@@ -50,6 +50,7 @@ const project = (name: string, own: Partial<typeof Repository.Type> = {}) => ({
   ...own,
 });
 
+const remote = 'example.com/acme/lagotto';
 const lagotto = project('Lagotto', { current: true });
 
 const foundIn = (some: readonly ListedBranch[], { folder } = lagotto) => ({
@@ -68,6 +69,7 @@ const listIn = (
     { folder, visited, projects },
     {
       picked: (picked) => picked,
+      pickedAway: ({ branch: name }) => 'get ' + name,
       named: (name) => 'name ' + name,
       turnedQuiet: 'turn',
       openedProject,
@@ -588,7 +590,7 @@ it('says what T3 does on a branch, and keeps the order', () => {
     { state: 'works', folder: '/work/fix-three' },
     {
       state: 'asks',
-      elsewhere: { computer: 'laptop', repository: '/repos/Lagotto', branch: 'feat/one' },
+      elsewhere: { computer: 'laptop', repository: lagotto.folder, remote, branch: 'feat/one' },
     },
   ] as const;
 
@@ -603,5 +605,71 @@ it('says what T3 does on a branch, and keeps the order', () => {
   expect(marked?.flatMap(({ name, status }) => (status ? [[name, status.says]] : []))).toEqual([
     ['feat/one', 'Needs you · laptop'],
     ['fix/three', 'Working'],
+  ]);
+});
+
+const elsewhere = (name: string, computer: string, repository = lagotto.folder): Work => ({
+  state: 'idle',
+  elsewhere: { computer, repository, remote, branch: name },
+});
+
+it('lists the branches that only other computers have once, after those that are here', () => {
+  const work = [
+    elsewhere('feat/one', 'laptop'),
+    elsewhere('feat/away', 'laptop'),
+    elsewhere('feat/away', 'server'),
+    // What is here is not known yet.
+    elsewhere('feat/shop', 'laptop', shop.folder),
+  ];
+
+  const asked = { work, projects };
+  const groups = listIn({ found: [foundIn(branches)] }, '/work/feat-two', asked);
+  const away = groups.filter(({ name }) => name === 'On other computers');
+
+  expect(away.flatMap(({ commands }) => commands)).toMatchObject([
+    {
+      name: 'feat/away',
+      detail: 'Check out here',
+      message: 'get feat/away',
+      status: { says: 'Idle · laptop' },
+    },
+  ]);
+
+  expect(namesIn(listIn({ found: [foundIn(branches)], query: 'away' }, '/', asked))).toMatchObject({
+    'On other computers': ['feat/away'],
+  });
+
+  expect(
+    namesIn(listIn({ found: [foundIn(branches)], query: 'five' }, '/', asked)),
+  ).not.toHaveProperty('On other computers');
+});
+
+it('does not offer the branches of a project that was removed meanwhile', () => {
+  const work = [elsewhere('feat/away', 'laptop')];
+  const others = projects.filter(({ folder }) => folder !== lagotto.folder);
+  const groups = listIn({ found: [foundIn(branches)] }, '/', { work, projects: others });
+
+  expect(namesIn(groups)).not.toHaveProperty('On other computers');
+});
+
+it('gets one branch at a time', () => {
+  const work = [elsewhere('feat/away', 'laptop'), elsewhere('feat/far', 'laptop')];
+  const own = { repository: lagotto.folder, remote, branch: 'feat/far' };
+
+  const rowsWith = (problem: string | undefined) =>
+    listIn({ found: [foundIn(branches)], checkingOut: { ...own, isLeft: false, problem } }, '/', {
+      work,
+    })
+      .filter(({ name }) => name === 'On other computers')
+      .flatMap(({ commands }) => commands.map(({ detail, disabled }) => [detail, disabled]));
+
+  expect(rowsWith(undefined)).toEqual([
+    ['Check out here', true],
+    ['Checking out…', true],
+  ]);
+
+  expect(rowsWith('It is not pushed yet.')).toEqual([
+    ['Check out here', false],
+    ['Check out here', false],
   ]);
 });
