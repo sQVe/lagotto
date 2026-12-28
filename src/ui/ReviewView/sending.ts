@@ -140,10 +140,16 @@ export const saveChanges = (
   return { saving: { ...counted, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
 };
 
-/** Puts files in a list together. The selection ends there, and the reader stays if they can. */
+/** Puts files in a list together. A keyboard sort keeps the selection for the next press. */
 export const moveTogether = (
   model: Ready,
-  { files, ...place }: { readonly files: readonly number[] } & Parameters<typeof moveFiles>[2],
+  {
+    files,
+    keepSelection = false,
+    ...place
+  }: { readonly files: readonly number[]; readonly keepSelection?: boolean } & Parameters<
+    typeof moveFiles
+  >[2],
 ): { next: Ready; sends: readonly (Searches[number] | ReturnType<typeof SaveMarks.make>)[] } => {
   const picked = new Set(files);
   const inOrder = model.order.filter((index) => picked.has(index));
@@ -154,7 +160,7 @@ export const moveTogether = (
   }
 
   const isMany = model.selection.length > 1 && model.selection.some((index) => picked.has(index));
-  const freed = isMany ? select(turned, []) : turned;
+  const freed = isMany && !keepSelection ? select(turned, []) : turned;
   const { left, searches } = rearrange(model, freed);
   const { visiting } = model;
   const isBack = visiting !== undefined && !doneIn(left).has(visiting);
@@ -165,8 +171,9 @@ export const moveTogether = (
   const undoable = place.to === 'done' ? moved : [];
 
   // The eye sees where a file lands, and a screen reader has to hear it.
-  const at = saving.waiting.indexOf(moved[0] ?? -1) + 1;
-  const where = at + ' of ' + saving.waiting.length + ' in queue';
+  const visible = saving.sections.find(({ name }) => name === 'Queue')?.files ?? [];
+  const at = visible.findIndex((index) => picked.has(index)) + 1;
+  const where = at + ' of ' + visible.length + ' in queue';
   const reached = at > 0 ? sayAgain(where, model.reached) : model.reached;
 
   return {

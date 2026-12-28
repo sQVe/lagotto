@@ -472,14 +472,9 @@ export const drawTree = (
     event.stopImmediatePropagation();
 
     const index = rows.indices.get(focusedRow() ?? '') ?? -1;
-    const sorted = shown.actions.find(({ drop }) => drop.sorted)?.section ?? '';
-    const inside = shown.sections.find(({ name }) => name === sorted)?.files ?? [];
-    const next = inside.indexOf(index) + by;
 
-    if (inside.includes(index) && inside[next] !== undefined) {
-      const others = inside.filter((other) => other !== index);
-
-      report.dropped([index], sorted, others[next]);
+    if (index !== -1) {
+      report.sorted(index, by);
     }
   };
 

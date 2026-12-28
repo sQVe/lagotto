@@ -243,6 +243,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PutOff: { index: Schema.optionalKey(Schema.Int) },
   PickedClear: {},
   PickedUndo: {},
+  SortedFile: { index: Schema.Int, by: Schema.Int },
   /** Put files in a list. In the queue they go before a file, or else last. */
   MovedFiles: {
     files: Schema.Array(Schema.Int),

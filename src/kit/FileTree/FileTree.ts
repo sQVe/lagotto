@@ -98,6 +98,9 @@ export const RenderTree = Mount.makeStream(
           row: (index: number, section: string) => {
             tell(Messages.PickedRow({ index, section }));
           },
+          sorted: (index, by) => {
+            Queue.offerUnsafe(queue, Messages.SortedFile({ index, by }));
+          },
           dropped: (dropped: readonly number[], section: string, before?: number) => {
             const place = before === undefined ? {} : { before };
 
@@ -216,6 +219,7 @@ export const FileTree = Html.component({
     PickedHeading: (context, message) => context.emit(message),
     PickedRow: (context, message) => context.emit(message),
     FocusedFolder: (context, message) => context.emit(message),
+    SortedFile: (context, message) => context.emit(message),
     Dropped: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
   },

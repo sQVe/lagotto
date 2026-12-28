@@ -37,6 +37,7 @@ export interface Report {
   readonly heading: (section: string) => void;
   readonly row: (index: number, section: string) => void;
   readonly folder: (files?: readonly number[]) => void;
+  readonly sorted: (index: number, by: number) => void;
   readonly dropped: (files: readonly number[], section: string, before?: number) => void;
 }
 
@@ -161,6 +162,7 @@ export const Messages = UiSchema.TaggedEnum({
   PickedHeading: { section: Schema.String },
   /** The button on a file. */
   PickedRow: { index: Schema.Int, section: Schema.String },
+  SortedFile: { index: Schema.Int, by: Schema.Int },
   /** Files were put in a section, before another one or last. */
   Dropped: {
     files: Schema.Array(Schema.Int),

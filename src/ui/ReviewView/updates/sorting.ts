@@ -142,6 +142,43 @@ export const sortingUpdates = {
 
     return context.set(saving).run(...searches, save);
   }),
+  SortedFile: ReviewDefinition.update('SortedFile', (context, { index, by }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const left = leaveFinished(model);
+    const inside = left.sections.find(({ name }) => name === 'Queue')?.files ?? [];
+
+    if (!inside.includes(index)) {
+      return model;
+    }
+
+    const group = model.selection.includes(index) ? model.selection : [index];
+    const picked = new Set(group);
+    const visible = inside.filter((file) => picked.has(file));
+    const edge = by < 0 ? visible[0] : visible.at(-1);
+    const neighbour = inside.indexOf(edge ?? index) + by;
+
+    if (inside[neighbour] === undefined) {
+      return model;
+    }
+
+    const before = inside[by < 0 ? neighbour : neighbour + 1];
+
+    const files = left.queue.map((file) => file.index).filter((file) => picked.has(file));
+
+    const { next, sends } = moveTogether(left, {
+      files,
+      to: 'review',
+      before,
+      keepSelection: true,
+    });
+
+    return context.set(next).run(...sends);
+  }),
   MovedFiles: ReviewDefinition.update('MovedFiles', (context, { files, to, before }) => {
     const { model } = context;
 
