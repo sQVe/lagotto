@@ -238,7 +238,7 @@ it.effect('a scroll to another file leaves a finished one in place, and both go 
   }),
 );
 
-it.effect('V after a click in the next file takes both files away in one step', () =>
+it.effect('M after a click in the next file takes both files away in one step', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -304,7 +304,7 @@ it.effect('R leaves a finished file alone when it moves several', () =>
   }),
 );
 
-it.effect('V keeps a finished file that a filter leaves out', () =>
+it.effect('M keeps a finished file that a filter leaves out', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('src/a.ts');
 
@@ -409,7 +409,7 @@ it.effect('goes on in the queue from there when the finished file was in it', ()
   }),
 );
 
-it.effect('V takes the mark of a file back that Space just finished', () =>
+it.effect('M takes the mark of a file back that Space just finished', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 

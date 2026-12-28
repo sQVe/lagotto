@@ -331,7 +331,7 @@ const versionsOf = (versions: Readonly<Record<string, string>>): typeof Review.T
   return { ...read, files };
 };
 
-it.effect('keeps the lines that V replaced, until their file changes', () =>
+it.effect('keeps the lines that M replaced, until their file changes', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
     const lines = linesFrom([], [2]);

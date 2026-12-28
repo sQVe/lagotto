@@ -35,7 +35,7 @@ The first J after a scroll, or in a file that just opened, passes the highlighte
 bringing it to the top of the screen.
 
 When only the end of a file is at the top of the screen, the highlight can be in the next file. The
-list then marks that file, and V acts on it too, although the header at the top names the one
+list then marks that file, and M acts on it too, although the header at the top names the one
 before.
 
 A viewed change that stays highlighted after a scroll keeps its mark. Space goes from it to a change

@@ -113,7 +113,7 @@ it.effect('a letter with Shift does nothing when no command uses it', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
-    for (const key of ['V', 'E', 'R', 'P']) {
+    for (const key of ['M', 'E', 'R', 'P']) {
       scene.fireDocument('keydown', { key, shift: true }).expectIgnored();
     }
 
@@ -186,7 +186,7 @@ it.effect('a held key goes on while it moves through the review', () =>
       scene.fireDocument('keydown', { ...press, repeat: true }).expectHandled();
     }
 
-    for (const key of ['v', 'q', 'c', 'u', 'w', 'Backspace']) {
+    for (const key of ['m', 'q', 'c', 'u', 'w', 'Backspace']) {
       scene.fireDocument('keydown', { key, repeat: true }).expectIgnored();
     }
 
@@ -201,7 +201,7 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
-    for (const key of ['j', 'k', 'v']) {
+    for (const key of ['j', 'k', 'm']) {
       scene.fireDocument('keydown', { key, editable: true }).expectIgnored();
       scene.fireDocument('keydown', { key, modal: true }).expectIgnored();
       scene.fireDocument('keydown', { key, ctrl: true }).expectIgnored();

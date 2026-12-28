@@ -128,7 +128,7 @@ test.each([
   ['z', true],
   ['w', false],
   ['q', false],
-  ['v', false],
+  ['m', false],
 ])('whether %s in the area acts on the whole review: %s', (key, reachesReview) => {
   expect(pressInList(key)).toEqual({ row: 1, asked: [], reachesReview });
 });
@@ -243,7 +243,7 @@ test.each([
   });
 });
 
-test.each(['v', 'q', 'w'])('%s still does nothing in an area with nothing to go through', (key) => {
+test.each(['m', 'q', 'w'])('%s still does nothing in an area with nothing to go through', (key) => {
   expect(pressBesideList(key, { shown: [] })).toMatchObject({
     isInDiff: false,
     reachesReview: false,

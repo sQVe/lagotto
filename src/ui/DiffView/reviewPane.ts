@@ -50,7 +50,7 @@ export interface Reports {
   /** There is something to copy, or no longer. */
   readonly offering: (available: boolean) => void;
   readonly turned: (index: number) => void;
-  /** The review goes on from a viewed file, which only V takes back. */
+  /** The review goes on from a viewed file, which only M takes back. */
   readonly skipped: (index: number) => void;
   /** Space found no change to mark at the place that a list led to. */
   readonly unchanged: () => void;

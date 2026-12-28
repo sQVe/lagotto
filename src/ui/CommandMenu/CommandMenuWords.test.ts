@@ -298,7 +298,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
         yield* play.press('k', shortcut);
         yield* play.type(search, word);
-        yield* play.expect(marks).toHaveText(name + 'V');
+        yield* play.expect(marks).toHaveText(name + 'M');
         yield* other.press('k', shortcut);
         yield* other.type(search, word);
         yield* other.expect(marks).toBeAbsent();
