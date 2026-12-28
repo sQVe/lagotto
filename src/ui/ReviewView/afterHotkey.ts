@@ -11,6 +11,7 @@ export const afterHotkey = {
   previousFile: ReviewMessage.PressedPreviousFile(),
   nextPlace: ReviewMessage.PressedPlace({ back: false }),
   previousPlace: ReviewMessage.PressedPlace({ back: true }),
+  center: ReviewMessage.PressedCenter(),
   halfDown: ReviewMessage.PressedHalf({ direction: 1 }),
   halfUp: ReviewMessage.PressedHalf({ direction: -1 }),
   start: ReviewMessage.PressedEnd({ direction: -1 }),

@@ -77,9 +77,15 @@ Scroll half a page with Ctrl+D and Ctrl+U, and go to the start with G G and to t
 because hands used to Vim press them while they read. They keep Ctrl on macOS, as in Vim there. Half
 a page keeps the current change while a part of it is on screen, so that Space marks what the reader
 was reading. At the end of the review the last file becomes the current one instead, as after any
-other scroll to the end. G G is the only command of two letters. After one G, every other letter
-does nothing, except D, so that a slip marks nothing. With the keyboard in a list, these keys move
-through the list. After a click on a file in the tree they are for the diff, where the reader looks.
+other scroll to the end. After one G, every other letter does nothing, except D, so that a slip
+marks nothing. With the keyboard in a list, these keys move through the list. After a click on a
+file in the tree they are for the diff, where the reader looks.
+
+Center the current change with Z Z, as in Vim, because J and K leave it anywhere on the screen.
+During a search it centers the match, until the reader scrolls away from it. It works from the lists
+beside the diff too, because their rows lead to a place in it. A setting that always centers would
+move the code at every J, which [ADR 0004](0004-diff-renderer.md) avoids. After one Z, every other
+letter that reaches the diff does nothing, as after G.
 
 Select lines with Shift and the up or down arrow, because editors do. The first press takes the
 first line of the current change, so that a reader who came there with J starts where they look.

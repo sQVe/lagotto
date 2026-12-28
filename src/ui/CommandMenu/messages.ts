@@ -17,6 +17,7 @@ export const HotkeyCommand = Schema.Literals([
   'previousFile',
   'nextPlace',
   'previousPlace',
+  'center',
   'halfDown',
   'halfUp',
   'start',

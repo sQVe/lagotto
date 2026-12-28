@@ -198,6 +198,7 @@ const goPast = (
       wrapped = rows;
       settle();
     },
+    center: move.center,
     commentOnNext(rows: number) {
       noted = rows;
       settle();
@@ -370,4 +371,42 @@ test('J stays at the last change of a file that fits, also when nobody knows yet
   const { topRow } = goPast([28, 29], { isStep: true, isUnread: true, length: 32 });
 
   expect(topRow()).toBe(20);
+});
+
+test.for([
+  ['puts a change in the middle', [101, 104], 93],
+  ['stops at the start of the review', [3, 4], 0],
+  ['puts a change longer than the screen near the top', [100, 140], 97],
+] as const)('centering %s', ([, next, row]) => {
+  const { center, chosenRow, topRow } = goPast(next, { isStep: true });
+
+  center();
+
+  expect(topRow()).toBe(row);
+  expect(chosenRow()).toBe(next[0]);
+});
+
+test('a centered change stays in the middle when lines above it turn out higher', () => {
+  const { center, topRow, wrapLines } = goPast([101, 104], { isStep: true });
+
+  center();
+  wrapLines(4);
+
+  expect(topRow()).toBe(97);
+});
+
+test('a change is centered again once it is known where it ends, and then stays there', () => {
+  const { center, commentOnNext, readPages, topRow } = goPast([101, 104], {
+    isStep: true,
+    isUnread: true,
+  });
+
+  center();
+  expect(topRow()).not.toBe(93);
+
+  readPages();
+  expect(topRow()).toBe(93);
+
+  commentOnNext(12);
+  expect(topRow()).toBe(93);
 });

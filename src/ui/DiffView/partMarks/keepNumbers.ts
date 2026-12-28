@@ -28,7 +28,7 @@ export const keepNumbers = ({ spot, stops, depthOnScreen }: Context): (() => voi
       chosen.change = stops.numberAt(stop);
 
       // The code stays where it is, also when the change starts at another line of it.
-      if (chosen.depth !== undefined && now) {
+      if (typeof chosen.depth === 'number' && now) {
         chosen.depth += depthOnScreen(now) - depth;
       }
     }

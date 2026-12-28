@@ -184,3 +184,15 @@ test('K does not go to the last change of a preview that still loads', () => {
 
   expect(spot.chosen?.change).toBe(0);
 });
+
+test('centering puts the middle of a match without a line of its own in the middle', () => {
+  const { move, node, reading } = goToMatch(13, { isLoading: true });
+  const { height = 0, top = 0 } = reading.matchPlace()?.block ?? {};
+
+  node.clientHeight = height + 2 * rowHeight;
+  node.scrollTop = 0;
+  move.center();
+
+  expect(height).toBeGreaterThan(rowHeight);
+  expect(node.scrollTop).toBe(top - Math.min(top, rowHeight));
+});

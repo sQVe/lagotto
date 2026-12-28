@@ -286,6 +286,33 @@ test('J to a preview that still loads does not scroll while its start is in view
   expect(node.scrollTop).toBe(before);
 });
 
+test('centering a preview waits until it has loaded', () => {
+  const { blocks, move, node, reading, spot, startOf } = scrollTo(0, { loading: [1] });
+  const placeholder = blocks.find(({ index, page }) => index === 1 && page >= 0);
+
+  node.scrollTop = startOf(1) + 7 * rowHeight;
+  move.center();
+  expect(node.scrollTop).toBe(startOf(1) + 7 * rowHeight);
+  expect(spot.chosen).toMatchObject({ index: 1, change: 'first', depth: 'center' });
+
+  const { height = 0, top = 0 } = placeholder ?? {};
+
+  Object.assign(placeholder ?? {}, { loading: false });
+  node.clientHeight = height + rowHeight;
+  expect(reading.topFor(1)).toBe(top - rowHeight / 2);
+});
+
+test('centering a later change of a preview does not scroll while that loads', () => {
+  const { move, node, spot } = loadAgain({ picked: 1, change: 1 }, { loading: [1] });
+  const before = node.scrollTop;
+
+  move.pickAgain();
+  move.center();
+
+  expect(node.scrollTop).toBe(before);
+  expect(spot.chosen).toMatchObject({ index: 1, change: 1, depth: 'center' });
+});
+
 test('J waits for the other changes of a preview that still loads after a load', () => {
   const { move, spot } = loadAgain({ picked: 0, change: 0 }, { loading: [0] });
 

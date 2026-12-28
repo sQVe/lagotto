@@ -4,6 +4,7 @@ import { nextUnviewed } from '../../../viewed.ts';
 import { WaitForNotice } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import {
+  centerChange,
   leaveForEnd,
   leaveForFile,
   leaveVisit,
@@ -23,6 +24,9 @@ export const steppingUpdates = {
   ),
   PressedPreviousChange: ReviewDefinition.update('PressedPreviousChange', ({ model }) =>
     model.state === 'ready' ? stepChange(model, -1) : model,
+  ),
+  PressedCenter: ReviewDefinition.update('PressedCenter', ({ model }) =>
+    model.state === 'ready' ? centerChange(model) : model,
   ),
   PressedHalf: ReviewDefinition.update('PressedHalf', ({ model }, { direction }) =>
     model.state === 'ready' ? scrollHalf(model, direction) : model,

@@ -686,6 +686,11 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             },
             ReviewMessage.MistookLetter(),
           ),
+          ...twoLetters<Message>(
+            commands.center.key,
+            { [commands.center.key]: ReviewMessage.PressedCenter() },
+            ReviewMessage.MistookLetter(),
+          ),
           ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
           ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
           ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),

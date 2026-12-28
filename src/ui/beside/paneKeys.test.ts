@@ -58,16 +58,21 @@ const plain = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
 
 type Held = typeof plain;
 
-/** Presses a key on the second of three rows. Says which one has the focus then, and what else it did. */
+/**
+ * Presses a key on the second of three rows, or in code beside the diff. Says which row has the
+ * focus then, and what else it did.
+ */
 const pressInList = (
   key: string,
   held: Partial<Held> = {},
   readScroll = scrollKeys(),
   isTaken = false,
+  isInCode = false,
 ) => {
   const asked: string[] = [];
   const keys = { key, ...plain, ...held, isComposing: false };
-  const composedPath = () => [page.activeElement, list];
+  const code = new FakeElement('.diff');
+  const composedPath = () => (isInCode ? [code] : [page.activeElement, list]);
 
   const event = Object.assign(new Event('keydown', { cancelable: true }), {
     ...keys,
@@ -113,11 +118,16 @@ test.each([
   ['r', true],
   ['u', true],
   ['n', true],
+  ['z', true],
   ['w', false],
   ['q', false],
   ['v', false],
 ])('whether %s in the area acts on the whole review: %s', (key, reachesReview) => {
   expect(pressInList(key)).toEqual({ row: 1, asked: [], reachesReview });
+});
+
+test('Z in code beside the diff does not center the diff', () => {
+  expect(pressInList('z', {}, scrollKeys(), false, true)).toMatchObject({ reachesReview: false });
 });
 
 test.each(['J', 'K', 'R', 'C'])('Shift and %s do nothing in the area', (key) => {

@@ -41,6 +41,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
     'quickfix, next result, next match, next use, next reference, next comment, cnext, following result',
   previousPlace:
     'quickfix, previous result, previous match, previous use, previous reference, previous comment, cprevious',
+  center: 'middle, center hunk, center screen, centre, zz, focus change, scroll to change',
   halfDown: 'scroll down, page down, screen down, move down, further',
   halfUp: 'scroll up, page up, screen up, move up',
   start: 'top, beginning, first line, home, scroll to top, jump to top',

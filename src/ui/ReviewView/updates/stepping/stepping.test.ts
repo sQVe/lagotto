@@ -106,6 +106,26 @@ it.effect('going to an end can be taken back, and half a page cannot', () =>
   }),
 );
 
+it.effect('centering a change asks the diff for it, and cannot be taken back', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    story.send(ReviewMessage.PressedCenter());
+    expect(story.model).toMatchObject({ act: 'center', sequence: 1, beside: { back: [] } });
+  }),
+);
+
+it.effect('Z is handled when nothing is being typed', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', { key: 'z' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'z' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'z', editable: true }).expectIgnored();
+  }),
+);
+
 it.effect('J and K are handled when nothing is being typed', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

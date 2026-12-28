@@ -31,10 +31,11 @@ export interface Chosen {
   /** Stays on screen, or at least its end, when this change fits below it. */
   marked?: Marked;
   /**
-   * How far below the top of the screen the change is, where it stays if it fits there. For the
-   * change of a preview that still loads, it is that of the start of its file.
+   * How far below the top of the screen the change or match is, where it stays if it fits there.
+   * For the change of a preview that still loads, it is that of the start of its file. Until the
+   * height of a change is known, 'center' keeps looking for the middle of the screen.
    */
-  depth?: number;
+  depth?: number | 'center';
   /** The lines jumped to, which another layout can join with the change above them. */
   line?: Pick<Stop, 'line' | 'removed'>;
   /** It is the current match, and whether a long line was panned to show it. */
@@ -106,7 +107,7 @@ export interface CurrentStop {
   readonly matchPlace: () => ReturnType<typeof placeOf>;
   /** How far below the top of the screen a change starts. It is negative above the screen. */
   readonly depthOnScreen: (stop: Stop) => number;
-  /** Lets the change that J or K went to stay where it is on screen now. */
+  /** Lets the change that J, K or Z Z went to stay where it is on screen now. */
   readonly keepDepth: () => void;
   /** Whether all of a change is drawn and on screen, with some lines below it. */
   readonly isWhole: (picked: Pick<Chosen, 'index' | 'change'>) => boolean;
@@ -182,7 +183,7 @@ export const currentStop = ({
       if (!isPending(stop)) {
         target.change = place - stops.firstIn(target.index);
 
-        if (target.depth !== undefined) {
+        if (typeof target.depth === 'number') {
           target.depth += topOf(stop) - start;
         }
       }
@@ -285,9 +286,15 @@ export const currentStop = ({
     return Math.min(nextTop, last.top + last.height);
   };
 
-  /** Where to scroll to show all of a change, as close as possible to where it was on screen. */
-  const landingInView = (stop: Stop, depth: number) => {
+  /** How far below the top of the screen something is in the middle of it. */
+  const centered = (top: number, height: number) =>
+    // Nothing is above the start of the review.
+    Math.min(top, (viewHeight() - height) / 2);
+
+  /** Where to scroll to show all of a change, as close as possible to where it has to be on screen. */
+  const landingInView = (stop: Stop, wanted: number | 'center') => {
     const bottom = bottomFor(stop);
+    const depth = wanted === 'center' ? centered(topOf(stop), bottom - topOf(stop)) : wanted;
     const spare = (viewHeight() - (bottom - topOf(stop))) / 2;
     const room = Math.min(spare, linesAround * rowHeight());
 
@@ -336,7 +343,8 @@ export const currentStop = ({
     return search ? placeOf(search, blocks(), layout()) : undefined;
   };
 
-  const matchTop = () => {
+  /** Where the current match is, as far as its page says. */
+  const topOfMatch = () => {
     const place = matchPlace();
 
     if (!place) {
@@ -349,7 +357,27 @@ export const currentStop = ({
     const guess = block.rows === undefined ? 0 : depthOf(place);
     const depth = range ? depthIn(range, item.element) : guess;
 
-    return Math.max(startOf(block.index), block.top + depth - leadLines * rowHeight());
+    // Without a range, all of a block in a document is the match.
+    const isWholeBlock = !range && block.rows === undefined;
+
+    return {
+      top: block.top + depth,
+      height: isWholeBlock ? block.height : rowHeight(),
+      start: startOf(block.index),
+    };
+  };
+
+  const matchTop = () => {
+    const match = topOfMatch();
+    const depth = chosen()?.depth;
+
+    if (!match) {
+      return undefined;
+    }
+
+    return depth === 'center' && match.height <= viewHeight()
+      ? match.top - centered(match.top, match.height)
+      : Math.max(match.start, match.top - leadLines * rowHeight());
   };
 
   const topFor = (index: number) => {
@@ -367,6 +395,12 @@ export const currentStop = ({
 
     const stop = chosenStop();
     const depth = chosen()?.depth;
+    const isKnown = stop !== undefined && !isPending(stop);
+
+    // Nobody knows yet where the changes of a preview that still loads are.
+    if (depth === 'center' && !isKnown) {
+      return scrollPosition();
+    }
 
     if (stop && depth !== undefined) {
       return landingInView(stop, depth);
