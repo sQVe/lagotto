@@ -11,7 +11,7 @@
    `docs/<layer>.md` when that file exists. Some layers require tools that `mise install` does not
    install on every platform, and `pnpm install` can fail without them.
 5. Run `pnpm install`. It installs the `stomme` CLI with the other packages that `package.json`
-   pins, and the pre-commit hook that runs the full check.
+   pins, and the [commit hooks](#what-a-commit-checks).
 6. Commit `pnpm-lock.yaml` with each dependency change. CI runs `pnpm install --frozen-lockfile`.
 
 ## Run the app
@@ -69,12 +69,23 @@ The check runs these steps in order and stops at the first step that fails:
 3. `vp fmt --check`
 4. `pnpm run css:check`: Stylelint checks the styles against the [design system](design-system.md)
 5. `knip` checks for unused files, exports and dependencies
-6. `vp test`
-7. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
+6. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
    scripts
-8. `stomme check`
+7. `stomme check`
+8. `vp test`
+
+`pnpm run check:static` runs every step except the tests.
 
 Fix style and format problems with `pnpm run style:fix`.
+
+### What a commit checks
+
+Each commit runs `pnpm run check:static` and only the tests its staged changes affect
+([ADR 0051](adr/0051-run-affected-tests-before-each-commit.md)). CI runs the full check on each PR.
+
+When a test reads a file from the checkout or starts a program from it, declare the file with
+`import.meta.glob` in that test, as `tests/designSystem.test.ts` does. Otherwise a commit that
+changes the file does not run the test.
 
 ## Record a change
 

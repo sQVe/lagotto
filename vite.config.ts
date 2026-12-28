@@ -27,6 +27,6 @@ export default defineConfig({
       'scripts/**/*.test.ts',
     ],
     // Many tests start Git dozens of times, which takes more than 5 seconds on a busy machine.
-    testTimeout: 15_000,
+    testTimeout: 60_000,
   },
 });

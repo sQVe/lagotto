@@ -7,6 +7,9 @@ import { expect } from 'vitest';
 import type { ChoiceChanges } from './choices.ts';
 import { savedChoices } from './file.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 const savedIn = (folder: string) => savedChoices({ data: folder, config: folder });
 
 const opened = (name: string) => ({

@@ -13,4 +13,5 @@ export GIT_WORK_TREE="$PWD"
 
 # The prepare script would reinstall hooks in the original repository.
 mise exec -- pnpm install --frozen-lockfile --ignore-scripts
-mise exec -- pnpm run check
+mise exec -- pnpm run check:static
+mise exec -- pnpm exec vp test --changed --run --passWithNoTests

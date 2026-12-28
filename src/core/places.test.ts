@@ -7,6 +7,9 @@ import { expect } from 'vitest';
 import { savedPlaces } from './places.ts';
 import type { ReadingPlace } from './review.ts';
 
+// Lets Vitest's `--changed` see files this test reads without importing them.
+import.meta.glob('./fixtures/*.json', { query: '?raw' });
+
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 
 const placeIn = (path: string): ReadingPlace => ({
