@@ -2,12 +2,17 @@ import { Schema } from 'effect';
 
 import { findFiles } from '../../core/findFiles.ts';
 import { showHidden } from '../../core/hiddenCharacters.ts';
+import type { LineRange } from '../../core/lineRanges.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
+import { readPlace } from './pastedPlace.ts';
+
+/** The lines to go to, when some were typed. */
+type At = Pick<ReturnType<typeof readPlace>, 'lines'>;
 
 interface Picks<M> {
-  readonly changed: (index: number) => M;
-  readonly unchanged: (path: string) => M;
+  readonly changed: (index: number, at: At) => M;
+  readonly unchanged: (path: string, at: At) => M;
 }
 
 export const ChangedFile = Schema.Struct({
@@ -26,6 +31,12 @@ interface PickedFrom {
   /** The paths last found among the files that the review leaves alone. */
   readonly unchanged: readonly string[];
 }
+
+/** What to look for among the files, without the lines. */
+export const pathIn = (query: string): string => readPlace(query).path;
+
+const describeLines = ([from, to]: LineRange) =>
+  from === to ? 'Line ' + from : 'Lines ' + from + '–' + to;
 
 const describePath = (path: string, marks: readonly number[]) => {
   const whole = showHidden(path);
@@ -54,6 +65,8 @@ export const listFiles = <M>(
   query: string,
   pick: Picks<M>,
 ): readonly PaletteGroup<M>[] => {
+  const { path: typed, ...at } = readPlace(query);
+  const told = at.lines ? [describeLines(at.lines)] : [];
   const shown = new Set(listed);
   const alike = Map.groupBy(files, ({ path }) => path);
 
@@ -66,24 +79,25 @@ export const listFiles = <M>(
     return {
       ...describePath(path, marks),
       label: [path, ...versions].join(' · '),
-      detail: [...versions, ...(shown.has(index) ? [] : ['Hidden'])].join(' · '),
+      detail: [...told, ...versions, ...(shown.has(index) ? [] : ['Hidden'])].join(' · '),
       current: index === selected && shown.has(index),
-      message: pick.changed(index),
+      message: pick.changed(index, at),
     };
   };
 
   const describeUnchanged = (path: string, marks: readonly number[]) => ({
     ...describePath(path, marks),
-    message: pick.unchanged(path),
+    detail: told.join(''),
+    message: pick.unchanged(path, at),
   });
 
-  if (query.trim() !== '') {
+  if (typed !== '') {
     const others = unchanged.map((path) => ({ path }));
     // They can be the answer to what was typed before.
-    const found = findFiles(others, Array.from(others.keys()), query);
+    const found = findFiles(others, Array.from(others.keys()), typed);
 
     return [
-      { name: 'Files', commands: findFiles(files, order, query).map(describe) },
+      { name: 'Files', commands: findFiles(files, order, typed).map(describe) },
       {
         name: 'Not changed',
         commands: found.map(({ index, marks }) => describeUnchanged(unchanged[index] ?? '', marks)),

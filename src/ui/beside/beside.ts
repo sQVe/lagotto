@@ -2,8 +2,7 @@ import { Schema } from 'effect';
 
 import { noFile } from '../../core/review.ts';
 import type { NamedPlace, ShownComment, ShownLinesComment } from '../../core/review.ts';
-import { NamePlace } from '../DiffView/DiffView.ts';
-import type { Spot } from '../DiffView/DiffView.ts';
+import { NamePlace, Spot } from '../DiffView/DiffView.ts';
 
 type Comment = typeof ShownComment.Type;
 
@@ -69,6 +68,8 @@ export const Beside = Schema.Struct({
   sequence: Schema.Int,
   /** The name that the reader went to in the file that shows. */
   named: Schema.UndefinedOr(NamePlace),
+  /** The lines that the reader went to there. */
+  lines: Schema.UndefinedOr(Spot),
   /** Whether the comments were just copied. */
   copied: Schema.Boolean,
 });
@@ -96,6 +97,7 @@ export const closedBeside: Beside = {
   target: 0,
   sequence: 0,
   named: undefined,
+  lines: undefined,
   copied: false,
 };
 
@@ -168,7 +170,15 @@ const settleBeside = (beside: Beside): Beside => {
   const { place, sequence } = beside;
   const target = place.kind === 'file' ? place.index : 0;
 
-  return { ...beside, act: 'open', target, named: undefined, ends: 0, sequence: sequence + 1 };
+  return {
+    ...beside,
+    act: 'open',
+    target,
+    named: undefined,
+    lines: undefined,
+    ends: 0,
+    sequence: sequence + 1,
+  };
 };
 
 const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
@@ -208,6 +218,17 @@ export const showLine = (
   ...showBeside(beside, { kind: 'unchanged', path }),
   act: 'line',
   named: { index: 0, side: 'right', line, start, end },
+});
+
+/** Shows lines of a file that the review leaves alone. */
+export const showLines = (beside: Beside, path: string, lines: typeof Spot.Type): Beside => ({
+  ...showBeside(beside, { kind: 'unchanged', path }),
+  act: 'line',
+  // The keys that scroll there leave another target behind.
+  target: 0,
+  named: undefined,
+  lines,
+  sequence: beside.sequence + 1,
 });
 
 /** Remembers where the reader is in the diff, before something here moves it. */

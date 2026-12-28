@@ -102,9 +102,13 @@ would lose their place. No list or tooltip shows it, so that one command has one
 still reloads the page.
 
 Going to a file finds every changed file, also a hidden one, and says that it is hidden. Going there
-keeps the filter, because the reader wants one more file and not all of them. Files that did not
-change come after those, and only once something is typed, so that the list still starts as the
-change. Match the letters with a small function of our own, because the rules for ranking are few.
+keeps the filter, because the reader wants one more file and not all of them. A pasted path can have
+line numbers, as Y, editors and compilers write them. The lines are selected then, so that the next
+key acts on them. A number past the end goes to the last line, because the file may have changed
+since it was written. In a rendered document the reader goes to the closest block, and nothing is
+selected. Files that did not change come after those, and only once something is typed, so that the
+list still starts as the change. Match the letters with a small function of our own, because the
+rules for ranking are few.
 
 ## Consequences
 

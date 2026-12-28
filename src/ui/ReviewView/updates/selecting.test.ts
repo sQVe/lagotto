@@ -14,6 +14,7 @@ import {
   marks,
   mixed,
   pressSpace,
+  review,
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
@@ -445,5 +446,22 @@ it.effect('clearing the selection with its button leaves the focus where Escape 
     story.send(ReviewMessage.ClickedClearSelection());
     story.resolve(FocusSearch, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ selection: [], query: 'one' });
+  }),
+);
+
+it.effect('going to lines of a file selects them in the version that has them', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const files = review.files.map((file) => ({ ...file, status: 'D' }));
+
+    story.resolve(ReadReview, { ...loaded, review: { ...review, files } });
+    story.send(ReviewMessage.PickedFile({ index: 1, lines: [2, 5] }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      selected: 1,
+      act: 'leave',
+      line: { side: 'left', line: 2, to: 5, opens: true },
+    });
   }),
 );

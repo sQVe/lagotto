@@ -37,7 +37,7 @@ import { listBases, whenRaised } from './basePicker.ts';
 import { describeFolding } from './describeFolding.ts';
 import { describeMoves } from './describeMoves.ts';
 import { describeShowing } from './describeShowing.ts';
-import { ChangedFile, listFiles } from './filePicker.ts';
+import { ChangedFile, listFiles, pathIn } from './filePicker.ts';
 import { findCommands, findInList } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
 import type { HotkeyCommand } from './messages.ts';
@@ -174,7 +174,7 @@ export const CommandMenu = Html.component({
       const next = { ...context.model, query };
 
       return next.submenu === 'files' && query.trim() !== ''
-        ? context.set(next).emit(Events.TypedFile({ query }))
+        ? context.set(next).emit(Events.TypedFile({ query: pathIn(query) }))
         : next;
     },
     // What was found was in the version before.
@@ -183,14 +183,14 @@ export const CommandMenu = Html.component({
       const isSeeking = open && submenu === 'files' && query.trim() !== '';
 
       return isSeeking
-        ? context.set(context.model).emit(Events.TypedFile({ query }))
+        ? context.set(context.model).emit(Events.TypedFile({ query: pathIn(query) }))
         : context.model;
     },
-    PickedUnchanged: (context, { path }) =>
+    PickedUnchanged: (context, picked) =>
       context
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
-        .emit(Events.PickedUnchanged({ path })),
+        .emit(Events.PickedUnchanged(Struct.omit(picked, ['_tag']))),
     PickedBase: (context, { name }) =>
       context
         .set({ ...context.model, open: false })
@@ -251,11 +251,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedView()),
-    PickedFile: (context, { index }) =>
+    PickedFile: (context, picked) =>
       context
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
-        .emit(Events.PickedFile({ index })),
+        .emit(Events.PickedFile(Struct.omit(picked, ['_tag']))),
     PickedViewed: (context) =>
       context
         .set({ ...context.model, open: false })
@@ -699,8 +699,8 @@ export const CommandMenu = Html.component({
     const listGroups = () => {
       if (model.submenu === 'files') {
         return listFiles<typeof CommandMenuMessage.Type>(h.props, model.query, {
-          changed: (index) => CommandMenuMessage.PickedFile({ index }),
-          unchanged: (path) => CommandMenuMessage.PickedUnchanged({ path }),
+          changed: (index, lines) => CommandMenuMessage.PickedFile({ index, ...lines }),
+          unchanged: (path, lines) => CommandMenuMessage.PickedUnchanged({ path, ...lines }),
         });
       }
 

@@ -198,3 +198,26 @@ it.effect('one that was not read again after a load is not shown as it was befor
       .resolve(EnterDrawn, moved);
   }),
 );
+
+it.effect('going to other lines of the file beside the diff moves it again', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.PickedUnchanged({ path, lines: [4, 6] })).resolve(EnterBeside, moved);
+
+    expect(story.model).toMatchObject({
+      beside: { act: 'line', lines: { side: 'right', line: 4, to: 6 } },
+    });
+
+    const before = story.model.state === 'ready' ? story.model.beside.sequence : 0;
+
+    story.send(ReviewMessage.PickedUnchanged({ path, lines: [9, 9] })).resolve(EnterBeside, moved);
+
+    expect(story.model).toMatchObject({
+      beside: { act: 'line', lines: { line: 9, to: 9 }, sequence: before + 1 },
+    });
+
+    story.resolve(OpenUnchanged, ReviewMessage.OpenedUnchanged({ version: 0, path }));
+    story.resolve(EnterDrawn, moved);
+  }),
+);

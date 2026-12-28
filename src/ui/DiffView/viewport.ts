@@ -197,6 +197,7 @@ export const viewport = (
     diffOf: renderer.diffOf,
     isClosed: (index: number) => collapsed.has(index),
     clearSelection: clear,
+    selectLines: selecting.selectLines,
     forgetSelection: selecting.forget,
     reportShown: shown.report,
   };

@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { Outside } from '../../core/hiddenFiles.ts';
-import { Lines } from '../../core/lineRanges.ts';
+import { LineRange, Lines } from '../../core/lineRanges.ts';
 import {
   Bases,
   Cleared,
@@ -214,7 +214,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedOnly: { index: Schema.Int },
   ClearedSelection: {},
   ClickedClearSelection: {},
-  PickedFile: { index: Schema.Int },
+  PickedFile: { index: Schema.Int, lines: Schema.optionalKey(LineRange) },
   TypedQuery: { query: Schema.String },
   /** `closes` says that it closes the search when the reader is in its field. */
   RequestedSearch: { closes: Schema.Boolean, returns: Schema.Boolean },
@@ -363,7 +363,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Typed to find a file. */
   TypedFile: { query: Schema.String },
   FoundUnchanged: { version: Schema.Int, paths: Schema.Array(Schema.String) },
-  PickedUnchanged: { path: Schema.String },
+  PickedUnchanged: { path: Schema.String, lines: Schema.optionalKey(LineRange) },
   OpenedUnchanged: {
     version: Schema.Int,
     path: Schema.String,

@@ -21,6 +21,8 @@ interface Context {
 
 /** Selects lines without the mouse. */
 export interface Stretching {
+  /** Selects from one line to another line of the same version, also when they are not drawn yet. */
+  readonly selectLines: (first: LineOf, last: LineOf) => void;
   /** Selects the first line of the first of these that has one, and says which that is. */
   readonly selectLine: (ranges: readonly CodeRange[]) => LineOf | undefined;
   /** Moves the end of the last selected lines one line up or down, and says where it is then. */
@@ -165,6 +167,12 @@ const firstIn = (
 };
 
 export const stretching = ({ node, pages, selected, show }: Context): Stretching => ({
+  selectLines(first, last) {
+    const start = wholeLines(first.side, first, first);
+    const end = wholeLines(first.side, last, last);
+
+    show([pickLines(start, end, pages())], start);
+  },
   selectLine(ranges) {
     const line = ranges.map((range) => firstIn(node, range, pages())).find((one) => one);
 
