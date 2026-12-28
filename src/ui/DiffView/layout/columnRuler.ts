@@ -40,7 +40,13 @@ export const columnRuler = (): ColumnRuler => {
 
       const full = columns.getBoundingClientRect().width;
       const character = (full - dividerPixels) / rulerCharacters;
-      const room = minimumColumns + Math.floor((card.clientWidth - full) / (2 * character));
+
+      if (character <= 0) {
+        return { fits: false, room: 0, measure: () => Infinity };
+      }
+
+      const extra = Math.floor((card.clientWidth - full) / (2 * character));
+      const room = Math.max(0, minimumColumns + extra);
       const canvas = document.createElement('canvas').getContext('2d');
 
       if (canvas) {
