@@ -69,6 +69,14 @@ export const historyAfter = (
     return previous?.version !== files[to]?.version;
   };
 
+  const matchesFor = (file: Change, index: number, differentDiff: boolean) => {
+    const target = files[index];
+    const wholeFile = file.total === 0 && target?.additions === 0 && target.deletions === 0;
+    const translate = differentDiff && !wholeFile;
+
+    return carried.get(file.index) ?? (translate ? [] : undefined);
+  };
+
   const moveFile = (file: Change): Change[] => {
     const index = same.now(file.index);
 
@@ -83,11 +91,11 @@ export const historyAfter = (
       return [];
     }
 
-    const matches = carried.get(file.index) ?? (differentDiff ? [] : undefined);
+    const matches = matchesFor(file, index, differentDiff);
     const before = carryState(file.before, index, matches, changed);
     const after = carryState(file.after, index, matches, changed);
 
-    if (matches && file.total > 0 && Equal.equals(before.part, after.part)) {
+    if (matches && Equal.equals(before, after) && !file.queued) {
       return [];
     }
 

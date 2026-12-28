@@ -99,7 +99,7 @@ import { steppingUpdates } from './updates/stepping/stepping.ts';
 import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching/switching.ts';
 import { describeStep } from './updates/undoing/steps.ts';
-import { historyKeys, undoingUpdates } from './updates/undoing/undoing.ts';
+import { historyKeys, nextRedo, undoingUpdates } from './updates/undoing/undoing.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
 import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
@@ -625,7 +625,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           returnable: unread.length,
           deletable: model.comments.length,
           undo: describeStep(model, model.past.at(-1)),
-          redo: describeStep(model, model.future.at(-1)),
+          redo: describeStep(model, nextRedo(model).step),
           movedDiff: stepBehind(model.beside) !== undefined,
           comparable: hasSince(model),
           files: review.files,

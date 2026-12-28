@@ -129,6 +129,7 @@ export const BaseNote = Schema.Union([
 export const View = Schema.Literals(['whole', 'since']);
 
 export const Review = Schema.Struct({
+  session: Schema.optionalKey(Schema.Int),
   /** Names what was loaded, to show it in another view without loading again. */
   id: Schema.String,
   /** When the version was loaded that this is compared with, if it is. */
@@ -188,6 +189,7 @@ export const Placed = Schema.Struct({
 });
 
 export const PreviousMarks = Schema.Struct({
+  session: Schema.optionalKey(Schema.Int),
   id: Schema.String,
   files: Schema.Array(Schema.Int),
   edits: Schema.optionalKey(Schema.Array(Schema.Int)),

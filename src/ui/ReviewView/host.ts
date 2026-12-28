@@ -157,11 +157,9 @@ export const readWithEdits = Effect.fn('readWithEdits')(function* (
       // Without the edits there is still the whole branch.
       const edits = isSame ? yield* readEdits : undefined;
 
-      if (!edits) {
-        yield* openView(id, 'whole');
-      }
+      const review = edits ? whole.review : (yield* openView(id, 'whole')).review;
 
-      return { ...whole, ...edits };
+      return { ...whole, review, ...edits };
     }),
   );
 });

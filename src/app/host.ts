@@ -598,6 +598,7 @@ export const host = Effect.fn('host')(function* (
 
       const review = {
         id: loaded.id,
+        session: client,
         folder: loaded.review.root,
         repository: loaded.review.repository,
         ...(since === undefined ? {} : { since }),
@@ -612,12 +613,7 @@ export const host = Effect.fn('host')(function* (
         ]),
       };
 
-      const history = yield* matchSteps(
-        sessions.values(),
-        session.review,
-        previous,
-        view === 'since',
-      );
+      const history = yield* matchSteps(sessions, session.review, previous, view === 'since');
 
       const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
       const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));

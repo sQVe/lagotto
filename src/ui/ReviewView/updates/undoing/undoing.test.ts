@@ -3,10 +3,10 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded, marks, move, review } from '../../../../../tests/reviewStories.ts';
+import { foundSince, loaded, marks, move, review } from '../../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../../core/lineRanges.ts';
 import { ReviewMessage } from '../../definition.ts';
-import { ReadAgain, ReadReview, SaveMarks, UseVersion } from '../../host.ts';
+import { ReadAgain, ReadReview, SaveMarks, ShowLoaded, UseVersion } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const undo = ReviewMessage.PickedUndo();
@@ -140,5 +140,86 @@ it.effect('undo of one removed line adds only that line back after a reload', ()
 
     move(story, undo);
     expect(story.model).toMatchObject({ viewed: [], parts: [{ ...picked[0], left: 4 }] });
+  }),
+);
+
+it.effect('counts only marked lines when other changes are hidden', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const files = initial.files.map((file) =>
+      Object.assign({}, file, {
+        quiet: {
+          first: 0,
+          pages: [1],
+          additions: 2,
+          deletions: 0,
+          shown: linesFrom([], [1, 2]),
+          all: linesFrom([], [1, 2, 3, 4, 5]),
+          starts: { quiet: [[1, 1] as const], whole: [[1, 1] as const] },
+        },
+      }),
+    );
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ ...loaded, review: { ...initial, files } }),
+    );
+
+    move(story, mark(1));
+    move(story, undo);
+    expect(story.model).toMatchObject({ told: 'Undid: 1 line viewed in one.ts' });
+  }),
+);
+
+const picture = (version: string) => ({
+  ...review,
+  files: [
+    {
+      path: 'image.png',
+      status: 'A',
+      group: 'code' as const,
+      picture: true,
+      first: 0,
+      pages: [1],
+      additions: 0,
+      deletions: 0,
+      version,
+    },
+  ],
+});
+
+it.effect('a viewed picture can be undone after returning from the new edits', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const whole = picture('whole');
+    const since = { ...picture('edits'), since: 1 };
+
+    const shown = ReviewMessage.LoadedAgain({
+      version: 1,
+      review: since,
+      marks,
+      comments: { shown: [] },
+    });
+
+    const back = ReviewMessage.LoadedAgain({
+      version: 2,
+      review: whole,
+      marks: { ...marks, viewed: [0] },
+      comments: { shown: [] },
+    });
+
+    const press = ReviewMessage.PressedSince();
+
+    story
+      .resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: whole }))
+      .send(foundSince());
+
+    story.send(press).resolve(ShowLoaded, shown).resolve(UseVersion, used);
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+    story.send(press).resolve(ShowLoaded, back).resolve(UseVersion, used);
+    move(story, undo);
+    expect(story.model).toMatchObject({ viewed: [] });
   }),
 );

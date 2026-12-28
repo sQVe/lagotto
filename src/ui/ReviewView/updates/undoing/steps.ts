@@ -24,16 +24,17 @@ const state = (model: Ready, index: number): Change['before'] => {
 export const linesOf = (file: Change['before']): Lines =>
   file.viewed ? everyLine : (file.part?.lines ?? noLines);
 
-const size = (model: Ready, index: number, file: Change['before']) => {
-  const listed = model.review.files[index];
+const changedCount = (model: Ready, index: number, from: Change['before'], to: Change['after']) => {
+  if (!from.viewed && !to.viewed) {
+    const before = linesOf(from);
+    const after = linesOf(to);
 
-  const all = (listed?.additions ?? 0) + (listed?.deletions ?? 0);
-
-  if (file.viewed) {
-    return all;
+    return countLines(removeLines(before, after)) + countLines(removeLines(after, before));
   }
 
-  return file.part ? all - file.part.left : 0;
+  const file = model.review.files[index];
+
+  return from.part?.left ?? to.part?.left ?? (file?.additions ?? 0) + (file?.deletions ?? 0);
 };
 
 const firstLine = (marks: readonly (typeof Mark.Type)[], index: number) => {
@@ -82,7 +83,7 @@ export const remember = (
     const queued = reordered && sorted;
 
     if (queued || !Equal.equals(from, to)) {
-      const total = Math.abs(size(before, index, from) - size(model, index, to));
+      const total = changedCount(before, index, from, to);
       const quiet = marks.some((mark) => mark.index === index && mark.quiet === true);
 
       files.push({ index, before: from, after: to, queued, total, quiet });

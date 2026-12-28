@@ -172,7 +172,7 @@ const applyComments = (model: Ready, step: Step, redo: boolean) => {
   return { model: saved.model, run: [...saved.saving, ...focus] };
 };
 
-const nextRedo = ({ future, comments }: Ready) => {
+export const nextRedo = ({ future, comments }: Ready): { step: Step | undefined; left: number } => {
   for (let offset = future.length - 1; offset >= 0; offset--) {
     const step = future[offset];
 

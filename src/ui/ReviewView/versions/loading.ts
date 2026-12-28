@@ -66,7 +66,13 @@ const previousMarks = (model: Ready) => {
     return {};
   }
 
-  return { previous: { id: review.id, files, ...(edits.length > 0 ? { edits } : {}) } };
+  return {
+    previous: {
+      ...Struct.pick(review, ['id', 'session']),
+      files,
+      ...(edits.length > 0 ? { edits } : {}),
+    },
+  };
 };
 
 /** What to do next for a load: wait for what is being saved, save what failed before, or read. */

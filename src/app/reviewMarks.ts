@@ -133,14 +133,21 @@ export const compareMarks: (
   return { marks, isComplete };
 });
 
+const indicesIn = (after: OpenReview) => {
+  const current = new Map(after.files.map((file, index) => [keyOf(markedFile(file)), index]));
+  const renamed = new Map(after.files.map((file, index) => [file.from, index]));
+
+  return (file: OpenReview['files'][number]) =>
+    current.get(keyOf(markedFile(file))) ?? renamed.get(file.path);
+};
+
 /** Only files touched by a step need their earlier diff, while its snapshot is still open. */
 const carryMarks = Effect.fn('carryMarks')(function* (
   before: OpenReview,
   after: OpenReview,
   indices: readonly number[],
 ) {
-  const current = new Map(after.files.map((file, index) => [keyOf(markedFile(file)), index]));
-  const renamed = new Map(after.files.map((file, index) => [file.from, index]));
+  const locate = indicesIn(after);
   const carried = [];
 
   for (const index of indices) {
@@ -150,7 +157,7 @@ const carryMarks = Effect.fn('carryMarks')(function* (
       continue;
     }
 
-    const next = current.get(keyOf(markedFile(file))) ?? renamed.get(file.path);
+    const next = locate(file);
 
     if (next === undefined) {
       continue;
@@ -184,35 +191,47 @@ const carryMarks = Effect.fn('carryMarks')(function* (
 });
 
 export const matchSteps = Effect.fn('matchSteps')(function* (
-  sessions: Iterable<{
-    readonly loaded: { readonly id: string; readonly review: OpenReview };
-    readonly review: OpenReview;
-    readonly since?: unknown;
-  }>,
+  sessions: ReadonlyMap<
+    number,
+    {
+      readonly loaded: { readonly id: string; readonly review: OpenReview };
+      readonly review: OpenReview;
+    }
+  >,
   next: OpenReview,
   previous: typeof PreviousMarks.Type | undefined,
   edits: boolean,
 ) {
-  if (!previous) {
+  if (previous?.session === undefined) {
     return {};
   }
 
-  const old = Array.from(sessions).find((session) => {
-    const suitable = previous.edits === undefined || session.since !== undefined;
+  const old = sessions.get(previous.session);
 
-    return session.loaded.id === previous.id && suitable;
-  });
-
-  if (!old) {
+  if (!old || old.loaded.id !== previous.id || old.review === next) {
     return {};
   }
+
+  const indices = previous.edits ?? [];
 
   if (edits) {
-    return { carried: yield* carryMarks(old.review, next, previous.edits ?? []) };
+    return { carried: yield* carryMarks(old.review, next, indices) };
   }
 
-  const carried = yield* carryMarks(old.loaded.review, next, previous.files);
-  const fromEdits = yield* carryMarks(old.review, old.loaded.review, previous.edits ?? []);
+  const locate = indicesIn(old.loaded.review);
+  const files = new Set(previous.files);
+
+  for (const index of indices) {
+    const file = old.review.files[index];
+    const whole = file && locate(file);
+
+    if (whole !== undefined) {
+      files.add(whole);
+    }
+  }
+
+  const carried = yield* carryMarks(old.loaded.review, next, Array.from(files));
+  const fromEdits = yield* carryMarks(old.review, old.loaded.review, indices);
 
   return { carried, fromEdits };
 });
