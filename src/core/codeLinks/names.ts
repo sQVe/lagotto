@@ -103,11 +103,29 @@ const meaningsAround = ({ type: kind, parent }: Node): readonly [Meaning, Meanin
   return parent?.type === 'import_alias' ? [outside] : [outside, inside];
 };
 
+const memberOf = (node: Node) => {
+  if (node.type !== 'subscript_expression') {
+    return node.childForFieldName('property') ?? node.childForFieldName('name');
+  }
+
+  const index = node.childForFieldName('index');
+
+  if (
+    index?.type === 'string' &&
+    index.namedChildCount === 1 &&
+    index.firstNamedChild?.type === 'string_fragment'
+  ) {
+    return index;
+  }
+
+  return null;
+};
+
 /** A member of a module that was imported whole leads to a name of that module. */
 const visitMember: Visit = (node, scope, reading) => {
   const [outside, meaning] = meaningsAround(node);
   const object = node.childForFieldName('object') ?? node.childForFieldName('module');
-  const member = node.childForFieldName('property') ?? node.childForFieldName('name');
+  const member = memberOf(node);
   const isName = object?.type === 'identifier';
   const find = isName ? linkTo(object, scope, [outside]) : () => undefined;
 
@@ -124,7 +142,13 @@ const visitMember: Visit = (node, scope, reading) => {
       continue;
     }
 
-    const name = child.text;
+    const key = child.type === 'string' ? child.firstNamedChild : child;
+
+    if (!key) {
+      continue;
+    }
+
+    const name = key.text;
 
     const findMember = () => {
       const link = find();
@@ -134,7 +158,7 @@ const visitMember: Visit = (node, scope, reading) => {
     };
 
     reading.references.push({
-      node: child,
+      node: key,
       ...(meaning && { meaning }),
       isMember: true,
       find: findMember,
@@ -249,6 +273,7 @@ const visits: Readonly<Record<string, Visit>> = {
   export_statement: visitExport,
 
   member_expression: visitMember,
+  subscript_expression: visitMember,
   nested_identifier: visitMember,
   nested_type_identifier: visitMember,
   jsx_opening_element: visitElement,
@@ -268,7 +293,40 @@ const nameTypes = Object.keys(visits).filter(
   (kind) => kind.endsWith('identifier') && !kind.startsWith('nested'),
 );
 
+const documentedImports = (node: Node): Name[] => {
+  const comment = node.text;
+
+  if (!comment.startsWith('/**') || !comment.includes('import')) {
+    return [];
+  }
+
+  const imported =
+    /\bimport\s*\(\s*['"][^'"]+['"]\s*\)\s*\.\s*([\p{ID_Start}$_][\p{ID_Continue}$]*)/gu;
+
+  const { line, start } = positionOf(node);
+
+  return comment.split('\n').flatMap((row, offset) => {
+    const column = offset === 0 ? start : 0;
+
+    return Array.from(row.matchAll(imported), (match) => {
+      const text = match[1] ?? '';
+      const end = column + match.index + match[0].length;
+
+      return {
+        text,
+        line: line + offset,
+        start: end - text.length,
+        end,
+        link: undefined,
+        meaning: 'type' as const,
+        isMember: false,
+      };
+    });
+  });
+};
+
 const visitTree = (rootNode: Node) => {
+  const documented: Name[] = [];
   /** Names that code with an error may declare in a way that the tree does not show. */
   const doubtful = new Set<string>();
   let depth = 0;
@@ -298,6 +356,12 @@ const visitTree = (rootNode: Node) => {
     ),
     top: openScope(undefined, true),
     visit: (node, scope) => {
+      if (node.type === 'comment') {
+        documentedImports(node).forEach((entry) => documented.push(entry));
+
+        return;
+      }
+
       if (node.type === 'ERROR' || depth >= deepest) {
         distrust(node);
 
@@ -335,7 +399,7 @@ const visitTree = (rootNode: Node) => {
     }
   }
 
-  return { reading, unsure, doubtful };
+  return { reading, unsure, doubtful, documented };
 };
 
 /** Finds what an assignment gives: what its name stands for, or a function or class with a name. */
@@ -394,7 +458,7 @@ const isHeld = (node: Node) => {
 
 /** Reads the names of a file, and what each of them stands for as far as the file itself tells. */
 export const namesIn = ({ rootNode }: Tree): FileNames => {
-  const { reading, unsure, doubtful } = visitTree(rootNode);
+  const { reading, unsure, doubtful, documented } = visitTree(rootNode);
   const { references, exported, stars, reachable, written, top, isModule } = reading;
 
   for (const find of written) {
@@ -453,7 +517,7 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
   const isTop = (binding: Binding) => top.bindings.get(binding.name) === binding;
 
   return {
-    names,
+    names: documented.length === 0 ? names : names.concat(documented),
     exports,
     stars,
     reachable: new Set([...open, ...held]),
