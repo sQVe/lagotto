@@ -4,6 +4,7 @@ import { showHidden } from '../../core/hiddenCharacters.ts';
 import { unchangedStatus } from '../../core/review.ts';
 import type { Marks, Review, ReviewFile } from '../../core/review.ts';
 import { closedBeside } from '../beside/beside.ts';
+import { confirmedTexts } from '../comments.ts';
 import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
@@ -258,6 +259,8 @@ export const openReview = ({
     saves: 0,
     marksProblem: marks.problem,
     comments: comments.shown,
+    confirmedComments: confirmedTexts(comments.shown),
+    commentNotice: undefined,
     unsavedComments: [],
     savingComments: false,
     commentsProblem: comments.problem,

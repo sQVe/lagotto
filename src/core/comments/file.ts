@@ -1,13 +1,13 @@
 import { Effect, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 
-import type { ReviewError } from '../review.ts';
+import type { ConfirmedComment, ReviewError } from '../review.ts';
 import { branchFile } from '../savedFile/branchFile.ts';
 import type { Place } from '../savedFile/branchFile.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import { changeComments, commentsFormat } from './comments.ts';
-import type { SavedComment, SavedComments } from './comments.ts';
+import type { Change, SavedComments } from './comments.ts';
 
 /** The comments, saved for each repository and branch. Each host makes one. */
 export const savedComments = (
@@ -24,15 +24,15 @@ export const savedComments = (
   readonly count: (place: Place) => Effect.Effect<number, never, FileSystem.FileSystem>;
   readonly save: (
     place: Place,
-    changes: readonly SavedComment[],
-  ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+    changes: readonly Change[],
+  ) => Effect.Effect<readonly (typeof ConfirmedComment.Type)[], ReviewError, FileSystem.FileSystem>;
 } => {
   const turn = Semaphore.makeUnsafe(1);
   /**
    * The ids of all comments that a save found or changed, in the order they were written. A deleted
    * comment that comes back after a restart goes last.
    */
-  const order = new Set<string>();
+  let order: string[] = [];
 
   const fileOf = (place: Place): SavedFile<SavedComments> => ({
     folder: dataFolder + '/comments',
@@ -57,10 +57,22 @@ export const savedComments = (
         Effect.map(({ saved }) => saved.comments.length),
       ),
     save: (place, changes) =>
-      changeSaved(fileOf(place), (saved) => {
-        [...saved.comments, ...changes].forEach(({ id }) => order.add(id));
+      Effect.gen(function* () {
+        let confirmed: readonly (typeof ConfirmedComment.Type)[] = [];
 
-        return changeComments(saved, changes, Array.from(order));
+        yield* changeSaved(fileOf(place), (saved) => {
+          const ids = [...saved.comments, ...changes].map(({ id }) => id);
+
+          order = Array.from(new Set([...order, ...ids]));
+
+          const result = changeComments(saved, changes, order);
+
+          confirmed = result.confirmed;
+
+          return result.saved;
+        });
+
+        return confirmed;
       }),
   };
 };

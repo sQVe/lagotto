@@ -566,7 +566,14 @@ it.live(
             yield* since.saveComments({
               comments: [
                 { ...comment, id: 'new', index: code, lines: { old: [], new: [[50, 50]] } },
-                { ...comment, id: 'other', index: other, text: '', lines: { old: [], new: [] } },
+                {
+                  ...comment,
+                  id: 'other',
+                  index: other,
+                  before: comment.text,
+                  text: '',
+                  lines: { old: [], new: [] },
+                },
               ],
             });
 

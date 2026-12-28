@@ -592,7 +592,11 @@ it.live('counts the comments of each branch, also in a worktree without one', ()
     yield* client.readReview({ folder: topic });
     yield* write('a', 'Good split.');
     yield* write('b', 'Rename it.');
-    yield* write('b', '');
+
+    yield* client.saveComments({
+      comments: [{ kind: 'review', id: 'b', before: 'Rename it.', text: '' }],
+    });
+
     yield* client.readReview({ folder: detached });
     yield* write('c', 'Try again.');
     yield* write('d', 'And here.');

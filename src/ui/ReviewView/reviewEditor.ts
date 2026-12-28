@@ -33,7 +33,7 @@ const draft = (id: string, initial: string, send: Context['send']) => {
       const text = empty ? fullest : comment.text;
 
       if (typed || remove) {
-        send(ReviewMessage.DroppedComment({ comment: { ...comment, text } }));
+        send(ReviewMessage.DroppedComment({ comment: { ...comment, text }, before: comment.text }));
       }
     }
 
@@ -48,6 +48,8 @@ const draft = (id: string, initial: string, send: Context['send']) => {
         return;
       }
 
+      const before = comment.text;
+
       typed = true;
       comment = { ...comment, text };
 
@@ -55,7 +57,7 @@ const draft = (id: string, initial: string, send: Context['send']) => {
         fullest = text;
       }
 
-      send(ReviewMessage.ChangedComment({ comment }));
+      send(ReviewMessage.ChangedComment({ comment, before }));
     },
   };
 };

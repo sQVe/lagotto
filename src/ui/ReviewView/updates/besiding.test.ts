@@ -29,7 +29,7 @@ const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
   story
     .resolve(ReadReview, loaded)
     .send(ReviewMessage.ChangedComment({ comment }))
-    .resolve(SaveComments, ReviewMessage.SavedComments()),
+    .resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] })),
 );
 
 it.effect('writing a review comment leaves the diff alone and editing reuses its id', () =>
@@ -47,7 +47,7 @@ it.effect('writing a review comment leaves the diff alone and editing reuses its
 
     story
       .send(ReviewMessage.ChangedComment({ comment: review }))
-      .resolve(SaveComments, ReviewMessage.SavedComments());
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
 
     story.send(ReviewMessage.EndedReviewComment({ id: 'r', focus: false }));
     story.send(ReviewMessage.ClickedComment({ id: 'r' }));
@@ -74,7 +74,7 @@ it.effect('a late attachment cannot restore a deleted review comment', () =>
   Effect.gen(function* () {
     const story = yield* start;
     const review = { kind: 'review' as const, id: 'r', text: 'Proof' };
-    const saved = ReviewMessage.SavedComments();
+    const saved = ReviewMessage.SavedComments({ saved: [] });
 
     story.send(ReviewMessage.ChangedComment({ comment: review })).resolve(SaveComments, saved);
 
@@ -274,7 +274,7 @@ it.effect('a comment whose file is gone moves nothing, and can be deleted and br
   Effect.gen(function* () {
     const story = yield* start;
     const gone = { ...comment, id: 'gone', index: -1, path: 'gone.ts' };
-    const saved = ReviewMessage.SavedComments();
+    const saved = ReviewMessage.SavedComments({ saved: [] });
 
     story.send(ReviewMessage.ChangedComment({ comment: gone })).resolve(SaveComments, saved);
     story.send(ReviewMessage.ClickedComment({ id: 'gone' }));
@@ -350,7 +350,7 @@ it.effect('a copy reads the code of the comments first', () =>
     story
       .keepPending(CopyComments)
       .send(ReviewMessage.ChangedComment({ comment: { ...comment, text: 'Why not?' } }))
-      .resolve(SaveComments, ReviewMessage.SavedComments());
+      .resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
 
     story
       .resolve(CopyComments, ReviewMessage.CopiedComments(copied))

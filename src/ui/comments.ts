@@ -2,7 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import { addInOrder } from '../core/comments/order.ts';
 import { noFile } from '../core/review.ts';
-import type { Comment, Comments, ShownComment } from '../core/review.ts';
+import type { Comment, Comments, ConfirmedComment, ShownComment } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { plural } from '../kit/plural.ts';
 
@@ -16,7 +16,11 @@ interface Deleted {
   readonly order: readonly string[];
 }
 
+type Confirmed = readonly (typeof ConfirmedComment.Type)[];
+
 export interface Commented {
+  readonly confirmedComments: Confirmed;
+  readonly commentNotice: string | undefined;
   readonly comments: readonly Shown[];
   /** Comments whose last text is not saved yet. */
   readonly unsavedComments: Unsaved;
@@ -26,6 +30,9 @@ export interface Commented {
   /** What each Undo brings back, the last ones deleted at the end. */
   readonly deletedComments: readonly Deleted[];
 }
+
+export const confirmedTexts = (shown: readonly Shown[]): Confirmed =>
+  shown.map(({ id, text }) => ({ id, target: id, text }));
 
 const withComment = <C extends { readonly id: string }>(all: readonly C[], comment: C) =>
   all.some(({ id }) => id === comment.id)
@@ -56,7 +63,14 @@ export const startSave = <M extends Commented>(
     ? { model, saves: [] }
     : {
         model: { ...model, savingComments: true, unsavedComments: [] },
-        saves: [model.unsavedComments],
+        saves: [
+          model.unsavedComments.map((comment) => {
+            const last = model.confirmedComments.find(({ id }) => id === comment.id);
+            const target = last && last.target !== comment.id ? { target: last.target } : {};
+
+            return { ...comment, ...target, ...(last?.text == null ? {} : { before: last.text }) };
+          }),
+        ],
       };
 
 export const changeComment = <M extends Commented>(model: M, comment: Shown): M => ({
@@ -97,16 +111,56 @@ export const undoDelete = <M extends Commented>(model: M): M => {
     known.includes(comment.id) ? all : addInOrder(all, comment, order);
 
   const comments = last.comments.reduce(putBack, model.comments);
-  const restored = last.comments.reduce<M>(changeComment, { ...model, comments });
+
+  const confirmedComments = model.confirmedComments.map((one) =>
+    known.includes(one.id) && last.comments.some((comment) => comment.id === one.id)
+      ? { ...one, text: null }
+      : one,
+  );
+
+  const back = { ...model, comments, confirmedComments };
+  const restored = last.comments.reduce<M>(changeComment, back);
 
   return { ...restored, deletedComments: model.deletedComments.slice(0, -1) };
 };
 
-export const finishSave = <M extends Commented>(model: M): M => ({
-  ...model,
-  savingComments: false,
-  commentsProblem: undefined,
-});
+export const finishSave = <M extends Commented>(model: M, saved: Confirmed): M => {
+  const refused = saved.filter((one) => one.refused).map((one) => one.id);
+
+  const deletedComments = model.deletedComments.flatMap(({ comments, order }) => {
+    const left = comments.filter((one) => !refused.includes(one.id));
+
+    return left.length > 0 ? [{ comments: left, order }] : [];
+  });
+
+  // Keep the editor's id for its own text. The other text takes the unused id on load.
+  let { confirmedComments, commentNotice } = model;
+
+  for (const one of saved) {
+    const from = confirmedComments.find((last) => last.id === one.id)?.target ?? one.id;
+
+    if (one.target !== from) {
+      const other = { id: one.target, target: from, text: null };
+
+      confirmedComments = withComment(confirmedComments, other);
+      commentNotice = 'This comment changed in another window. Both texts are kept.';
+    }
+
+    confirmedComments = withComment(confirmedComments, one);
+  }
+
+  return {
+    ...model,
+    deletedComments,
+    confirmedComments,
+    commentNotice:
+      refused.length > 0
+        ? 'This comment changed in another window. The newer text was kept.'
+        : commentNotice,
+    savingComments: false,
+    commentsProblem: undefined,
+  };
+};
 
 /** Keeps what could not be saved for the next save, except where the reader typed on. */
 export const failSave = <M extends Commented>(model: M, failed: Unsaved, message: string): M => {
@@ -126,9 +180,13 @@ export const failSave = <M extends Commented>(model: M, failed: Unsaved, message
  */
 export const loadComments = <M extends Commented>(
   model: M,
-  { shown, unsaved = [], problem }: typeof Comments.Type,
+  { shown: loaded, unsaved: other = [], problem }: typeof Comments.Type,
   now: (index: number) => number | undefined,
 ): M => {
+  const editors = new Map(model.confirmedComments.map(({ id, target }) => [target, id]));
+  const local = (comment: Shown) => ({ ...comment, id: editors.get(comment.id) ?? comment.id });
+  const shown = loaded.map(local);
+  const unsaved = other.map(local);
   const places = new Map([...shown, ...unsaved].map((comment) => [comment.id, comment]));
 
   const move = (comment: Shown): Shown => {
@@ -161,6 +219,12 @@ export const loadComments = <M extends Commented>(
 
   return {
     ...model,
+    confirmedComments: [
+      ...loaded
+        .filter((one) => !texts.has(editors.get(one.id) ?? one.id))
+        .map(({ id, text }) => ({ id: editors.get(id) ?? id, target: id, text })),
+      ...model.confirmedComments.filter(({ id }) => texts.has(id) || !known.has(id)),
+    ],
     comments: all.filter((comment) => comment.text !== ''),
     unsavedComments: left.map(toSave),
     commentsProblem: left.length > 0 ? model.commentsProblem : problem,

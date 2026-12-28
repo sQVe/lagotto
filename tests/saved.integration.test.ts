@@ -8,7 +8,7 @@ import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import { ChoiceChanges } from '../src/core/choices/choices.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
-import type { Comments } from '../src/core/review.ts';
+import type { Comment, Comments } from '../src/core/review.ts';
 import { ResizePanel } from '../src/kit/controls/resizer.ts';
 import { ActionMenu } from '../src/ui/ActionMenu.ts';
 import { ReviewMessage } from '../src/ui/ReviewView/definition.ts';
@@ -25,6 +25,8 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 /** The comments on lines, which are all of them in these tests. */
 const onLines = (comments: typeof Comments.Type) =>
   comments.shown.filter((comment) => comment.kind === 'lines');
+
+const empty = (one: typeof Comment.Type) => ({ ...one, before: one.text, text: '' });
 
 const saveMarksOf = (client: ReviewsClient, changes: Parameters<ReviewsClient['saveMarks']>[0]) =>
   client.saveMarks(changes);
@@ -303,7 +305,7 @@ it.live(
           const { comments } = yield* client.readReview({});
           const own = comments.shown.filter(({ id }) => id === 'a');
 
-          yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+          yield* client.saveComments({ comments: own.map(empty) });
 
           const { shown, unsaved } = (yield* client.readReview({})).comments;
 
@@ -323,7 +325,7 @@ it.live(
           const own = onLines(comments).find(({ id }) => id === 'a');
           const deleted = own ?? expect.fail('No comment.');
 
-          yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
+          yield* client.saveComments({ comments: [empty(deleted)] });
           yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
 
           const again = yield* client.readReview({});
@@ -522,7 +524,8 @@ it.live('saves the last texts of a window that closes while an earlier save wait
         const { review } = yield* client.readReview({});
         const long = review.files.findIndex(({ path }) => path === 'long.txt');
         const first = { ...commentAt('first', long, 15), text: 'W' };
-        const last = [commentAt('first', long, 15), commentAt('second', long, 16)];
+        const latest = { ...first, text: 'Why?', prior: ['W'] };
+        const last = [latest, commentAt('second', long, 16)];
 
         yield* Effect.forkChild(client.saveComments({ comments: [first] }));
         yield* Deferred.await(started);
@@ -592,7 +595,7 @@ it.live('puts a comment that was deleted by mistake back between the others', ()
           const { comments } = yield* client.readReview({});
           const own = comments.shown.filter((comment) => comment.id === id);
 
-          yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+          yield* client.saveComments({ comments: own.map(empty) });
           yield* client.saveComments({ comments: own });
         }),
       );

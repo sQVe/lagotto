@@ -390,7 +390,11 @@ export const host = Effect.fn('host')(function* (
     changes: readonly (typeof Comment.Type)[],
   ) {
     const quoted = quotedIn(review.place);
-    const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
+
+    const quoteOf = ({ id, target = id }: typeof Comment.Type) =>
+      quoted.get(target) ?? quoted.get(id);
+
+    const unknown = changes.filter((change) => !quoteOf(change) && change.text.trim() !== '');
     const onLines = unknown.filter((comment) => comment.kind === 'lines');
     const byFile = Map.groupBy(onLines, ({ index }) => index);
 
@@ -415,18 +419,23 @@ export const host = Effect.fn('host')(function* (
       isComplete &&= isQuoted;
     }
 
-    const known: SavedComment[] = [];
+    const known = changes.flatMap((change) => {
+      const { id, target = id, text, before, split, prior } = change;
+      const comment = quoteOf(change);
 
-    for (const { id, text } of changes) {
-      const comment = quoted.get(id);
-
-      if (comment) {
-        known.push({ ...comment, text });
-      }
-    }
+      return comment ? [{ ...comment, id: target, editor: id, text, before, split, prior }] : [];
+    });
 
     // One comment that cannot be saved must not hold back the others.
-    yield* comments.save(review.place, known);
+    const saved = yield* comments.save(review.place, known);
+
+    for (const { id, target } of saved) {
+      const comment = quoted.get(id);
+
+      if (comment && !quoted.has(target)) {
+        quoted.set(target, { ...comment, id: target });
+      }
+    }
 
     if (!isComplete) {
       return yield* new ReviewError({
@@ -434,7 +443,7 @@ export const host = Effect.fn('host')(function* (
       });
     }
 
-    return yield* Effect.void;
+    return saved;
   });
 
   const readCommentCode = Effect.fn('readCommentCode')(function* (

@@ -11,6 +11,19 @@ import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
 
+// An older diff or a review editor can still show the text from before a load.
+const fromEditor = (model: Ready, id: string, before: string | undefined): Ready => {
+  if (before === undefined || model.comments.find((one) => one.id === id)?.text === before) {
+    return model;
+  }
+
+  const confirmedComments = model.confirmedComments.map((one) =>
+    one.id === id ? { ...one, text: before } : one,
+  );
+
+  return { ...model, confirmedComments };
+};
+
 const countDeleted = ({ deletedComments }: Ready) =>
   deletedComments.flatMap(({ comments }) => comments).length;
 
@@ -63,7 +76,7 @@ export const commentingUpdates = {
 
     return context.set(next.model).run(...next.run);
   }),
-  ChangedComment: ReviewDefinition.update('ChangedComment', (context, { comment }) => {
+  ChangedComment: ReviewDefinition.update('ChangedComment', (context, { comment, before }) => {
     if (context.model.state !== 'ready') {
       return context.model;
     }
@@ -73,21 +86,24 @@ export const commentingUpdates = {
 
     if (
       comment.kind === 'review' &&
+      !context.model.comments.some((one) => one.id === comment.id) &&
       deleted.some(({ comments }) => comments.some(({ id }) => id === comment.id))
     ) {
       return context.model;
     }
 
-    const { model, saving } = saveComments(changeComment(context.model, comment));
+    const { model, saving } = saveComments(
+      changeComment(fromEditor(context.model, comment.id, before), comment),
+    );
 
     return context.set(model).run(...saving);
   }),
-  DroppedComment: ReviewDefinition.update('DroppedComment', (context, { comment }) => {
+  DroppedComment: ReviewDefinition.update('DroppedComment', (context, { comment, before }) => {
     if (context.model.state !== 'ready') {
       return context.model;
     }
 
-    const { model, run } = drop(context.model, [comment]);
+    const { model, run } = drop(fromEditor(context.model, comment.id, before), [comment]);
 
     return context.set(model).run(...run);
   }),
@@ -143,14 +159,16 @@ export const commentingUpdates = {
   PassedDeleted: ReviewDefinition.update('PassedDeleted', ({ model }) =>
     model.state === 'ready' ? { ...model, justDeleted: 0 } : model,
   ),
-  SavedComments: ReviewDefinition.update('SavedComments', (context) => {
+  SavedComments: ReviewDefinition.update('SavedComments', (context, { saved }) => {
     if (context.model.state !== 'ready') {
       return context.model;
     }
 
-    const { model, saving } = saveComments(finishSave(context.model));
+    const { model, saving } = saveComments(finishSave(context.model, saved));
 
-    const next = afterSave(model);
+    const removed = countDeleted(context.model) - countDeleted(model);
+    const justDeleted = Math.max(0, model.justDeleted - removed);
+    const next = afterSave({ ...model, justDeleted });
 
     return context.set(next.model).run(...saving, ...next.run);
   }),
@@ -183,6 +201,9 @@ export const commentingUpdates = {
 
     return context.set(model).run(...saving);
   }),
+  ClosedCommentNotice: ReviewDefinition.update('ClosedCommentNotice', ({ model }) =>
+    model.state === 'ready' ? { ...model, commentNotice: undefined } : model,
+  ),
   ClosedCommentsProblem: ReviewDefinition.update('ClosedCommentsProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, commentsProblem: undefined } : model,
   ),

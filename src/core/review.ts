@@ -227,12 +227,30 @@ export const Covered = Schema.Struct(covered);
 
 const aboutLines = { ...aboutFile, kind: Schema.tag('lines'), ...covered };
 
+/** Without a previous text the comment was absent. The editor keeps its id after a split. */
+const previous = {
+  before: Schema.optionalKey(Schema.String),
+  split: Schema.optionalKey(Schema.String),
+  prior: Schema.optionalKey(Schema.Array(Schema.String)),
+  target: Schema.optionalKey(Schema.String),
+};
+
+export const Comment = Schema.Union([
+  Schema.Struct({ ...aboutReview, ...previous }),
+  Schema.Struct({ ...aboutFile, ...previous }),
+  Schema.Struct({ ...aboutLines, ...previous }),
+]);
+
+export const ConfirmedComment = Schema.Struct({
+  id: Schema.String,
+  target: Schema.String,
+  text: Schema.NullOr(Schema.String),
+  refused: Schema.optionalKey(Schema.Literal(true)),
+});
+
 const ReviewComment = Schema.Struct(aboutReview);
 
 export const LinesComment = Schema.Struct(aboutLines);
-
-/** A comment to save. Without text it is removed. */
-export const Comment = Schema.Union([ReviewComment, Schema.Struct(aboutFile), LinesComment]);
 
 /** The file it was in, when that has left the review. */
 const lastPath = { path: Schema.optionalKey(Schema.String) };
@@ -637,6 +655,7 @@ export class Reviews extends RpcGroup.make(
   }),
   Rpc.make('saveComments', {
     payload: { comments: Schema.Array(Comment) },
+    success: Schema.Array(ConfirmedComment),
     error: ReviewError,
   }),
   Rpc.make('savePlace', { payload: { place: ReadingPlace }, error: ReviewError }),

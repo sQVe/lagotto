@@ -92,7 +92,10 @@ test('closing the pane finishes an edit and releases its field', () => {
   hide();
 
   expect(send).toHaveBeenCalledWith(
-    ReviewMessage.ChangedComment({ comment: { kind: 'review', id: 'one', text: 'changed' } }),
+    ReviewMessage.ChangedComment({
+      before: 'first',
+      comment: { kind: 'review', id: 'one', text: 'changed' },
+    }),
   );
 
   expect(fields[0]?.close).toHaveBeenCalledOnce();
@@ -106,7 +109,10 @@ test('closing the pane waits for the attachment and saves it', async () => {
   await finish?.();
 
   expect(send).toHaveBeenCalledWith(
-    ReviewMessage.ChangedComment({ comment: { kind: 'review', id: 'one', text: 'attached' } }),
+    ReviewMessage.ChangedComment({
+      before: 'first',
+      comment: { kind: 'review', id: 'one', text: 'attached' },
+    }),
   );
 
   expect(fields[0]?.close).toHaveBeenCalledOnce();
@@ -123,7 +129,10 @@ test('undo reopens the same id without letting an old attachment close the new f
   expect(fields).toHaveLength(2);
 
   expect(send).not.toHaveBeenCalledWith(
-    ReviewMessage.ChangedComment({ comment: { kind: 'review', id: 'one', text: 'attached' } }),
+    ReviewMessage.ChangedComment({
+      before: 'first',
+      comment: { kind: 'review', id: 'one', text: 'attached' },
+    }),
   );
 
   expect(fields[0]?.close).toHaveBeenCalledOnce();
@@ -131,7 +140,29 @@ test('undo reopens the same id without letting an old attachment close the new f
   fields[1]?.type('restored');
 
   expect(send).toHaveBeenLastCalledWith(
-    ReviewMessage.ChangedComment({ comment: { kind: 'review', id: 'one', text: 'restored' } }),
+    ReviewMessage.ChangedComment({
+      before: 'first',
+      comment: { kind: 'review', id: 'one', text: 'restored' },
+    }),
+  );
+
+  editors.stop();
+});
+
+test('the open box keeps its draft across loads and reports the text each edit started from', () => {
+  const { editors, send } = open();
+  const holder = { append: () => {}, contains: () => true } as unknown as HTMLElement;
+  const comment = { kind: 'review' as const, id: 'one', text: 'first!' };
+
+  editors.follow(holder, 'one', 'other');
+  editors.follow(holder, 'one', 'newer');
+  expect(fields).toHaveLength(1);
+  fields[0]?.type('first!');
+  expect(send).toHaveBeenLastCalledWith(ReviewMessage.ChangedComment({ comment, before: 'first' }));
+  fields[0]?.type('first!!');
+
+  expect(send).toHaveBeenLastCalledWith(
+    ReviewMessage.ChangedComment({ comment: { ...comment, text: 'first!!' }, before: 'first!' }),
   );
 
   editors.stop();

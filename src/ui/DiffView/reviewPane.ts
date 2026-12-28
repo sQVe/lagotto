@@ -67,9 +67,9 @@ export interface Reports {
   /** Lines were marked, or their marks were taken away. */
   readonly lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
   /** The text of a comment changed. */
-  readonly commented: (comment: Comment) => void;
+  readonly commented: (comment: Comment, before?: string) => void;
   /** A comment was deleted or emptied, with the text to bring back. */
-  readonly uncommented: (comment: Comment) => void;
+  readonly uncommented: (comment: Comment, before: string) => void;
   /** The button that comments on the selected lines was pressed. */
   readonly pressedComment: () => void;
   /** The reader asks for a comment while a newer version is about to take over. */

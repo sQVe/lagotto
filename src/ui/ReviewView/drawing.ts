@@ -50,6 +50,7 @@ export const drawAlerts = (
     fileProblem,
     marksProblem,
     commentsProblem,
+    commentNotice,
     justDeleted,
     searchProblem,
     editorProblem,
@@ -86,15 +87,18 @@ export const drawAlerts = (
 
   const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
 
-  const otherBase =
-    baseNotice === undefined
+  const notice = (text: string | undefined, close: Message) =>
+    text === undefined
       ? null
       : h.div
           .class('alert', 'calm')
           .children(
-            h.p.attr('role', 'status').children(baseNotice),
-            button(h, 'small', ReviewMessage.ClosedBaseNotice()).children('Close'),
+            h.p.attr('role', 'status').children(text),
+            button(h, 'small', close).children('Close'),
           );
+
+  const otherBase = notice(baseNotice, ReviewMessage.ClosedBaseNotice());
+  const kept = notice(commentNotice, ReviewMessage.ClosedCommentNotice());
 
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
@@ -115,7 +119,7 @@ export const drawAlerts = (
 
   return h.div
     .class('alerts')
-    .children(...problems, deleted, copyFailure, news, otherBase, goneFile);
+    .children(...problems, kept, deleted, copyFailure, news, otherBase, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>
