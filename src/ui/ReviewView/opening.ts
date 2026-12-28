@@ -221,6 +221,7 @@ export const openReview = ({
     searchProblem: undefined,
     names: [],
     foundUnchanged: [],
+    related: { path: '', paths: [] },
     used: 0,
     bases: undefined,
     basesProblem: undefined,

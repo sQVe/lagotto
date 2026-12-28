@@ -352,7 +352,8 @@ that with one more file. Also create an unrelated branch. Check out `child`.
 Use a branch in a project with files that it leaves alone.
 
 1. Press Ctrl+P and type a part of such a file's name. Expect it under “Not changed”, below the
-   changed files that match. Clear the text and expect only changed files.
+   changed files that match. Clear the text and expect only changed files, apart from those under
+   “Belongs to”.
 2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
    header and no Viewed checkbox. Expect the diff to stay where it is.
 3. Select a few lines. Expect no button to comment on them, and Copy to copy them. Select code in
@@ -646,10 +647,11 @@ Use the repository from the previous sections.
 
 Use the repository from the previous section, with a closed lock file. Repeat in light and dark.
 
-1. Press Ctrl+P, or ⌘P on macOS. Expect the files in the order of the tree, with the current one
-   marked. Type the first letters of the words in a file name, such as `cm` for CommandMenu.ts, then
-   a piece of a folder and a name. Expect the file at the top or close to it, with the letters that
-   matched in bold. Type two parts in any order. Find guide.md by its old name.
+1. Press Ctrl+P, or ⌘P on macOS. Expect the files in the order of the tree, below the last files and
+   those that belong to the current one. Expect the current one marked. Type the first letters of
+   the words in a file name, such as `cm` for CommandMenu.ts, then a piece of a folder and a name.
+   Expect the file at the top or close to it, with the letters that matched in bold. Type two parts
+   in any order. Find guide.md by its old name.
 2. Press Enter. Expect the dialog to close, the diff at that file and the focus in the diff, so that
    Shift+J goes on from there. Press Ctrl+P and Enter and expect the file you came from. Repeat and
    expect the other one again.
@@ -658,9 +660,13 @@ Use the repository from the previous section, with a closed lock file. Repeat in
    the search gone once you go there. Pick a kind, then go to a file of another kind. Expect that
    file beside the ones of the kind, until you change the filter.
 4. Go to the lock file and expect it to stay closed. Close the sidebar and go to another file.
-5. Press Ctrl+K, then Ctrl+P and Ctrl+K. Expect the dialog to switch each time. Press the key of the
+5. Go to a file whose test did not change, then press Ctrl+P. Expect the last two files on top, and
+   below them “Belongs to” with the file, its test marked “Not changed” and its style sheet. Pick
+   the test and expect it beside the diff. Go to a changed test and expect its code there. Go to a
+   file that has neither and expect no such heading. Type a letter and expect it gone.
+6. Press Ctrl+K, then Ctrl+P and Ctrl+K. Expect the dialog to switch each time. Press the key of the
    list that shows and expect it to close.
-6. In the combined fixture of [the large review](large-review.md), type a file name. Expect each
+7. In the combined fixture of [the large review](large-review.md), type a file name. Expect each
    letter to show within 100 ms.
 
 ## Click the logo

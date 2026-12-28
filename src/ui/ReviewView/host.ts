@@ -301,6 +301,22 @@ export const findSince = Effect.fn('findSince')(
     ),
 );
 
+/** Finds what belongs to the current file before the reader asks, so that no row moves then. */
+export const findRelated = Effect.fn('findRelated')(
+  function* (version: number, path: string) {
+    const connections = yield* Connections;
+    const client = yield* connections.at(version);
+
+    return yield* client.findRelated({ path });
+  },
+  (asked, version, path) =>
+    asked.pipe(
+      Effect.timeout('30 seconds'),
+      Effect.orElseSucceed(() => []),
+      Effect.map((paths) => ReviewMessage.FoundRelated({ version, path, paths })),
+    ),
+);
+
 /** Remembers which comments were on their way to somebody who can act on them. */
 export class NoteCopy extends Command.Service<NoteCopy>()('lagotto/ui/NoteCopy', {
   args: copiedComments,

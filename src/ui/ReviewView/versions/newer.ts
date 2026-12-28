@@ -327,6 +327,7 @@ export const showNewer = (
     copyable: false,
     names: [],
     foundUnchanged: [],
+    related: { path: '', paths: [] },
     unchanged: unchangedOnScreen(model),
     gone,
     baseNotice,

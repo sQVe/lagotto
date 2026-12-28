@@ -722,6 +722,12 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Array(Schema.String),
     error: ReviewError,
   }),
+  /** Finds the test, the style sheet or the code that belongs to a file by its name. */
+  Rpc.make('findRelated', {
+    payload: { path: Schema.String },
+    success: Schema.Array(Schema.String),
+    error: ReviewError,
+  }),
   /** Adds the pages of such a file to those of the review. */
   Rpc.make('openUnchanged', {
     payload: { path: Schema.String },

@@ -5,6 +5,8 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { classify } from '../fileGroups.ts';
 import { findFiles } from '../findFiles.ts';
+import { addNames, relatedTo } from '../relatedFiles.ts';
+import type { NamedFiles } from '../relatedFiles.ts';
 import { ReviewError, unchangedStatus } from '../review.ts';
 import type { ReviewFile } from '../review.ts';
 import { quoteName } from './capture.ts';
@@ -28,6 +30,10 @@ interface UnchangedFiles {
   >;
   readonly find: (
     query: string,
+  ) => Effect.Effect<readonly string[], ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
+  /** What belongs to a file by its name, also when it changed. */
+  readonly related: (
+    path: string,
   ) => Effect.Effect<readonly string[], ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
   readonly open: (
     path: string,
@@ -111,11 +117,15 @@ export const unchangedFiles = ({
   readonly slices: Slice[];
 }): UnchangedFiles => {
   const listing = Semaphore.makeUnsafe(1);
+  const naming = Semaphore.makeUnsafe(1);
   const opening = Semaphore.makeUnsafe(1);
   const opened = new Map<string, Opened>();
   const patches = new Map<string, Buffer>();
   const added: { readonly first: number; readonly file: Readable }[] = [];
   let known: ReadonlyMap<string, string> | undefined;
+  const byName: NamedFiles = new Map();
+  /** How many paths are in there. */
+  let named = 0;
 
   const read = Effect.fn('listUnchanged')(function* () {
     if (known) {
@@ -150,6 +160,17 @@ export const unchangedFiles = ({
   });
 
   const list = listing.withPermit(Effect.suspend(read));
+
+  const nameAll = Effect.gen(function* () {
+    const paths = [...files.map(({ path }) => path), ...(yield* list).keys()];
+
+    // A reader who goes on to another file stops this, and the next lookup goes on from there.
+    while (named < paths.length) {
+      addNames(byName, paths.slice(named, named + searchedAtOnce));
+      named += searchedAtOnce;
+      yield* Effect.yieldNow;
+    }
+  });
 
   const load = Effect.fn('openUnchanged')(function* (path: string) {
     const before = opened.get(path);
@@ -233,6 +254,7 @@ export const unchangedFiles = ({
 
       return bestOf(best, query);
     }),
+    related: (path) => Effect.map(naming.withPermit(nameAll), () => relatedTo(path, byName)),
     // One at a time, because the pages of a file follow each other.
     open: (path) => opening.withPermit(load(path)),
     read: (path) =>

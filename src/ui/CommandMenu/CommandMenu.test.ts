@@ -47,6 +47,7 @@ const props = {
   alone: undefined,
   recent: [],
   unchanged: [],
+  related: [],
   base: 'origin/main',
   bases: undefined,
   basesProblem: undefined,

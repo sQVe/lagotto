@@ -89,7 +89,7 @@ import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { namingUpdates, shownName } from './updates/naming.ts';
 import { openingProjectUpdates } from './updates/openingProject.ts';
-import { openingUnchangedUpdates } from './updates/openingUnchanged.ts';
+import { belongingIn, openingUnchangedUpdates, relatesOf } from './updates/openingUnchanged.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
@@ -634,6 +634,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           selected,
           recent: model.recent,
           unchanged: model.foundUnchanged,
+          related: belongingIn(model),
           base: listedBase(model),
           bases: model.bases,
           basesProblem: model.basesProblem,
@@ -725,6 +726,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ...passes,
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.since ? [] : [finds]),
+      relatesOf(model),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       drops,
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),

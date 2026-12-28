@@ -365,6 +365,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ShowedComments: {},
   /** Typed to find a file. */
   TypedFile: { query: Schema.String },
+  FoundRelated: { version: Schema.Int, path: Schema.String, paths: Schema.Array(Schema.String) },
   FoundUnchanged: { version: Schema.Int, paths: Schema.Array(Schema.String) },
   PickedUnchanged: { path: Schema.String, lines: Schema.optionalKey(LineRange) },
   OpenedUnchanged: {
@@ -530,6 +531,8 @@ const ReviewModel = Schema.Union([
     searchProblem: Schema.UndefinedOr(Schema.String),
     /** The paths last found among the files that the review leaves alone. */
     foundUnchanged: Schema.Array(Schema.String),
+    /** What belongs to the file that was last current for a moment. */
+    related: Schema.Struct({ path: Schema.String, paths: Schema.Array(Schema.String) }),
     /** The version that the host answers about, which follows the one on screen. */
     used: Schema.Int,
     /** The branches to compare with, or why they cannot be listed. */

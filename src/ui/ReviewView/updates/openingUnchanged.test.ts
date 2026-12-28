@@ -61,6 +61,18 @@ it.effect('typing a file name also finds files that the review leaves alone', ()
   }),
 );
 
+it.effect('keeps what belongs to a file only for the version that it is from', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const related = { path: 'view.ts', paths: ['view.test.ts'] };
+
+    story.send(ReviewMessage.FoundRelated({ version: 0, ...related }));
+    expect(story.model).toMatchObject({ related });
+    story.send(ReviewMessage.FoundRelated({ version: 4, path: 'view.ts', paths: ['late.ts'] }));
+    expect(story.model).toMatchObject({ related });
+  }),
+);
+
 it.effect('opens one beside the diff, which stays where it is, and reads it once', () =>
   Effect.gen(function* () {
     const story = yield* start;
