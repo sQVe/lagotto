@@ -41,6 +41,7 @@ test('finds the place below marked paragraphs at once when their heights were gu
       chosen: () => undefined,
       matchPlace: () => undefined,
       isWhole: () => true,
+      keepDepth: () => undefined,
       topFor: () => view.planned,
     },
     heights: {

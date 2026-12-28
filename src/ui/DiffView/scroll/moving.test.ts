@@ -85,7 +85,7 @@ const loadAgain = (
     viewHeight: () => node.clientHeight,
     isStopViewed: ({ line }) => viewed.includes(line),
     endOf: () => undefined,
-    bottomOf: ({ row }) => (row + 1) * rowHeight,
+    bottomOf: ({ block, row }) => (block.rows === undefined ? block.height : (row + 1) * rowHeight),
     isDrawn: () => true,
     isDrawing: () => false,
     spot: { isInLastScreen: false, isAtNewFile: false },
@@ -142,7 +142,7 @@ const loadAgain = (
     report: { turned: () => undefined, passed: () => undefined },
   });
 
-  return { move, spot, told, node, reading, startOf };
+  return { blocks, move, spot, told, node, reading, startOf };
 };
 
 test('J goes on from the change that the reader was at before a load', () => {
@@ -249,6 +249,32 @@ test('J does not go past the highlighted preview while it loads', () => {
 
   move.step(1);
   expect(spot.chosen).toMatchObject({ index: 0, change: 'first' });
+});
+
+test('J to a preview that still loads remembers where the preview was on screen', () => {
+  const { move, node, spot, startOf } = scrollTo(8, { loading: [1] });
+
+  move.toChange(0, 2, false);
+
+  const depth = startOf(1) - node.scrollTop;
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 1, change: 'first', depth });
+});
+
+test('J to a preview that still loads does not scroll while its start is in view', () => {
+  const { blocks, move, node } = scrollTo(20, { loading: [1] });
+
+  const placeholder = blocks.find(({ index, page }) => index === 1 && page >= 0);
+
+  node.clientHeight = 40 * rowHeight;
+  move.toChange(0, 2, false);
+  expect(placeholder?.height).toBeGreaterThan(node.clientHeight);
+
+  const before = node.scrollTop;
+
+  move.step(1);
+  expect(node.scrollTop).toBe(before);
 });
 
 test('J waits for the other changes of a preview that still loads after a load', () => {

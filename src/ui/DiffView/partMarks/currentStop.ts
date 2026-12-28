@@ -30,6 +30,11 @@ export interface Chosen {
   change?: Change;
   /** Stays on screen, or at least its end, when this change fits below it. */
   marked?: Marked;
+  /**
+   * How far below the top of the screen the change is, where it stays if it fits there. For the
+   * change of a preview that still loads, it is that of the start of its file.
+   */
+  depth?: number;
   /** The line jumped to, which another layout can join with the change above it. */
   line?: number;
   /** It is the current match, and whether a long line was panned to show it. */
@@ -99,6 +104,10 @@ export interface CurrentStop {
   /** Whether some of a change is on screen, below the file header at the top. */
   readonly isPartlyShown: (stop: Stop) => boolean;
   readonly matchPlace: () => ReturnType<typeof placeOf>;
+  /** How far below the top of the screen a change starts. It is negative above the screen. */
+  readonly depthOnScreen: (stop: Stop) => number;
+  /** Lets the change that J or K went to stay where it is on screen now. */
+  readonly keepDepth: () => void;
   /** Whether all of a change is drawn and on screen, with some lines below it. */
   readonly isWhole: (picked: Pick<Chosen, 'index' | 'change'>) => boolean;
   /** Where to scroll for a file, or for what was chosen in it. */
@@ -107,6 +116,9 @@ export interface CurrentStop {
 
 /** The room around a change, for the lines that come before and after it. */
 export const leadLines = 3;
+
+/** The room that J and K keep around a change, when the screen is high enough. */
+const linesAround = 8;
 
 /** Whether the reader was led to a place in a file, where the change they were at does not count. */
 const isLed = (picked: Chosen | undefined) =>
@@ -142,6 +154,8 @@ export const currentStop = ({
     return stop?.block.index === index ? stop : undefined;
   };
 
+  const topOf = (stop: Pick<Stop, 'block' | 'row'>) => stop.block.top + depthOf(stop);
+
   const chosenStop = (): Stop | undefined => {
     const target = chosen();
 
@@ -167,13 +181,15 @@ export const currentStop = ({
 
       if (!isPending(stop)) {
         target.change = place - stops.firstIn(target.index);
+
+        if (target.depth !== undefined) {
+          target.depth += topOf(stop) - start;
+        }
       }
     }
 
     return stop;
   };
-
-  const topOf = (stop: Pick<Stop, 'block' | 'row'>) => stop.block.top + depthOf(stop);
 
   /** Where to scroll for a change. The start of a file has no lines of its own above it. */
   const landingOf = (stop: Stop) =>
@@ -233,11 +249,56 @@ export const currentStop = ({
     return landing;
   };
 
-  /** Where the room below a change ends. Below the end of the review there is nothing to show. */
-  const roomBelow = (place: Pick<Stop, 'block' | 'row'>) => {
-    const last = blocks().at(-1) ?? place.block;
+  /** Where the review ends. Below that there is nothing to show. */
+  const reviewEnd = () => {
+    const last = blocks().at(-1);
 
-    return Math.min(rowEnd(place) + leadLines * rowHeight(), last.top + last.height);
+    return last ? last.top + last.height : 0;
+  };
+
+  /** Where the room below a change ends. */
+  const roomBelow = (place: Pick<Stop, 'block' | 'row'>) =>
+    Math.min(rowEnd(place) + leadLines * rowHeight(), reviewEnd());
+
+  /** The last row of a change, unless one of its pages is not read yet. */
+  const knownEnd = (stop: Stop) =>
+    endOf(stop) ?? (stop.block.rows === undefined ? stop : undefined);
+
+  /** Where a change ends, without its comment. */
+  const bottomFor = (stop: Stop) => {
+    // The height of a preview that still loads says nothing about its change.
+    if (isPending(stop)) {
+      return topOf(stop);
+    }
+
+    const end = knownEnd(stop);
+
+    if (end) {
+      return end.block.top + bottomOf(end);
+    }
+
+    // It ends before the next change, and in its own file.
+    const next = stops.after(stop);
+    const nextTop = next ? topOf(next) : Infinity;
+    const last = blocks().findLast(({ index }) => index === stop.block.index) ?? stop.block;
+
+    return Math.min(nextTop, last.top + last.height);
+  };
+
+  /** Where to scroll to show all of a change, as close as possible to where it was on screen. */
+  const landingInView = (stop: Stop, depth: number) => {
+    const bottom = bottomFor(stop);
+    const spare = (viewHeight() - (bottom - topOf(stop))) / 2;
+    const room = Math.min(spare, linesAround * rowHeight());
+
+    if (room < 0) {
+      return landingOf(stop);
+    }
+
+    const roomAtTop = Math.max(startOf(stop.block.index), topOf(stop) - room);
+    const roomAtBottom = Math.min(bottom + room, reviewEnd()) - viewHeight();
+
+    return Math.min(roomAtTop, Math.max(roomAtBottom, topOf(stop) - depth));
   };
 
   /** Where to scroll to keep what was marked just before this change on screen. */
@@ -305,6 +366,11 @@ export const currentStop = ({
     }
 
     const stop = chosenStop();
+    const depth = chosen()?.depth;
+
+    if (stop && depth !== undefined) {
+      return landingInView(stop, depth);
+    }
 
     return stop ? (landingBelowMarked(stop) ?? landingOf(stop)) : startOf(index);
   };
@@ -317,7 +383,25 @@ export const currentStop = ({
     return direction > 0 ? below : below - 1;
   };
 
-  const isBelowScreen = (stop: Stop) => topOf(stop) - scrollPosition() >= viewHeight();
+  const depthOnScreen = (stop: Stop) => topOf(stop) - scrollPosition();
+
+  const keepDepth = () => {
+    const target = chosen();
+    const stop = chosenStop();
+
+    if (target?.depth === undefined || !stop) {
+      return;
+    }
+
+    const isKnown = !isPending(stop) && knownEnd(stop) !== undefined;
+
+    // Until it is drawn there, its place is a guess.
+    if (isKnown && isDrawn()) {
+      target.depth = depthOnScreen(stop);
+    }
+  };
+
+  const isBelowScreen = (stop: Stop) => depthOnScreen(stop) >= viewHeight();
 
   const endOfStop = (stop: Stop) => {
     const end = endOf(stop) ?? stop;
@@ -488,6 +572,8 @@ export const currentStop = ({
     isBelowScreen,
     isPartlyShown,
     matchPlace,
+    depthOnScreen,
+    keepDepth,
     isWhole,
     topFor,
   };

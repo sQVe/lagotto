@@ -21,6 +21,10 @@ interface Options {
   readonly rowsAfter?: number;
   /** Whether a comment takes those rows, and not the line itself, which wraps. */
   readonly isCommented?: boolean;
+  /** Goes on with J or K, which mark nothing. */
+  readonly isStep?: boolean;
+  /** Whether the pages that say where the changes end are still to be read. */
+  readonly isUnread?: boolean;
 }
 
 const rowHeight = rowHeights.line;
@@ -38,7 +42,10 @@ const fileWith = (changes: readonly Change[], length: number): FileEntry => ({
   deletions: 0,
 });
 
-/** Marks a change, with row 20 at the top of a screen of 20 rows, and goes on to another change. */
+/**
+ * Marks a change, with row 20 at the top of a screen of 20 rows, and goes on to another change. A
+ * step only goes on.
+ */
 const goPast = (
   next: Change,
   {
@@ -48,6 +55,8 @@ const goPast = (
     selected,
     rowsAfter = 0,
     isCommented = false,
+    isStep = false,
+    isUnread = false,
   }: Options = {},
 ) => {
   const changes = [marked, next].toSorted(([one], [other]) => one - other);
@@ -74,7 +83,16 @@ const goPast = (
   /** How many more rows the marked change and the next one take than planned, as their lines wrap. */
   let wrapped = 0;
   let nextWrapped = 0;
-  const spot: { chosen: Chosen | undefined; current: number } = { chosen: undefined, current: 0 };
+  /** How many rows a comment below the next change takes. */
+  let noted = 0;
+  let isRead = !isUnread;
+
+  const spot: { chosen: Chosen | undefined; current: number; checkChosen: () => void } = {
+    chosen: undefined,
+    current: 0,
+    checkChosen: () => undefined,
+  };
+
   const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
 
   const reading = currentStop({
@@ -91,8 +109,9 @@ const goPast = (
       const inMarked = row > marked[0] ? wrapped : 0;
       const afterMarked = row > marked[1] ? rowsAfter : 0;
       const inNext = row > next[0] ? nextWrapped : 0;
+      const afterNext = row > next[1] ? noted : 0;
 
-      return (row + inMarked + afterMarked + inNext) * rowHeight;
+      return (row + inMarked + afterMarked + inNext + afterNext) * rowHeight;
     },
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
@@ -103,7 +122,7 @@ const goPast = (
     spot: { isInLastScreen: false, isAtNewFile: false },
     isDrawing: () => false,
     endOf: (stop) => {
-      const change = changes[stops.numberOf(stop)];
+      const change = isRead ? changes[stops.numberOf(stop)] : undefined;
 
       return change && { block: stop.block, row: change[1] };
     },
@@ -126,13 +145,22 @@ const goPast = (
     scroller: { seek },
     stops,
     reading,
-    announcing: { tellChange: () => undefined, tellFile: () => undefined },
+    announcing: {
+      tellChange: () => undefined,
+      tellFile: () => undefined,
+      passOver: () => undefined,
+    },
     screen: { draw: () => undefined, forget: () => undefined },
     cancelSwap: () => undefined,
-    settling: { settle: () => undefined },
+    clearSelection: () => undefined,
+    settling: {
+      settle: () => {
+        reading.keepDepth();
+      },
+    },
   };
 
-  // SAFETY: Going on after a mark uses only these parts.
+  // SAFETY: Going on from a change uses only these parts.
   const move = moving(parts as unknown as Parameters<typeof moving>[0]);
 
   const lines = page &&
@@ -141,7 +169,17 @@ const goPast = (
       last: { block: page, row: selected[1] },
     };
 
-  move.pastMarked(0, { change: changes.indexOf(marked), lines }, changes.indexOf(next));
+  const from = changes.indexOf(marked);
+  const to = changes.indexOf(next);
+
+  if (isStep) {
+    move.toChange(0, from, false);
+    const direction = to > from ? 1 : -1;
+
+    move.step(direction);
+  } else {
+    move.pastMarked(0, { change: from, lines }, to);
+  }
 
   return {
     /** The first row of the change that is the current one now. */
@@ -149,6 +187,18 @@ const goPast = (
     topRow: () => (node.scrollTop - code) / rowHeight,
     wrapLines(rows: number) {
       wrapped = rows;
+      settle();
+    },
+    commentOnNext(rows: number) {
+      noted = rows;
+      settle();
+    },
+    readPages() {
+      isRead = true;
+      settle();
+    },
+    resize(rows: number) {
+      node.clientHeight = rows * rowHeight;
       settle();
     },
     wrapNext(rows: number) {
@@ -243,4 +293,72 @@ test('counts every row of a wrapped last line, but not a comment below it', () =
 
   expect(wrapped.topRow()).toBe(39);
   expect(commented.topRow()).toBe(51);
+});
+
+test.for([
+  ['J stays with just eight lines below the next change', [30, 31], 20],
+  ['J scrolls until eight lines are below the next change', [31, 32], 21],
+  ['J scrolls down no further than a change far below needs', [150, 151], 140],
+  ['J needs no lines below the last line of the review', [38, 39], 20, 40],
+  ['J shares the room around a change that nearly fills the screen', [42, 53], 38],
+  ['J shows all of a change that just fits on the screen', [42, 59], 41],
+  ['J puts a change longer than the screen near the top', [42, 62], 39],
+  ['K scrolls until eight lines are above the previous change', [23, 24], 15],
+  ['K scrolls up no further than a change far above needs', [10, 11], 2],
+  ['K does not scroll past the start of the file', [3, 4], 0],
+] as const)('%s', ([, next, row, length]) => {
+  const { chosenRow, topRow } = goPast(next, { length, isStep: true });
+
+  expect(topRow()).toBe(row);
+  expect(chosenRow()).toBe(next[0]);
+});
+
+test('K stays with just eight lines above the previous change', () => {
+  const { topRow } = goPast([28, 29], { marked: [35, 36], isStep: true });
+
+  expect(topRow()).toBe(20);
+});
+
+test('after J, a change stays where it is on screen when lines above it turn out higher', () => {
+  const { topRow, wrapLines } = goPast([30, 31], { isStep: true });
+
+  wrapLines(4);
+
+  expect(topRow()).toBe(24);
+});
+
+test('after J, a change stays where it is on screen when a comment below it grows', () => {
+  const { topRow, commentOnNext } = goPast([31, 32], { isStep: true });
+
+  commentOnNext(12);
+
+  expect(topRow()).toBe(21);
+});
+
+test('after J to a change far below, a higher window does not move it', () => {
+  const { topRow, resize } = goPast([150, 151], { isStep: true });
+
+  resize(30);
+
+  expect(topRow()).toBe(140);
+});
+
+test('J puts a change near the top when nobody knows yet where it ends', () => {
+  const { topRow } = goPast([42, 90], { isStep: true, isUnread: true });
+
+  expect(topRow()).toBe(39);
+});
+
+test('J scrolls no further than it has to once it is known where the change ends', () => {
+  const { topRow, readPages } = goPast([42, 43], { isStep: true, isUnread: true });
+
+  readPages();
+
+  expect(topRow()).toBe(32);
+});
+
+test('J stays at the last change of a file that fits, also when nobody knows yet where it ends', () => {
+  const { topRow } = goPast([28, 29], { isStep: true, isUnread: true, length: 32 });
+
+  expect(topRow()).toBe(20);
 });
