@@ -155,14 +155,15 @@ const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => 
   return growsTaller(short, long, rows, offset, width) ? parts : result;
 };
 
+const extraDigits = (start: number, count: number) =>
+  Math.max(0, String(start + count - 1).length - gutterDigits);
+
 export const pairLines = (diff: FileDiffMetadata, available: Width): void => {
   for (const hunk of diff.hunks) {
-    const last = Math.max(
-      hunk.deletionStart + hunk.deletionCount,
-      hunk.additionStart + hunk.additionCount,
-    );
-
-    const extra = Math.max(0, String(last).length - gutterDigits);
+    const left = extraDigits(hunk.deletionStart, hunk.deletionCount);
+    const right = extraDigits(hunk.additionStart, hunk.additionCount);
+    // Both code columns share the space left after the two line numbers.
+    const extra = (left + right) / 2;
     const width = { heights: available.heights, columns: available.columns - extra };
     const content: typeof hunk.hunkContent = [];
     let parts: ChangeContent[] = [];

@@ -204,7 +204,23 @@ test('pairs wrapped edits when the insertion and the edit already occupy enough 
 });
 
 test('keeps the original rows when two old lines tie for the same new line', () => {
-  expect(pairs(['one two red', 'one two blue'], ['red two one', 'extra', 'two one green'])).toEqual(
-    [[2, 3]],
-  );
+  expect(
+    pairs(['one two red', 'one two blue'], ['red one apple', 'extra', 'two one green']),
+  ).toEqual([[2, 3]]);
+});
+
+test('reserves only four digits when the last visible line is 9999', () => {
+  const block = { file: { ...file, pages: [] }, page: 0 };
+
+  const patch = [
+    '@@ -9997,2 +9997,3 @@',
+    '-const subtotal = cart.total();',
+    '-const tax = cart.tax(' + 'x'.repeat(60) + ');',
+    '+const subtotal = cart.total(items);',
+    '+discount(' + 'z'.repeat(76) + ');',
+    '+const tax = cart.tax(' + 'y'.repeat(57) + ');',
+    '',
+  ].join('\n');
+
+  expect(parseDiff(block, patch, 0, split)?.hunks[0]?.hunkContent).toHaveLength(1);
 });
