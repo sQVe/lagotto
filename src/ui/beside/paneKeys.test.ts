@@ -42,7 +42,13 @@ class FakeElement {
 
 const list = new FakeElement('.matchList');
 const rows = [0, 100, 200].map((top) => new FakeElement('.matchLine', top));
-const page = { activeElement: list };
+const mainDiff = new FakeElement('.diff');
+
+const page = {
+  activeElement: list,
+  documentElement: { dataset: {} },
+  querySelector: () => mainDiff,
+};
 
 beforeEach(() => {
   vi.stubGlobal('Element', FakeElement);
@@ -52,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const plain = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
@@ -173,4 +180,107 @@ test('a key that the list of matches took comes between two presses of G', () =>
   pressInList('g', {}, readScroll);
   pressInList('ArrowDown', {}, readScroll, true);
   expect(pressInList('g', {}, readScroll)).toMatchObject({ row: 1 });
+});
+
+/** Presses a key in an area without code, outside any list, such as after a click beside the text. */
+const pressBesideList = (
+  key: string,
+  {
+    held = {},
+    shown,
+    isLoading = false,
+  }: { held?: Partial<Held>; shown: readonly FakeElement[]; isLoading?: boolean },
+) => {
+  const selector = isLoading ? '[data-loading]' : '.beside';
+  const area = new FakeElement(selector);
+
+  vi.spyOn(area, 'querySelector').mockImplementation(
+    // SAFETY: the area is only asked for its list, or for anything to go through.
+    () => (shown.length > 0 ? list : null) as FakeElement,
+  );
+
+  const event = Object.assign(new Event('keydown', { cancelable: true }), {
+    key,
+    ...plain,
+    ...held,
+    isComposing: false,
+    composedPath: () => [area],
+  });
+
+  const stopped = vi.spyOn(event, 'stopPropagation');
+  const asked: string[] = [];
+
+  page.activeElement = area;
+
+  // SAFETY: a press only reads these properties, and looks for elements by selector.
+  press(area as unknown as HTMLElement, event as unknown as KeyboardEvent, (pressed) => {
+    asked.push(pressed);
+  });
+
+  return {
+    isInDiff: page.activeElement === mainDiff,
+    row: rows.indexOf(page.activeElement),
+    asked,
+    reachesReview: stopped.mock.calls.length === 0 && !event.defaultPrevented,
+  };
+};
+
+test.each([
+  ['j', {}],
+  ['K', {}],
+  ['J', { shiftKey: true }],
+  ['g', {}],
+  ['G', { shiftKey: true }],
+  ['d', { ctrlKey: true }],
+  ['ArrowDown', {}],
+  ['PageUp', {}],
+])('%s with %o leaves an area with nothing to go through, and moves the diff', (key, held) => {
+  expect(pressBesideList(key, { held, shown: [] })).toEqual({
+    isInDiff: true,
+    row: -1,
+    asked: [],
+    reachesReview: true,
+  });
+});
+
+test.each(['v', 'q', 'w'])('%s still does nothing in an area with nothing to go through', (key) => {
+  expect(pressBesideList(key, { shown: [] })).toMatchObject({
+    isInDiff: false,
+    reachesReview: false,
+  });
+});
+
+test.each(['j', 'ArrowDown', 'G'])(
+  '%s does nothing in an area whose content is still to come',
+  (key) => {
+    expect(pressBesideList(key, { shown: [], isLoading: true })).toEqual({
+      isInDiff: false,
+      row: -1,
+      asked: [],
+      reachesReview: false,
+    });
+  },
+);
+
+test('Escape still closes an area with nothing to go through', () => {
+  expect(pressBesideList('Escape', { shown: [] })).toMatchObject({
+    isInDiff: false,
+    asked: ['closed'],
+  });
+});
+
+test.each([
+  ['j', 2],
+  ['k', 0],
+])('%s beside a list goes on from its current row', (key, row) => {
+  const current = rows[1];
+
+  vi.spyOn(current ?? list, 'matches').mockImplementation((asked) => asked === '[aria-current]');
+
+  expect(pressBesideList(key, { shown: rows })).toEqual({
+    isInDiff: false,
+    row,
+    asked: [],
+    reachesReview: false,
+  });
 });

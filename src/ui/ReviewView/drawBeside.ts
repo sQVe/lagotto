@@ -19,6 +19,7 @@ import { outdatedFiles } from './drawing.ts';
 import { drawSearch } from './drawSearch.ts';
 import { nameIn } from './names/answers.ts';
 import { drawNames } from './names/drawNames.ts';
+import { shownName } from './updates/naming.ts';
 
 type H = Html.H<Message>;
 
@@ -327,6 +328,25 @@ const drawList = (h: H, model: Ready) => {
   return kind === 'names' ? drawNames(h, model) : drawComments(h, model);
 };
 
+/** Marks the area while what the reader asked for is still to come. */
+const loadingMark = (model: Ready): '' | undefined => {
+  const { place } = model.beside;
+
+  if (place.kind === 'names') {
+    const state = shownName(model)?.state ?? 'asked';
+
+    return state === 'asked' ? '' : undefined;
+  }
+
+  if (place.kind !== 'unchanged') {
+    return undefined;
+  }
+
+  const read = model.unchanged.find(({ path }) => path === place.path);
+
+  return read?.file || read?.problem !== undefined ? undefined : '';
+};
+
 /** What the reader opened beside the diff. */
 export const drawBeside = (
   h: H,
@@ -387,6 +407,7 @@ export const drawBeside = (
     .key('beside')
     .class('beside')
     .attr('aria-label', 'Beside the diff')
+    .attr('data-loading', loadingMark(model))
     .attr('data-aside', '')
     .attr('data-comments', listing)
     .attr('data-back', hasBack)

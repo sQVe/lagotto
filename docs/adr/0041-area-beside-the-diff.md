@@ -36,6 +36,11 @@ the list and puts the keyboard in the diff there. A thin outline shows that a ke
 a file in the area. The mouse brings none, because the reader knows where they clicked. The diff
 gets none, because it fills most of the window.
 
+With nothing in the area to go through, such as no comments yet, the keys that move go to the diff
+and take the focus along. A reader who presses J there wants to read on, and a key that does nothing
+looks like a trap. While a definition or a file is still on its way, they do nothing, so that the
+keyboard is there when it comes. The keys that mark a file as viewed still do nothing there.
+
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
 with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses
 Alt, because desktops and keyboard layouts take many of those.
