@@ -779,6 +779,10 @@ imports = [
   "ui/DiffView/selection",
 ]
 
+[modules."ui/DiffView/heldKeys"]
+path = "src/ui/DiffView/heldKeys.ts"
+imports = ["ui/DiffView/spaceKey", "ui/commands"]
+
 [modules."ui/DiffView/kept"]
 path = "src/ui/DiffView/kept"
 public = [
@@ -1407,6 +1411,7 @@ imports = [
   "ui/DiffView/codeColors",
   "ui/DiffView/comments",
   "ui/DiffView/gaps",
+  "ui/DiffView/heldKeys",
   "ui/DiffView/letterKeys",
   "ui/DiffView/pageReaders",
   "ui/DiffView/selection",

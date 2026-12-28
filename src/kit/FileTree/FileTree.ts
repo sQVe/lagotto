@@ -142,15 +142,17 @@ export const RenderTree = Mount.makeStream(
           isGoing = false;
         };
 
-        const selectLater = (index: number) =>
-          Effect.sleep(selectDelay).pipe(
-            Effect.andThen(
-              Effect.sync(() => {
-                pendingSelect = undefined;
-                show(index);
-              }),
-            ),
-          );
+        const selectLater = Effect.sleep(selectDelay).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              pendingSelect = undefined;
+
+              if (active !== undefined) {
+                show(active);
+              }
+            }),
+          ),
+        );
 
         const follow = Effect.fnUntraced(function* ({
           selected,
@@ -190,9 +192,9 @@ export const RenderTree = Mount.makeStream(
           }
 
           if (selected !== active) {
-            yield* cancelPending;
             active = selected;
-            pendingSelect = yield* selectLater(selected).pipe(Effect.forkScoped);
+            // Starting over at each file would leave the list behind while a key is held down.
+            pendingSelect ??= yield* selectLater.pipe(Effect.forkScoped);
           }
         });
 

@@ -73,6 +73,14 @@ Backspace, because the reader wants to go back to what they were reading. Space 
 N went to and stays there, because the list says what comes next, and not the diff. On a line that
 did not change it says so, because marking a change nearby would surprise the reader.
 
+A key that is held down goes on when it moves through the review and another key goes the other way,
+because one step too many then costs nothing. Those are J, K and N, with and without Shift, Ctrl+D
+and Ctrl+U. Backspace has no key that goes forward again, and the other keys change or open
+something, so each of them needs its own press. A held Shift+J or Shift+K stops between the queue
+and Files, because the reader should choose to go on there. A repeat that comes before the last step
+is drawn does nothing. Otherwise the steps pile up on a slow computer and go on after the reader
+lets go.
+
 Scroll half a page with Ctrl+D and Ctrl+U, and go to the start with G G and to the end with Shift+G,
 because hands used to Vim press them while they read. They keep Ctrl on macOS, as in Vim there. Half
 a page keeps the current change while a part of it is on screen, so that Space marks what the reader

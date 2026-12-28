@@ -278,6 +278,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   TypedText: { text: Schema.String },
   /** Asked for the next or previous place in the list beside the diff. */
   PressedPlace: { back: Schema.Boolean },
+  /** N or Shift+N repeats, because the reader keeps it down. */
+  HeldPlaceKey: { back: Schema.Boolean },
   SteppedMatch: { back: Schema.Boolean },
   EnteredMatches: {},
   LeftMatches: {},
@@ -373,6 +375,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   PressedNextFile: {},
   PressedPreviousFile: {},
+  /** Shift+J or Shift+K repeats, because the reader keeps it down. */
+  HeldFileKey: { direction: Schema.Literals([1, -1]) },
   ToggledFile: { index: Schema.Int },
   TurnedWhole: { index: Schema.Int },
   TurnedView: { index: Schema.Int },

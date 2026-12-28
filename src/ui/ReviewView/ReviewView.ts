@@ -16,6 +16,7 @@ import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { commands, commandTip, hotkey, keysOf, reloadKey, twoLetters } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
+import { paceHeldKeys } from '../DiffView/heldKeys.ts';
 import { silenceLetters } from '../DiffView/letterKeys.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
@@ -662,11 +663,17 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       Stream.callback<never>(() => Effect.map(Effect.abortSignal, silenceLetters)),
     );
 
+    const pace = Subscription.make('held', true, () =>
+      Stream.callback<never>(() => Effect.map(Effect.abortSignal, paceHeldKeys)),
+    );
+
+    const held = { whileHeld: true };
     const passes = passingOf(model);
 
     return [
       ...(visible ? [looks] : []),
       ...(model.choices.letters ? [] : [silence]),
+      pace,
       ...passes,
       ...enteringOf(model),
       ...(isUnread(model.switcher) ? [settles] : []),
@@ -691,16 +698,20 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             { [commands.center.key]: ReviewMessage.PressedCenter() },
             ReviewMessage.MistookLetter(),
           ),
-          ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
-          ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
+          ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 }), held),
+          ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 }), held),
           ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
           ...hotkey(commands.filterFiles, ReviewMessage.RequestedFilter()),
-          ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
-          ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
+          ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange(), held),
+          ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange(), held),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
+          ...hotkey(commands.nextFile, ReviewMessage.HeldFileKey({ direction: 1 }), held),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+          ...hotkey(commands.previousFile, ReviewMessage.HeldFileKey({ direction: -1 }), held),
           ...hotkey(commands.nextPlace, ReviewMessage.PressedPlace({ back: false })),
+          ...hotkey(commands.nextPlace, ReviewMessage.HeldPlaceKey({ back: false }), held),
           ...hotkey(commands.previousPlace, ReviewMessage.PressedPlace({ back: true })),
+          ...hotkey(commands.previousPlace, ReviewMessage.HeldPlaceKey({ back: true }), held),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
           ...hotkey(commands.reviewComment, ReviewMessage.RequestedReviewComment()),
           ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),

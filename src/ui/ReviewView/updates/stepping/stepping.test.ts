@@ -136,6 +136,37 @@ it.effect('J and K are handled when nothing is being typed', () =>
   }),
 );
 
+it.effect('a held key goes on while it moves through the review', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    const moving = [
+      { key: 'j' },
+      { key: 'k' },
+      { key: 'J' },
+      { key: 'J', shift: true },
+      { key: 'K', shift: true },
+      { key: 'n' },
+      { key: 'N', shift: true },
+      { key: 'd', ctrl: true },
+      { key: 'u', ctrl: true },
+    ];
+
+    for (const press of moving) {
+      scene.fireDocument('keydown', { ...press, repeat: true }).expectHandled();
+    }
+
+    for (const key of ['v', 'q', 'c', 'u', 'w', 'Backspace']) {
+      scene.fireDocument('keydown', { key, repeat: true }).expectIgnored();
+    }
+
+    scene.fireDocument('keydown', { key: 'j', repeat: true, editable: true }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'z', ctrl: true, repeat: true }).expectIgnored();
+  }),
+);
+
 it.effect('J is ignored while typing and while a dialog is open', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -224,6 +255,33 @@ it.effect('Shift+J and Shift+K stop once between the queue and Files, and say so
     });
 
     story.send(previous);
+    expect(story.model).toMatchObject({ selected: 1 });
+    passNotice(story);
+  }),
+);
+
+it.effect('a held Shift+J or Shift+K waits between the queue and Files for another press', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+    const next = ReviewMessage.HeldFileKey({ direction: 1 });
+    const previous = ReviewMessage.HeldFileKey({ direction: -1 });
+
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(next);
+    expect(story.model).toMatchObject({ selected: 1 });
+    story.send(next).send(next).send(next);
+
+    expect(story.model).toMatchObject({
+      selected: 1,
+      reached: 'End of queue. Press Shift J again for Files.',
+    });
+
+    story.send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ selected: 2 });
+    passNotice(story);
+    story.send(previous).send(previous);
+    expect(story.model).toMatchObject({ selected: 2 });
+    story.send(ReviewMessage.PressedPreviousFile());
     expect(story.model).toMatchObject({ selected: 1 });
     passNotice(story);
   }),

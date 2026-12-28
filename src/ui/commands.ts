@@ -232,7 +232,13 @@ export const hotkey = <M>(
     onMac = mac,
     whileModal = false,
     whileTyping = modified,
-  }: { onMac?: boolean; whileModal?: boolean; whileTyping?: boolean } = {},
+    whileHeld = false,
+  }: {
+    onMac?: boolean;
+    whileModal?: boolean;
+    whileTyping?: boolean;
+    whileHeld?: boolean;
+  } = {},
 ): readonly HtmlKeyboard.Shortcut<M>[] => {
   // With Ctrl or ⌘, only a command that names Shift needs it. A sign can need Shift to be typed.
   const isFree = shifted === undefined ? modified || isSign(key) : false;
@@ -246,6 +252,7 @@ export const hotkey = <M>(
     ...(isFree ? {} : { shift: shifted ?? false }),
     whileTyping,
     whileModal,
+    ...(whileHeld ? { repeat: true } : {}),
   }));
 };
 
