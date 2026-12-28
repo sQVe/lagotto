@@ -90,6 +90,69 @@ it.effect('follows new names, star exports and defaults through the files betwee
   }),
 );
 
+it.effect(
+  'lists unresolved default imports and re-exports with a matching file name as uncertain',
+  () =>
+    Effect.gen(function* () {
+      const found = yield* follow({
+        'src/kit.ts': 'export default function ‸render() {}',
+        'app.ts': "import view from '@/kit';\nview();",
+        'other.ts': "import { default as draw } from '@/kit.js';",
+        'pass.ts': "export { default } from '@/kit';",
+        'skip.ts': "import widget from 'toolkit';",
+      });
+
+      expect(found?.used).toEqual([]);
+
+      expect(found?.unsure).toEqual([
+        'app.ts:1:7',
+        'app.ts:2:0',
+        'other.ts:1:20',
+        'other.ts:1:9',
+        'pass.ts:1:9',
+      ]);
+    }),
+);
+
+it.effect('finds possible imports even before reading the default re-export', () =>
+  Effect.gen(function* () {
+    const base = { 'base.ts': 'export function ‸render() {}' };
+    const app = { 'app.ts': "import v from '@/kit'; v(); // render" };
+    const kit = { 'kit.ts': "export { render as default } from './base';" };
+
+    for (const files of [
+      { ...base, ...app, ...kit },
+      { ...base, ...kit, ...app },
+    ]) {
+      const found = yield* follow(files);
+
+      expect(found?.unsure).toEqual(['app.ts:1:7', 'app.ts:1:23']);
+    }
+  }),
+);
+
+it.effect('distinguishes possible aliases from bare package names', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'react.ts': 'export default function ‸render() {}',
+      'app.ts': "import React from 'react'; React();",
+      'same.ts': "import render from 'react'; render();",
+      'node.ts': "import render from 'node:path'; render();",
+    });
+
+    expect(found?.unsure).toEqual([]);
+
+    for (const from of ['@/kit', '~/kit', '#kit', 'src/kit', '@app/kit']) {
+      const alias = yield* follow({
+        'kit.ts': 'export default function ‸render() {}',
+        'app.ts': `import v from '${from}';`,
+      });
+
+      expect(alias?.unsure).toEqual(['app.ts:1:7']);
+    }
+  }),
+);
+
 it.effect('finds a default that is imported from a folder', () =>
   Effect.gen(function* () {
     const found = yield* follow({
