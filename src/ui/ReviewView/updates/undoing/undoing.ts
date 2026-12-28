@@ -1,6 +1,6 @@
 import { Equal } from 'effect';
 
-import { countLines, removeLines } from '../../../../core/lineRanges.ts';
+import { countLines, noLines, removeLines } from '../../../../core/lineRanges.ts';
 import type { Mark } from '../../../../core/review.ts';
 import { commands, redoWithY, undoLetter, hotkey } from '../../../commands.ts';
 import { dropComments, undoDelete } from '../../../comments.ts';
@@ -40,6 +40,49 @@ const restoreWhole = (model: Ready, index: number, to: Change['after']): Ready =
   };
 };
 
+const restoreRemaining = (
+  model: Ready,
+  from: Change['before'],
+  to: Change['after'],
+  index: number,
+): Ready => {
+  const earlier = from.part ?? to.part;
+
+  if (!earlier || model.viewed.includes(index)) {
+    return restoreWhole(model, index, to);
+  }
+
+  const current = model.parts.find((part) => part.index === index)?.lines ?? noLines;
+  const missing = removeLines(earlier.lines, current);
+  const lost = countLines(missing);
+
+  if (lost === 0) {
+    return restoreWhole(model, index, to);
+  }
+
+  const lines = removeLines(linesOf(to), missing);
+  const left = (to.part?.left ?? 0) + lost;
+  const part = countLines(lines) > 0 ? { index, lines, left } : undefined;
+
+  return restoreWhole(model, index, { ...to, viewed: false, replaced: undefined, part });
+};
+
+const replayLines = (model: Ready, file: Change, from: Change['before'], count: number) => {
+  const { index, total } = file;
+
+  if (total === 0 || count !== total) {
+    return false;
+  }
+
+  if (model.viewed.includes(index)) {
+    return false;
+  }
+
+  const current = model.parts.find((part) => part.index === index);
+
+  return from.viewed || !Equal.equals(current, from.part);
+};
+
 const restoreMark = (model: Ready, file: Change, redo: boolean, marks: (typeof Mark.Type)[]) => {
   const { index, quiet } = file;
   const from = redo ? file.before : file.after;
@@ -54,7 +97,10 @@ const restoreMark = (model: Ready, file: Change, redo: boolean, marks: (typeof M
   const viewed = countLines(removeLines(after, before)) > 0;
   const lines = viewed ? removeLines(after, before) : removeLines(before, after);
 
-  if (!from.viewed && !to.viewed) {
+  const partial = !from.viewed && !to.viewed;
+  const replay = replayLines(model, file, from, countLines(lines));
+
+  if (partial || replay) {
     const picked = { index, lines, quiet };
 
     marks.push({ ...picked, viewed });
@@ -68,7 +114,7 @@ const restoreMark = (model: Ready, file: Change, redo: boolean, marks: (typeof M
 
   marks.push(mark);
 
-  return restoreWhole(model, index, to);
+  return restoreRemaining(model, from, to, index);
 };
 
 const restoreFile = (model: Ready, file: Change, redo: boolean, marks: (typeof Mark.Type)[]) => {

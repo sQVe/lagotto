@@ -97,9 +97,8 @@ export const CommandMenu = Html.component({
     waiting: Schema.Array(Schema.Int),
     /** The files that moving is about, when it is not the current one. */
     moving: Schema.Array(Schema.Int),
-    /** How many files Clear the rest takes, and whether it can be undone. */
+    /** How many files Clear the rest takes. */
     clearable: Schema.Int,
-    undoable: Schema.Boolean,
     /** How many files in Done nobody read. */
     returnable: Schema.Int,
     /** How many comments there are to delete. */
@@ -275,11 +274,6 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedClear()),
-    PickedUndo: (context) =>
-      context
-        .set({ ...context.model, open: false })
-        .run(FadeOut.make({}))
-        .emit(Events.PickedUndo()),
     PickedPutBack: (context) =>
       context
         .set({ ...context.model, open: false })
@@ -517,14 +511,6 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedClear(),
     };
 
-    const undoClear = {
-      label: clearNames.undo,
-      synonyms: synonyms.undoClear,
-      icon: icons.undo,
-      disabled: !h.props.undoable,
-      message: CommandMenuMessage.PickedUndo(),
-    };
-
     const putBack = {
       label: clearNames.putBack,
       synonyms: synonyms.putBack,
@@ -624,7 +610,7 @@ export const CommandMenu = Html.component({
       },
       queue: {
         name: 'Review queue',
-        commands: [moveFile, putOffFile, clearRest, undoClear, putBack],
+        commands: [moveFile, putOffFile, clearRest, putBack],
       },
       filter: {
         name: 'Filter and group files',
@@ -737,7 +723,6 @@ export const CommandMenu = Html.component({
         changeSidebar,
         ...(hasFile ? [markFile, moveFile, putOffFile] : []),
         clearRest,
-
         ...whenUsable(putBack),
         ...foldFiles,
         ...foldFolders,

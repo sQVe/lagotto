@@ -31,7 +31,6 @@ const props = {
   waiting: [],
   moving: [],
   clearable: 2,
-  undoable: false,
   returnable: 0,
   deletable: 0,
   undo: '',
@@ -245,16 +244,17 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     Effect.gen(function* () {
       const play = yield* openList(queueList);
 
-      yield* play.expect(option(/^Undo Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* play.expect(option(/^Undo/u)).toHaveCount(0);
 
       yield* play.click(option(/^Clear the rest/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedClear' }]);
 
-      const cleared = yield* openList(queueList, { clearable: 0, undoable: true });
+      const cleared = yield* openList(queueList, { clearable: 0, undo: 'Cleared 1 file' });
 
       yield* cleared.expect(option(/^Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
-      yield* cleared.click(option(/^Undo Clear the rest/u));
-      expect(cleared.root.emitted).toEqual([{ _tag: 'PickedUndo' }]);
+      yield* cleared.type(search, 'restore cleared');
+      yield* cleared.click(option(/^Undo/u));
+      expect(cleared.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'undo' }]);
     }),
   );
 
@@ -545,7 +545,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
   it.effect.each([
     ['while filtering', { filtering: true }],
     ['without a file', { viewed: undefined, filtering: false }],
-    ['with files in the queue', { waiting: [1, 0], undoable: true, returnable: 1 }],
+    ['with files in the queue', { waiting: [1, 0], undo: 'Cleared 1 file', returnable: 1 }],
   ] as const)('starts with the same rows %s', ([, now]) =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });
@@ -588,7 +588,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect.each([
     [{ viewed: undefined, clearable: 0 }, 'true'],
-    [{ viewed: undefined, clearable: 0, undoable: true }, false],
+    [{ viewed: undefined, clearable: 0, returnable: 1 }, false],
   ] as const)('dims the review queue only when nothing in it can run', ([now, dimmed]) =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });

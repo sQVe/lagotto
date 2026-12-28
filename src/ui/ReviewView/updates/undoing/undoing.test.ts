@@ -20,17 +20,23 @@ const mark = (...numbers: number[]) =>
     go: false,
   });
 
+const initialFiles = review.files.map((file) =>
+  Object.assign({}, file, { additions: 5, deletions: 0, version: 'old' }),
+);
+
+const initial = { ...review, files: initialFiles };
+
+const clearedElsewhere = ReviewMessage.LoadedAgain({
+  version: 1,
+  review: initial,
+  marks,
+  comments: { shown: [] },
+});
+
 const start = Effect.gen(function* () {
   const story = yield* Story.make(ReviewViewNoDeps, {});
 
-  const files = review.files.map((file) =>
-    Object.assign({}, file, { additions: 5, deletions: 0, version: 'old' }),
-  );
-
-  story.resolve(
-    ReadReview,
-    ReviewMessage.LoadedReview({ ...loaded, review: { ...review, files } }),
-  );
+  story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: initial }));
 
   return story;
 });
@@ -99,5 +105,40 @@ it.effect('undo and redo follow surviving lines past a reload and skip a lost st
 
     move(story, redo);
     expect(story.model).toMatchObject({ parts });
+  }),
+);
+
+it.effect('undoing a file mark leaves earlier lines removed in another window unmarked', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, mark(1));
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+
+    story
+      .send(ReviewMessage.RequestedLoad())
+      .resolve(ReadAgain, clearedElsewhere)
+      .resolve(UseVersion, used);
+
+    move(story, undo);
+    expect(story.model).toMatchObject({ viewed: [], parts: [] });
+    move(story, redo);
+    expect(story.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 1 }] });
+  }),
+);
+
+it.effect('undo of one removed line adds only that line back after a reload', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+    const picked = [{ index: 0, lines: linesFrom([], [2]) }];
+    move(story, ReviewMessage.MarkedLines({ picked, viewed: false, go: false }));
+
+    story
+      .send(ReviewMessage.RequestedLoad())
+      .resolve(ReadAgain, clearedElsewhere)
+      .resolve(UseVersion, used);
+
+    move(story, undo);
+    expect(story.model).toMatchObject({ viewed: [], parts: [{ ...picked[0], left: 4 }] });
   }),
 );
