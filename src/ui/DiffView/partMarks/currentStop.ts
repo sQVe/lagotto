@@ -76,6 +76,8 @@ export interface CurrentStop {
    * first on screen that is left.
    */
   readonly now: () => Stop | undefined;
+  /** That change, when some of it is on screen. */
+  readonly here: () => Stop | undefined;
   /** The place of the first change below the top of the screen, or of the last one above it. */
   readonly fromScreen: (direction: number) => number;
   readonly isBelowScreen: (stop: Stop) => boolean;
@@ -350,10 +352,17 @@ export const currentStop = ({
     return [above, next, first].find((stop) => stop?.block.index === index);
   };
 
+  const here = () => {
+    const stop = now();
+
+    return stop && isPartlyShown(stop) ? stop : undefined;
+  };
+
   return {
     chosen: chosenStop,
     match: matchStop,
     now,
+    here,
     fromScreen,
     isBelowScreen,
     isPartlyShown,

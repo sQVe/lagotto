@@ -64,9 +64,9 @@ import { readingSpot } from './scroll/readingSpot.ts';
 import type { ReadingSpot } from './scroll/readingSpot.ts';
 import { scroller } from './scroll/scroller.ts';
 import { settling } from './scroll/settling.ts';
-import { watchEscape } from './selection/escapeKey.ts';
 import type { Passage } from './selection/passage.ts';
 import { selection } from './selection/selection.ts';
+import { watchSelecting } from './selectKeys.ts';
 import { watchSpace } from './spaceKey.ts';
 
 export const viewport = (
@@ -608,7 +608,7 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  watchEscape({ ...review, selection: selecting, escaped: report.escaped });
+  watchSelecting({ ...place, selection: selecting, reading, escaped: report.escaped });
 
   watchSpace(
     () => {

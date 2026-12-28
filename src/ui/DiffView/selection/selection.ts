@@ -31,6 +31,8 @@ import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
 import type { Endpoint, Passage, SelectedRows } from './passage.ts';
 import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
 import type { Blocks, Hunk, Pick } from './picks.ts';
+import { stretching } from './stretching.ts';
+import type { Stretching } from './stretching.ts';
 
 /** A selected part: code from one point to another in one version, or some rows of a document. */
 export type Selected =
@@ -57,7 +59,7 @@ export interface Within {
 }
 
 /** What the reader selects in the diff. */
-export interface Selection {
+export interface Selection extends Stretching {
   readonly paint: () => void;
   /** Lights up what a click will select, or nothing. */
   readonly light: (hunk: Hunk | undefined) => void;
@@ -172,6 +174,15 @@ const startOf = (
   const ranges = pick?.kind === 'code' ? pick.ranges : [];
 
   return ranges.find((range) => range.side === side) ?? ranges[0];
+};
+
+/** The line where a selection started, when the reader made it from one end to the other. */
+const anchorOf = (selected: SelectionState | undefined): CodeRange | undefined => {
+  if (selected?.kind === 'code') {
+    return wholeLines(selected.side, selected.anchor, selected.anchor);
+  }
+
+  return selected?.kind === 'whole' ? selected.anchor : undefined;
 };
 
 export const selection = (
@@ -748,10 +759,22 @@ export const selection = (
     }
   };
 
+  const lines = stretching({
+    node,
+    pages,
+    selected: () => ({
+      picks: picksOf(selected, pages()),
+      anchor: anchorOf(selected),
+      isDragging: selected?.dragging === true,
+    }),
+    show: showPicks,
+  });
+
   return {
     paint,
     light,
     select,
+    ...lines,
     selectIn,
     isPicking,
     retain,

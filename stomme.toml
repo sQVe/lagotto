@@ -1145,6 +1145,16 @@ imports = [
   "ui/DiffView/scroll/scroller",
 ]
 
+[modules."ui/DiffView/selectKeys"]
+path = "src/ui/DiffView/selectKeys.ts"
+imports = [
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/scroller",
+  "ui/DiffView/selection",
+  "ui/DiffView/spaceKey",
+]
+
 [modules."ui/DiffView/selection"]
 path = "src/ui/DiffView/selection"
 public = [
@@ -1154,6 +1164,7 @@ public = [
   "src/ui/DiffView/selection/painted.ts",
   "src/ui/DiffView/selection/passage.ts",
   "src/ui/DiffView/selection/picks.ts",
+  "src/ui/DiffView/selection/stretching.ts",
 ]
 imports = [
   "kit/keyboard/platform",
@@ -1233,6 +1244,7 @@ imports = [
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
   "ui/DiffView/scroll/settling",
+  "ui/DiffView/selectKeys",
   "ui/DiffView/selection",
   "ui/DiffView/spaceKey",
 ]
