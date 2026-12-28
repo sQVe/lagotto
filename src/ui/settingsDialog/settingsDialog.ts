@@ -3,6 +3,7 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
+import type { Bases } from '../../core/bases.ts';
 import {
   CommentKey,
   defaultChoices,
@@ -50,6 +51,7 @@ export const Setting = Schema.Literals([
   'letters',
   'hide',
   'projectName',
+  'compareWith',
 ]);
 
 type Setting = typeof Setting.Type;
@@ -66,7 +68,10 @@ interface SettingsDialog<M> {
   readonly lacksFont: boolean;
   /** The fonts to suggest, once they are known. */
   readonly fonts: readonly string[];
-  readonly review: Pick<typeof Review.Type, 'base' | 'defaultBase' | 'lagottoFile'>;
+  readonly review: Pick<
+    typeof Review.Type,
+    'base' | 'defaultBase' | 'lagottoFile' | 'namedDefault'
+  >;
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly passed: Hiding['passed'];
   /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
@@ -77,6 +82,11 @@ interface SettingsDialog<M> {
   /** Asks for a folder, where that can be done. */
   readonly openedProject: M | undefined;
   readonly focusedFont: M;
+  /** The branches of the project on screen to suggest, once they are known. */
+  readonly bases: typeof Bases.Type | undefined;
+  readonly focusedBase: M;
+  /** Says that the branch that the reader named was not there when the review loaded. */
+  readonly missingBase: string | undefined;
   /** Takes a project off the list, by its Git folder. */
   readonly removed: (project: string) => M;
   readonly pickedPage: (page: typeof Page.Type) => M;
@@ -125,6 +135,7 @@ const commentKeyNames: Record<typeof CommentKey.Type, string> = {
 };
 
 const fontList = 'installed-fonts';
+const baseList = 'known-branches';
 
 const editorExamples = [
   ['Neovim in kitty', 'kitty nvim +{line} {file}'],
@@ -176,7 +187,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawSetting = (
-    setting: Exclude<Setting, 'hide' | 'projectName'>,
+    setting: Exclude<Setting, 'hide' | 'projectName' | 'compareWith'>,
     row: { name: string; about: View.Input<M>; control: View.Input<M> },
   ) => {
     const usual = defaultChoices[setting];
@@ -186,7 +197,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawField = (
-    setting: 'font' | 'editor' | 'hide' | 'projectName',
+    setting: 'font' | 'editor' | 'hide' | 'projectName' | 'compareWith',
     field: {
       label: string;
       value: string;
@@ -403,6 +414,42 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     return drawRow('projectName', { name: 'Name', about, control, back });
   };
 
+  const suggestBases = (field: ReturnType<typeof drawField>) => {
+    const { bases, focusedBase } = settings;
+    const parent = bases?.parent === undefined ? [] : [bases.parent.name];
+    const known = bases ? [bases.default.name, ...parent, ...bases.others] : [];
+    const suggestions = known.map((name) => h.option.attr('value', name));
+
+    return [
+      field.attr('list', baseList).on('focus', focusedBase),
+      h.datalist.attr('id', baseList).children(suggestions),
+    ];
+  };
+
+  const drawCompare = ({ folder, current }: typeof Repository.Type) => {
+    const value = choices.compareWith[folder] ?? '';
+    const changes = (branch: string) => ({ compareWith: { [folder]: branch } });
+    const isAsLoaded = current && value.trim() === (review.namedDefault?.name ?? '');
+    const missing = isAsLoaded ? settings.missingBase : undefined;
+    const now = isAsLoaded ? ' It is ' + base + ' now.' : '';
+
+    const about =
+      'The branch that counts as the default one, for branches without a base of their own. Empty ' +
+      'to let Lagotto find it.' +
+      now;
+
+    const field = drawField('compareWith', { label: 'Compare with', value, changes })
+      .attr('aria-description', missing ?? about)
+      .attr('placeholder', 'Automatic');
+
+    const control = current ? suggestBases(field) : field;
+    const back = value === '' ? undefined : changes('');
+
+    const shown = missing === undefined ? about : h.span.class('settingProblem').children(missing);
+
+    return drawRow('compareWith', { name: 'Compare with', about: shown, control, back });
+  };
+
   const drawProject = (project: typeof Repository.Type) => {
     const { name, path } = project;
     const place = plainText(path, pathLength);
@@ -437,6 +484,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
           h.div
             .class('setting')
             .children(drawText('Folder', 'Where the project is on this computer.'), folder),
+          drawCompare(project),
           drawHide(),
           drawEverywhere(),
           drawLagottoFile(),

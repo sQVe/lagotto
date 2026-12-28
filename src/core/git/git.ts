@@ -26,13 +26,23 @@ import type { PatchIndex } from './pages/pages.ts';
 import { execute, findPlace } from './run.ts';
 import type { Place } from './run.ts';
 import { serve } from './serving.ts';
-import { readBranch, readPlace } from './worktrees/place.ts';
+import { readBranch, readPlace, readRepository } from './worktrees/place.ts';
 
 /** Tells which branch the reader chose, once it is known which one is checked out. */
 export type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
   repository: string,
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
+
+/** Tells which branch the reader wants as the default one of a repository. */
+export type FindDefault = (
+  repository: string,
+) => Effect.Effect<string | undefined, never, FileSystem.FileSystem>;
+
+interface Asks {
+  readonly askBase: AskBase;
+  readonly findDefault: FindDefault;
+}
 
 /** Runs what does not wait for each other, because starting Git takes longer than most of its work. */
 const atOnce = <const Steps extends readonly Effect.Effect<unknown, unknown, unknown>[]>(
@@ -42,7 +52,7 @@ const atOnce = <const Steps extends readonly Effect.Effect<unknown, unknown, unk
 /** Settles which branch the review is of, what it compares with and which files differ, all as one. */
 const settleReview = Effect.fn('settleReview')(function* (
   { root, top }: Place,
-  askBase: AskBase,
+  { askBase, findDefault }: Asks,
   folder: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -60,7 +70,12 @@ const settleReview = Effect.fn('settleReview')(function* (
   );
 
   // The same for every branch, so it is read once.
-  const lasting = yield* Effect.cached(atOnce([readDefault(root), watching]));
+  const findUsual = readRepository(root).pipe(
+    Effect.flatMap(findDefault),
+    Effect.flatMap((named) => readDefault(root, [], named)),
+  );
+
+  const lasting = yield* Effect.cached(atOnce([findUsual, watching]));
 
   const settle = Effect.gen(function* () {
     const [{ place, repository }, [usual, watch]] = yield* atOnce([readPlace(root), lasting]);
@@ -102,7 +117,7 @@ const settleReview = Effect.fn('settleReview')(function* (
 });
 
 const build = Effect.fn('build')(
-  function* (directory: string, askBase: AskBase, folder: string) {
+  function* (directory: string, asks: Asks, folder: string) {
     const fs = yield* FileSystem.FileSystem;
     const index: PatchIndex = { files: [], slices: [] };
     const quiet: PatchIndex = { files: [], slices: [] };
@@ -111,7 +126,7 @@ const build = Effect.fn('build')(
 
     const { root, top } = yield* findPlace(directory, folder);
 
-    const settled = yield* settleReview({ root, top }, askBase, folder);
+    const settled = yield* settleReview({ root, top }, asks, folder);
     const { place, repository, head, branch, usual, chosenBefore, base, left } = settled;
     const { look, copyIndex, before } = settled;
 
@@ -228,6 +243,7 @@ const build = Effect.fn('build')(
       ...(chosen ? { defaultBase: usual.name } : {}),
       ...(leftBase ? { leftBase } : {}),
       ...(baseNote ? { baseNote } : {}),
+      ...usual.notes,
       /** The branch to compare with the next time, or to offer again. */
       remembered,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
@@ -263,6 +279,7 @@ const build = Effect.fn('build')(
 export const readReview = (
   directory: string,
   askBase: AskBase = () => Effect.undefined,
+  findDefault: FindDefault = () => Effect.undefined,
 ): Effect.Effect<
   Effect.Success<ReturnType<typeof build>>,
   ReviewError,
@@ -270,6 +287,6 @@ export const readReview = (
 > =>
   FileSystem.FileSystem.pipe(
     Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
-    Effect.flatMap((folder) => build(directory, askBase, folder)),
+    Effect.flatMap((folder) => build(directory, { askBase, findDefault }, folder)),
     Effect.mapError((error) => new ReviewError({ message: error.message })),
   );

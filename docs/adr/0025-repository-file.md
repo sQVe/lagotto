@@ -13,7 +13,10 @@ what the reviewer sees at first, and the reviewer may not trust the branch or ev
 A repository can have a `lagotto.json` in its root, with a list of patterns in `hide`. Lagotto reads
 it from the tip of the default branch, and never from the branch or the working tree. It reads what
 Git stores, so it never follows a link. When the reader compares with another branch, the file still
-comes from the default one, because that other branch is often as new and as little reviewed.
+comes from the default one, because that other branch is often as new and as little reviewed. The
+default branch can be one that the reader named for the project
+([ADR 0026](./0026-compared-changes.md)). A branch cannot name one, so it still cannot hide its own
+files.
 
 A setting belongs either to how somebody reads or to the repository, and has one place. Only what to
 hide has several: `lagotto.json`, the choice for all repositories and the one for this repository.

@@ -12,6 +12,7 @@ import {
   formatChoices,
   formatSettings,
   oldSettingsIn,
+  projectChoices,
   parseChoices,
   parseSettings,
   rename,
@@ -52,15 +53,22 @@ const withRemoved = (saved: SavedChoices, removed: readonly string[]): SavedChoi
 
 const isEmpty = (record: Readonly<Record<string, unknown>>) => Struct.keys(record).length === 0;
 
-/** An empty name puts back that of the folder. */
-const withNames = (
-  { names: before, ...saved }: SavedChoices,
-  given: Readonly<Record<string, string>>,
+/** An empty name or branch puts back what Lagotto finds itself. */
+const withProjects = (
+  saved: SavedChoices,
+  given: Pick<SavedChoices, (typeof projectChoices)[number]>,
 ): SavedChoices => {
-  const all = Object.entries({ ...before, ...given });
-  const names = Object.fromEntries(all.filter(([, name]) => name.trim() !== ''));
+  let next = saved;
 
-  return isEmpty(names) ? saved : { ...saved, names };
+  for (const choice of projectChoices) {
+    const all = Object.entries({ ...saved[choice], ...given[choice] });
+    const kept = Object.fromEntries(all.filter(([, value]) => value.trim() !== ''));
+    const others = Struct.omit(next, [choice]);
+
+    next = isEmpty(kept) ? others : { ...others, [choice]: kept };
+  }
+
+  return next;
 };
 
 /**
@@ -91,6 +99,10 @@ export const savedChoices = ({
   removed: Effect.Effect<readonly string[], never, FileSystem.FileSystem>;
   /** What the reader calls repositories. */
   names: Effect.Effect<Readonly<Record<string, string>>, never, FileSystem.FileSystem>;
+  /** The branch that the reader wants as the default one of a repository. */
+  findDefault: (
+    repository: string,
+  ) => Effect.Effect<string | undefined, never, FileSystem.FileSystem>;
   /** Moves settings that an older Lagotto saved with the choices to their own file. */
   moveSettings: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
@@ -131,7 +143,8 @@ export const savedChoices = ({
       );
 
       const saved = withoutOldSettings(kept.saved);
-      const { hidden = {}, opened = [], removed = [], names = {}, ...choices } = saved;
+      const { hidden = {}, opened = [], removed = [], ...choices } = saved;
+      const { names = {} } = saved;
       const { [repository ?? '']: hide = defaultChoices.hide, ...elsewhere } = hidden;
 
       const known = new Set([...opened, ...Struct.keys(elsewhere)]);
@@ -158,7 +171,6 @@ export const savedChoices = ({
           ...choices,
           hide,
           elsewhere,
-          names,
         },
         repositories,
         ...(kept.problem !== undefined && { problem: kept.problem }),
@@ -166,12 +178,14 @@ export const savedChoices = ({
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
-      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, names = {}, ...others } = changes;
+      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, ...given } = changes;
+      const others = Struct.omit(given, projectChoices);
+      const forProjects = Struct.pick(given, projectChoices);
       const settings = settingsIn(others);
       const choices = Struct.omit(others, Struct.keys(settings));
       const isHidingHere = hide !== undefined || hideAlso !== undefined;
       const isHiding = isHidingHere || !isEmpty(elsewhere) || !isEmpty(alsoElsewhere);
-      const isChoosing = [choices, names].some((changed) => !isEmpty(changed));
+      const isChoosing = [choices, forProjects].some((changed) => !isEmpty(changed));
 
       // A review that loads again has no repository for a moment.
       if (isHidingHere && repository === undefined) {
@@ -200,7 +214,7 @@ export const savedChoices = ({
         }
 
         return {
-          ...withNames(saved, names),
+          ...withProjects(saved, forProjects),
           ...choices,
           ...(isHiding && { hidden }),
         };
@@ -259,6 +273,8 @@ export const savedChoices = ({
     ),
     removed: Effect.map(readSaved(choicesFile), ({ saved }) => saved.removed ?? []),
     names: Effect.map(readSaved(choicesFile), ({ saved }) => saved.names ?? {}),
+    findDefault: (repository) =>
+      Effect.map(readSaved(choicesFile), ({ saved }) => saved.compareWith?.[repository]?.trim()),
     moveSettings: Effect.gen(function* () {
       const { saved } = yield* readSaved(choicesFile);
 

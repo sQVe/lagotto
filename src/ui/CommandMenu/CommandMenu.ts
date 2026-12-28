@@ -2,8 +2,8 @@ import { Effect, Schema, Struct } from 'effect';
 import { Command } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
+import { Bases } from '../../core/bases.ts';
 import { Grouping, Layout } from '../../core/choices/choices.ts';
-import { Bases } from '../../core/review.ts';
 import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';

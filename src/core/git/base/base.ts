@@ -51,24 +51,53 @@ export const nameOf = (ref: string): string =>
 const refsOf = (name: string) =>
   ['heads/', 'remotes/origin/', 'remotes/'].map((folder) => 'refs/' + folder + name);
 
-/** The default branch. */
+/** The full name of a branch that the reader wants as the default one, if it is there. */
+const findNamed = Effect.fn('findNamed')(function* (
+  root: string,
+  options: readonly string[],
+  name: string,
+) {
+  // As for the usual one, a local branch is often behind the one that everyone shares. A name with
+  // its remote comes first, so that a branch on it that is called `origin/main` cannot stand in.
+  const refs = ['remotes/', 'remotes/origin/', 'heads/'].map((folder) => 'refs/' + folder + name);
+  const listed = yield* execute(root, [...options, 'for-each-ref', '--format=%(refname)', ...refs]);
+  const present = listed.output.split('\n');
+
+  return refs.find((ref) => present.includes(ref));
+});
+
+/** The default branch. The reader can name another one than Git does. */
 export const readDefault = Effect.fn('readDefault')(function* (
   root: string,
   options: readonly string[] = [],
+  /** The branch that the reader wants. */
+  wanted?: string,
 ) {
+  const chosen = wanted === undefined ? undefined : yield* findNamed(root, options, wanted);
+
+  if (wanted !== undefined && chosen !== undefined) {
+    return {
+      ref: chosen,
+      name: shorten(chosen),
+      notes: { namedDefault: { name: wanted, isFound: true } },
+    };
+  }
+
   // Unlike `symbolic-ref`, this leaves out a branch that is gone.
   const asked = ['for-each-ref', '--format=%(symref)', 'refs/remotes/origin/HEAD'];
   const remote = yield* execute(root, [...options, ...asked]);
   // A full ref, so a tag with the same short name cannot stand in for the branch.
   const ref = firstLine(remote.output) || 'refs/heads/main';
 
-  return { ref, name: shorten(ref) };
+  const notes = wanted === undefined ? {} : { namedDefault: { name: wanted, isFound: false } };
+
+  return { ref, name: shorten(ref), notes };
 });
 
 /** Fails with the reason why there is nothing to compare with. */
 export const failWithoutBase = Effect.fn('failWithoutBase')(function* (
   root: string,
-  { ref, name }: Effect.Success<ReturnType<typeof readDefault>>,
+  { ref, name }: Pick<Effect.Success<ReturnType<typeof readDefault>>, 'ref' | 'name'>,
 ) {
   const listed = yield* git(root, ['for-each-ref', '--format=%(refname)', ref]);
 
@@ -167,17 +196,15 @@ const isParentMerged = Effect.fn('isParentMerged')(function* (
   defaultRef: string,
   { present, last }: { readonly present: readonly string[]; readonly last: string | undefined },
 ) {
-  // It can be deleted once it was merged.
-  if (last !== undefined && (yield* isIn(root, last, defaultRef))) {
-    return true;
+  // It can be deleted once it was merged. One that is still there can have more commits than these.
+  if (present.length === 0) {
+    return last !== undefined && (yield* isIn(root, last, defaultRef));
   }
 
   const shared = yield* Effect.filter(present, (ref) => isIn(root, ref, defaultRef));
 
   // It can be rewritten since the last time, with an old copy left here or on the remote.
-  return last === undefined
-    ? present.length > 0 && shared.length === present.length
-    : shared.length > 0;
+  return last === undefined ? shared.length === present.length : shared.length > 0;
 });
 
 /**

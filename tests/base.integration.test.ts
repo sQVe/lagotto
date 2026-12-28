@@ -206,6 +206,22 @@ it.effect('says that a parent was merged after it was rewritten', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('does not say that a branch with commits of its own was merged', () =>
+  Effect.gen(function* () {
+    const { git, commit, tip, read } = yield* prepare();
+
+    // The default branch has what this one shares with the parent, but not what came after.
+    yield* git('branch', '-qf', 'main', 'parent');
+    yield* git('checkout', '-q', 'parent');
+    yield* commit('later.txt');
+    yield* git('checkout', '-q', 'child');
+
+    const { leftBase } = yield* read({ name: 'parent', commit: tip });
+
+    expect(leftBase).toEqual({ name: 'parent', isMerged: false });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('says that a parent was merged while an old copy of it is left here', () =>
   Effect.gen(function* () {
     const { git, tip, read } = yield* prepare();

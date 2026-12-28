@@ -314,11 +314,13 @@ export const readName = Effect.fn('readName')(function* (folder: string) {
 });
 
 /** The worktrees with what tells whether they matter to the reader now. */
-export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = Effect.fn(
-  'listBranches',
-)(function* (known) {
+export const listBranches: (
+  known: Known,
+  /** The branch that the reader wants as the default one. */
+  wanted?: string,
+) => FromGit<readonly FoundBranch[]> = Effect.fn('listBranches')(function* (known, wanted) {
   const { repository } = known;
-  const { ref } = yield* readDefault(repository, named);
+  const { ref } = yield* readDefault(repository, named, wanted);
 
   const [worktrees, branches, ahead] = yield* Effect.all(
     [listWorktrees(known), readBranches(repository, ref), readAhead(repository, ref)],

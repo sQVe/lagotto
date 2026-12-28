@@ -23,14 +23,18 @@ import {
   FocusSetting,
   KeepFocus,
   ReadFonts,
+  WaitForNotice,
 } from '../ReviewView/browser.ts';
 import { ReviewMessage } from '../ReviewView/definition.ts';
 import {
+  FindBases,
   FindBranches,
   FindProject,
+  ReadAgain,
   ReadReview,
   SaveChoices,
   SaveMarks,
+  UseVersion,
 } from '../ReviewView/host.ts';
 import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
@@ -628,5 +632,61 @@ it.effect('names a project only in Lagotto, and puts back the name of its folder
     scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
     scene.expect(name).toHaveValue('');
     scene.expect(title).toHaveText('shop');
+  }),
+);
+
+it.effect('compares with another branch once Settings closes, and says when it is not there', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const settings = HtmlLocator.role('dialog', { name: 'Settings' });
+    const compare = HtmlLocator.role('combobox', { name: 'Compare with' });
+    const changes = { compareWith: { '/code/lagotto/.git': 'dev' } };
+    const missing = 'No branch is named dev, so origin/main counts as the default.';
+    const others = ['dev', 'topic'];
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+
+    scene.focus(compare);
+
+    scene.resolve(
+      FindBases,
+      ReviewMessage.FoundBases({ bases: { default: { name: 'origin/main', files: 3 }, others } }),
+    );
+
+    scene.type(compare, 'dev');
+    // Each letter names another branch, so nothing loads yet.
+    scene.expectExact(SaveChoices.make({ changes }));
+    scene.resolve(SaveChoices, saved(changes));
+    scene.fire(settings, 'cancel');
+    scene.expectExact(ReadAgain.make({ version: 1, folder: '/code/lagotto' }));
+
+    scene.resolve(
+      ReadAgain,
+      ReviewMessage.LoadedAgain({
+        version: 1,
+        review: {
+          id: 'again',
+          folder: '/code/lagotto',
+          repository: '/work/.git',
+          branch: 'topic',
+          base: 'origin/main',
+          files: [file('view.ts')],
+          namedDefault: { name: 'dev', isFound: false },
+        },
+        marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
+        comments: { shown: [] },
+      }),
+    );
+
+    scene.resolve(UseVersion, ReviewMessage.UsedVersion());
+    expect(scene.all(Locator.text(missing))).not.toHaveLength(0);
+    scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(compare).toHaveAttribute('aria-description', missing);
+    // Nothing changed, so nothing loads.
+    scene.fire(settings, 'cancel');
   }),
 );

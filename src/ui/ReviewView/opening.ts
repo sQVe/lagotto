@@ -158,10 +158,19 @@ export const viewAtFirst = (
   return rendered ? 'rendered' : 'source';
 };
 
-/** Says once why the review compares with the default branch again. */
-export const describeLeft = ({
+/** Says that the branch that the reader wants as the default one is not there. */
+export const describeMissing = ({
   base,
-  defaultBase,
+  defaultBase = base,
+  namedDefault,
+}: Pick<typeof Review.Type, 'base' | 'defaultBase' | 'namedDefault'>): string | undefined =>
+  namedDefault?.isFound === false
+    ? 'No branch is named ' + namedDefault.name + ', so ' + defaultBase + ' counts as the default.'
+    : undefined;
+
+const describeParent = ({
+  base,
+  defaultBase = base,
   leftBase,
 }: typeof Review.Type): string | undefined => {
   if (!leftBase) {
@@ -171,8 +180,23 @@ export const describeLeft = ({
   const { name, isMerged } = leftBase;
 
   return isMerged
-    ? name + ' is in ' + (defaultBase ?? base) + ' now, so this compares with ' + base + '.'
-    : 'This branch has no commits of ' + name + ', so this compares with ' + base + '.';
+    ? name + ' is in ' + defaultBase + ' now, so this compares with ' + base + '.'
+    : 'All that this branch shares with ' +
+        name +
+        ' is in ' +
+        defaultBase +
+        ' too, so this compares with ' +
+        base +
+        '.';
+};
+
+/** Says why the review does not compare with what the reader chose. */
+export const describeLeft = (review: typeof Review.Type): string | undefined => {
+  const reasons = [describeMissing(review), describeParent(review)].filter(
+    (reason) => reason !== undefined,
+  );
+
+  return reasons.length === 0 ? undefined : reasons.join(' ');
 };
 
 export const openReview = ({

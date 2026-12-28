@@ -3,7 +3,7 @@ import type { FileSystem, Scope } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { readReview } from '../core/git/git.ts';
-import type { AskBase } from '../core/git/git.ts';
+import type { AskBase, FindDefault } from '../core/git/git.ts';
 import {
   isIn,
   isListed,
@@ -50,9 +50,13 @@ const goneFrom = (folder: string) =>
   new ReviewError({ message: 'There is no worktree in ' + folder + ' any more.' });
 
 /** Reads a review and what its worktree held just before, so that later changes count as new. */
-const readHeld = Effect.fn('readHeld')(function* (folder: string, ask: AskBase) {
+const readHeld = Effect.fn('readHeld')(function* (
+  folder: string,
+  ask: AskBase,
+  findDefault: FindDefault,
+) {
   const before = yield* Effect.option(readState(folder));
-  const review = yield* readReview(folder, ask);
+  const review = yield* readReview(folder, ask, findDefault);
   const held = review.root === folder ? before : yield* Effect.option(readState(review.root));
 
   return { review, held: Option.getOrElse(held, () => '') };
@@ -63,8 +67,11 @@ export const openings = (
   /** Nothing when the reader named no folder. */
   root: string | undefined,
   visits: Pick<ReturnType<typeof savedReviews>, 'read'>,
-  /** The repositories that the reader removed. */
-  findRemoved: Effect.Effect<readonly string[], never, FileSystem.FileSystem>,
+  choices: {
+    /** The repositories that the reader removed. */
+    readonly removed: Effect.Effect<readonly string[], never, FileSystem.FileSystem>;
+    readonly findDefault: FindDefault;
+  },
 ): Openings => {
   /** The shared Git folder of the first worktree, once that was read. */
   let first: string | undefined;
@@ -112,7 +119,7 @@ export const openings = (
       return undefined;
     }
 
-    const read = yield* readHeld(folder, ask);
+    const read = yield* readHeld(folder, ask, choices.findDefault);
 
     return read.review.root === folder && read.review.repository === repository ? read : undefined;
   });
@@ -122,7 +129,7 @@ export const openings = (
       return yield* goneFrom(folder);
     }
 
-    const read = yield* readHeld(folder, ask);
+    const read = yield* readHeld(folder, ask, choices.findDefault);
 
     return first === undefined || read.review.repository === first ? read : yield* goneFrom(folder);
   });
@@ -156,7 +163,7 @@ export const openings = (
       });
 
       // Another host can remove a repository too, so ask the file.
-      const removed = yield* findRemoved;
+      const removed = yield* choices.removed;
       const isLeft = (repository = '') => removed.includes(repository);
       const back = last !== undefined && isLeft(opened.get(last)) ? undefined : last;
       const reading = back === undefined ? Effect.undefined : readWorktree(back, ask);
@@ -180,7 +187,10 @@ export const openings = (
       last = review.root;
     },
     list: Effect.fn('list')(function* (repository: string, visited) {
-      const found = yield* listBranches(knownOf(repository, visited));
+      const found = yield* listBranches(
+        knownOf(repository, visited),
+        yield* choices.findDefault(repository),
+      );
 
       found.forEach(({ folder }) => listed.set(folder, repository));
 

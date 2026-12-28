@@ -21,6 +21,7 @@ vi.mock(import('./viewport.ts'), () => ({
 
     return {
       names: {},
+      compareWith: {},
       keep: () => nothingKept,
       writing: () => ({ texts: new Map() }),
       attaching: () => coming?.then(() => undefined),
