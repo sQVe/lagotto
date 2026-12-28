@@ -131,6 +131,10 @@ test.each([
   expect(pressInList(key, held)).toEqual({ row, asked: [], reachesReview: false });
 });
 
+test.each([false, true])('/ in a list starts a search, with Shift %s', (shiftKey) => {
+  expect(pressInList('/', { shiftKey })).toEqual({ row: 1, asked: [], reachesReview: true });
+});
+
 test('G has to be pressed twice in a list', () => {
   const readScroll = scrollKeys();
 

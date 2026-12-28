@@ -83,6 +83,15 @@ export const undoLetter = {
   modified: false,
 } as const satisfies Command;
 
+/**
+ * One key to search and go on reading. Lists and tooltips show Ctrl+F, which readers already know.
+ */
+export const searchSlash = {
+  ...commands.search,
+  key: '/',
+  modified: false,
+} as const satisfies Command;
+
 export const keysOf = (
   { key, modified, shifted = false, control = false, twice = false }: Command,
   onMac: boolean = mac,
@@ -105,6 +114,8 @@ export const commandTip = (command: Command): ReturnType<typeof tip> =>
 
 const bothCases = (key: string) => Array.from(new Set([key, key.toUpperCase()]));
 
+const isSign = (key: string) => key.length === 1 && key !== ' ' && bothCases(key).length === 1;
+
 /**
  * Caps Lock changes the letter a key types, so match both. A key pressed together with a modifier
  * types nothing, so it works in a text field too.
@@ -117,17 +128,21 @@ export const hotkey = <M>(
     whileModal = false,
     whileTyping = modified,
   }: { onMac?: boolean; whileModal?: boolean; whileTyping?: boolean } = {},
-): readonly HtmlKeyboard.Shortcut<M>[] =>
-  Array.from(bothCases(key), (typed) => ({
+): readonly HtmlKeyboard.Shortcut<M>[] => {
+  // With Ctrl or ⌘, only a command that names Shift needs it. A sign can need Shift to be typed.
+  const isFree = shifted === undefined ? modified || isSign(key) : false;
+
+  return Array.from(bothCases(key), (typed) => ({
     key: typed,
     message,
     ctrl: modified ? !onMac : control,
     meta: modified && onMac,
-    // A letter with Shift is another key. With Ctrl or ⌘ too, only a command that names Shift needs it.
-    ...(shifted === undefined && modified ? {} : { shift: shifted ?? false }),
+    // A letter with Shift is another key.
+    ...(isFree ? {} : { shift: shifted ?? false }),
     whileTyping,
     whileModal,
   }));
+};
 
 /**
  * Two letters in a row. What was started with the first one ends with any other letter, also with

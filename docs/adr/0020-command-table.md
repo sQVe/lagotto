@@ -46,6 +46,11 @@ matches. Ctrl+F in its field closes the search again, because a key that opens s
 close it. Typing leaves the diff where it is, with every file in it. The reader came from there, and
 wants to read the code around a match. Going to a match moves the diff, and Backspace undoes that.
 
+Start a search with / too, where Enter also puts the keyboard back in the diff, as in Vim. After
+Ctrl+F it stays in the field, as in browsers, because Enter there goes from match to match. When
+nothing is found, the reader stays in the field to type something else. The key works with Shift and
+without, because many keyboards need Shift to type it. Lists show only Ctrl+F.
+
 Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
 list to the next without closing the first. A dialog such as Settings keeps those keys off.
 

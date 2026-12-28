@@ -22,6 +22,7 @@ import {
   keysOf,
   reloadKey,
   twoLetters,
+  searchSlash,
   undoLetter,
 } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -101,7 +102,7 @@ import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 const afterHotkey = {
   branches: ReviewMessage.RequestedSwitcher(),
-  search: ReviewMessage.RequestedSearch({ closes: false }),
+  search: ReviewMessage.RequestedSearch({ closes: false, returns: false }),
   nextChange: ReviewMessage.PressedNextChange(),
   previousChange: ReviewMessage.PressedPreviousChange(),
   nextFile: ReviewMessage.PressedNextFile(),
@@ -744,7 +745,11 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ),
           ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
           ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
-          ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
+          ...hotkey(
+            commands.search,
+            ReviewMessage.RequestedSearch({ closes: true, returns: false }),
+          ),
+          ...hotkey(searchSlash, ReviewMessage.RequestedSearch({ closes: false, returns: true })),
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),

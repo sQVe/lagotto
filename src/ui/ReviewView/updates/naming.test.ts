@@ -187,7 +187,7 @@ it.effect('the key asks about the line that the reader is on in the list of a se
   Effect.gen(function* () {
     const story = yield* start;
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run', returns: false }));
     story.resolve(EnterSearch, moved).resolve(SearchText, searched('run', [foundLine(0, 3)]));
     story.send(ReviewMessage.PressedNameBeside());
     story.resolve(ReadMatchRow, ReviewMessage.AskedMatch({ row: 0 }));
@@ -213,7 +213,7 @@ it.effect('the search comes back at the line that the key asked about', () =>
       story.send(ReviewMessage.ReturnedBeside()).resolve(EnterBeside, moved);
     };
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run', returns: false }));
     story.resolve(EnterSearch, moved).resolve(SearchText, searched('run', lines));
     story.send(ReviewMessage.SteppedMatch({ back: false }));
     story.send(ReviewMessage.SteppedMatch({ back: false }));

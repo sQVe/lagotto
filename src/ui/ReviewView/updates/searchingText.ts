@@ -7,6 +7,7 @@ import {
   EnterSearch,
   FocusDiff,
   FocusTextField,
+  GoOnFromSearch,
   ReadSelected,
 } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
@@ -28,34 +29,45 @@ const searchFor = (model: Ready, text: string) => {
 
 /** Searches the text of the changes beside the diff, which moves only to a match that is asked for. */
 export const searchingTextUpdates = {
-  RequestedSearch: ReviewDefinition.update('RequestedSearch', (context, { closes }) =>
-    context.set(context.model).run(ReadSelected.make({ closes })),
+  RequestedSearch: ReviewDefinition.update('RequestedSearch', (context, { closes, returns }) =>
+    context.set(context.model).run(ReadSelected.make({ closes, returns })),
   ),
-  PressedSearch: ReviewDefinition.update('PressedSearch', (context, { again, selected }) => {
-    const { model } = context;
+  PressedSearch: ReviewDefinition.update(
+    'PressedSearch',
+    (context, { again, selected, returns }) => {
+      const { model } = context;
 
-    if (model.state !== 'ready') {
-      return model;
-    }
+      if (model.state !== 'ready') {
+        return model;
+      }
 
-    const { beside } = model;
+      const { beside } = model;
 
-    if (again) {
-      return context.set({ ...model, beside: { ...beside, open: false } }).run(FocusDiff.make({}));
-    }
+      if (again) {
+        return context
+          .set({ ...model, beside: { ...beside, open: false }, returns: false })
+          .run(FocusDiff.make({}));
+      }
 
-    const isSame = selected === '' || selected === model.text;
-    const before = isSame ? beside : startAfresh(beside);
-    const shown = { ...model, beside: showBeside(before, { kind: 'search' }) };
+      const isSame = selected === '' || selected === model.text;
+      const before = isSame ? beside : startAfresh(beside);
 
-    if (isSame) {
-      return context.set(shown).run(EnterSearch.make({}));
-    }
+      const shown = {
+        ...model,
+        beside: showBeside(before, { kind: 'search' }),
+        returns,
+        waits: undefined,
+      };
 
-    const { next, searches } = searchFor(shown, selected);
+      if (isSame) {
+        return context.set(shown).run(EnterSearch.make({}));
+      }
 
-    return context.set(next).run(...searches, EnterSearch.make({}));
-  }),
+      const { next, searches } = searchFor(shown, selected);
+
+      return context.set(next).run(...searches, EnterSearch.make({}));
+    },
+  ),
   TypedText: ReviewDefinition.update('TypedText', (context, { text }) => {
     if (context.model.state !== 'ready') {
       return context.model;
@@ -63,7 +75,7 @@ export const searchingTextUpdates = {
 
     const { next, searches } = searchFor(context.model, text);
 
-    return context.set(next).run(...searches);
+    return context.set({ ...next, waits: undefined }).run(...searches);
   }),
   FoundText: ReviewDefinition.update('FoundText', (context, { query, found }) => {
     const { model } = context;
@@ -72,25 +84,33 @@ export const searchingTextUpdates = {
       return model;
     }
 
-    const next = { ...model, found: { ...found, query }, searchProblem: undefined };
+    const answer = { found: { ...found, query }, searchProblem: undefined, waits: undefined };
+    const next = { ...model, ...answer };
     const kept = keepMatch(model, next);
     const files = new Set(searchedIn(model).files);
     const before = model.found?.query === query ? model.found.lines : [];
     // A file that the filter took out of the list takes the focus of its row with it.
     const focus = before.some(({ file }) => !files.has(file)) ? [EnterDrawn.make({})] : [];
 
+    const { waits } = model;
+    const isWaiting = waits?.sequence === model.sequence;
+
+    const goesOn = isWaiting
+      ? [GoOnFromSearch.make({ back: waits.back, found: found.lines.length > 0 })]
+      : [];
+
     if (kept) {
-      return context.set({ ...next, ...kept }).run(...focus);
+      return context.set({ ...next, ...kept }).run(...focus, ...goesOn);
     }
 
     const at = firstMatchFrom(found.lines, model.order, model.selected);
     const openMatches = openAtFirst(found.lines, model.closed);
 
-    return context.set({ ...next, at, atMatch: false, openMatches }).run(...focus);
+    return context.set({ ...next, at, atMatch: false, openMatches }).run(...focus, ...goesOn);
   }),
   FailedSearch: ReviewDefinition.update('FailedSearch', ({ model }, { query, message }) =>
     model.state === 'ready' && query === model.text
-      ? { ...model, found: undefined, searchProblem: message }
+      ? { ...model, found: undefined, searchProblem: message, waits: undefined }
       : model,
   ),
   ClosedSearchProblem: ReviewDefinition.update('ClosedSearchProblem', ({ model }) =>
@@ -99,16 +119,33 @@ export const searchingTextUpdates = {
   SteppedMatch: ReviewDefinition.update('SteppedMatch', (context, { back }) => {
     const { model } = context;
 
-    // The matches of what was typed before are still there until the answer.
-    if (model.state !== 'ready' || model.found?.query !== model.text) {
+    if (model.state !== 'ready') {
       return model;
+    }
+
+    const { returns, sequence } = model;
+
+    // The matches of what was typed before are still there until the answer.
+    if (model.found?.query !== model.text) {
+      // An earlier search can have failed, so ask again.
+      const asked = returns ? searchesFor(model) : [];
+
+      return asked.length === 0
+        ? model
+        : context.set({ ...model, waits: { back, sequence } }).run(FocusDiff.make({}), ...asked);
     }
 
     const forward = model.atMatch ? 1 : 0;
     const step = back ? -1 : forward;
     const next = goToMatch(model, model.at + step);
+    const searches = searchesAfter(model, next);
 
-    return context.set(next).run(...searchesAfter(model, next));
+    // Without a match to go to, the reader stays in the field to type something else.
+    if (!returns || next === model) {
+      return context.set(next).run(...searches);
+    }
+
+    return context.set({ ...next, returns: false }).run(FocusDiff.make({}), ...searches);
   }),
   ClickedMatch: ReviewDefinition.update('ClickedMatch', (context, { row }) => {
     const { model } = context;
