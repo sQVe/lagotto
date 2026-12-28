@@ -127,7 +127,11 @@ it.effect('asks for the picked branch again after a mark that cannot be saved', 
     expect(story.model).toMatchObject({ review: { base }, load: { step: 'none' } });
 
     story.send(ReviewMessage.RequestedLoad());
-    story.expectExact(ReadAgain.make({ version: 1, folder, base: asked }));
+
+    story.expectExact(
+      ReadAgain.make({ version: 1, folder, base: asked, previous: { id: 'loaded', files: [0] } }),
+    );
+
     story.resolve(ReadAgain, against(1, {})).resolve(UseVersion, used);
   }),
 );

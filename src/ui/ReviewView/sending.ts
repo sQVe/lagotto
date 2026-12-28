@@ -13,6 +13,7 @@ import type { Load, Ready } from './definition.ts';
 import { SaveChoices, SaveComments, SaveMarks, SearchText } from './host.ts';
 import { goOn, goToNearest, leaveVisit, settle } from './moving.ts';
 import { forProject } from './projectChoices.ts';
+import { remember } from './updates/undoing/steps.ts';
 
 type Searches = readonly ReturnType<typeof SearchText.make>[];
 
@@ -127,7 +128,7 @@ const readAfterSave = (load: typeof Load.Type): typeof Load.Type =>
   load.step === 'reading' ? { ...load, step: 'waiting' } : load;
 
 /** Saves marks and moves, together with the moves that could not be saved before. */
-export const saveChanges = (
+export const persist = (
   model: Ready,
   marks: readonly (typeof Mark.Type)[],
   moved: readonly number[] = [],
@@ -142,8 +143,16 @@ export const saveChanges = (
 
   const counted = { ...model, saves: model.saves + 1, load: readAfterSave(model.load) };
 
-  // Only the last thing that the reader did can be undone.
-  return { saving: { ...counted, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
+  return { saving: { ...counted, unsavedPlaces: [], unsavedWaited: [] }, save };
+};
+
+export const saveChanges = (
+  before: Ready,
+  ...args: Parameters<typeof persist>
+): ReturnType<typeof persist> => {
+  const { saving, save } = persist(...args);
+
+  return { saving: remember(before, saving, args[1], args[2] ?? []), save };
 };
 
 /** Puts files in a list together. A keyboard sort keeps the selection for the next press. */
@@ -173,7 +182,7 @@ export const moveTogether = (
   const near = isBack ? goOn(left, 'visit', visiting) : goToNearest(left);
   // Also those in the queue that a filter hides.
   const waited = moved.filter((index) => isWaiting(model, index));
-  const { saving, save } = saveChanges(settle(near), marks, moved, { waited });
+  const { saving, save } = saveChanges(model, settle(near), marks, moved, { waited });
   const undoable = place.to === 'done' ? moved : [];
 
   // The eye sees where a file lands, and a screen reader has to hear it.
@@ -183,7 +192,7 @@ export const moveTogether = (
   const reached = at > 0 ? sayAgain(where, model.reached) : model.reached;
 
   return {
-    next: { ...saving, undoable, queueBefore: model.queue, reached },
+    next: { ...saving, undoable, reached },
     sends: [...searches, save],
   };
 };
@@ -207,7 +216,7 @@ export const putOffTogether = (
   const freed = isSelected ? select(turned, []) : turned;
   const { left, searches } = rearrange(model, freed);
   const { model: near, marks } = withUnsaved(settle(goToNearest(left)), []);
-  const { saving, save } = saveChanges(near, marks, waiting);
+  const { saving, save } = saveChanges(model, near, marks, waiting);
 
   return { next: saving, sends: [...searches, save] };
 };

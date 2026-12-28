@@ -357,7 +357,7 @@ export const besidingUpdates = {
     }
 
     if (model.comments.length === 0) {
-      return context.set(tell(model, 'No comments to copy.')).run(WaitForNotice.make({}));
+      return tell(model, 'No comments to copy.');
     }
 
     const comments = model.comments.map(toSave).filter((comment) => comment.kind === 'lines');

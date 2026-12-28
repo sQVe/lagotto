@@ -97,15 +97,14 @@ export const CommandMenu = Html.component({
     waiting: Schema.Array(Schema.Int),
     /** The files that moving is about, when it is not the current one. */
     moving: Schema.Array(Schema.Int),
-    /** How many files Clear the rest takes, and whether it can be undone. */
+    /** How many files Clear the rest takes. */
     clearable: Schema.Int,
-    undoable: Schema.Boolean,
     /** How many files in Done nobody read. */
     returnable: Schema.Int,
     /** How many comments there are to delete. */
     deletable: Schema.Int,
-    /** Whether a deleted comment can come back. */
-    restorable: Schema.Boolean,
+    undo: Schema.String,
+    redo: Schema.String,
     /** Whether something beside the diff moved it, which can be undone. */
     movedDiff: Schema.Boolean,
     /** Whether there are edits since an earlier load to show alone. */
@@ -275,11 +274,6 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedClear()),
-    PickedUndo: (context) =>
-      context
-        .set({ ...context.model, open: false })
-        .run(FadeOut.make({}))
-        .emit(Events.PickedUndo()),
     PickedPutBack: (context) =>
       context
         .set({ ...context.model, open: false })
@@ -490,7 +484,8 @@ export const CommandMenu = Html.component({
       comment: runHotkey('comment', icons.comment),
       reviewComment: runHotkey('reviewComment', icons.comment, false),
       fileComment: runHotkey('fileComment', icons.comment),
-      undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
+      undo: { ...runHotkey('undo', icons.undo, !h.props.undo), note: h.props.undo },
+      redo: { ...runHotkey('redo', icons.next, !h.props.redo), note: h.props.redo },
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       load: runHotkey('load', icons.reload, false),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
@@ -514,14 +509,6 @@ export const CommandMenu = Html.component({
       disabled: h.props.clearable === 0,
       guarded: true,
       message: CommandMenuMessage.PickedClear(),
-    };
-
-    const undoClear = {
-      label: clearNames.undo,
-      synonyms: synonyms.undoClear,
-      icon: icons.undo,
-      disabled: !h.props.undoable,
-      message: CommandMenuMessage.PickedUndo(),
     };
 
     const putBack = {
@@ -623,7 +610,7 @@ export const CommandMenu = Html.component({
       },
       queue: {
         name: 'Review queue',
-        commands: [moveFile, putOffFile, clearRest, undoClear, putBack],
+        commands: [moveFile, putOffFile, clearRest, putBack],
       },
       filter: {
         name: 'Filter and group files',
@@ -714,7 +701,7 @@ export const CommandMenu = Html.component({
         return start;
       }
 
-      const idle = [showAll, showOnly, markFile, moveFile, undoClear, putBack].filter(
+      const idle = [showAll, showOnly, markFile, moveFile, putBack].filter(
         ({ disabled }) => disabled,
       );
 
@@ -736,7 +723,6 @@ export const CommandMenu = Html.component({
         changeSidebar,
         ...(hasFile ? [markFile, moveFile, putOffFile] : []),
         clearRest,
-        ...whenUsable(undoClear),
         ...whenUsable(putBack),
         ...foldFiles,
         ...foldFolders,

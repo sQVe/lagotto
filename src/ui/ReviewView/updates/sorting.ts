@@ -1,6 +1,6 @@
 import { reachable } from '../../fileSelection.ts';
 import { clearable, finishedIn, leaveFinished } from '../../narrowing.ts';
-import { clearFiles, putOff, returnable, turnReview, undoClear } from '../../queue.ts';
+import { clearFiles, putOff, returnable, turnReview } from '../../queue.ts';
 import { sayAgain } from '../../reload/announce.ts';
 import { isWaiting } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
@@ -61,7 +61,7 @@ export const sortingUpdates = {
     const { model: turned, marks, next } = turnReview(model, index, reachable(model));
     const to = index === model.selected ? next : undefined;
     const { moved, searches } = goAfter(model, turned, { act: 'visit', from: index, to });
-    const { saving, save } = saveChanges(moved, marks, [index]);
+    const { saving, save } = saveChanges(model, moved, marks, [index]);
 
     return context.set(saving).run(...searches, save);
   }),
@@ -100,7 +100,7 @@ export const sortingUpdates = {
       to,
     });
 
-    const { saving, save } = saveChanges(moved, turned.marks, [index]);
+    const { saving, save } = saveChanges(model, moved, turned.marks, [index]);
 
     return context.set(saving).run(...searches, save);
   }),
@@ -114,33 +114,11 @@ export const sortingUpdates = {
 
     const { model: turned, marks } = clearFiles(model, indices);
     const { left, searches } = rearrange(model, turned);
-    const { saving, save } = saveChanges(goToListed(model, left), marks, indices);
+    const { saving, save } = saveChanges(model, goToListed(model, left), marks, indices);
 
     const reached = sayAgain(describeCleared(indices), model.reached);
 
-    return context
-      .set({ ...saving, undoable: indices, queueBefore: model.queue, reached })
-      .run(...searches, save);
-  }),
-  PickedUndo: ReviewDefinition.update('PickedUndo', (context) => {
-    const { model } = context;
-
-    if (model.state !== 'ready' || model.undoable.length === 0) {
-      return model;
-    }
-
-    const { model: turned, marks } = undoClear(
-      { ...model, queue: model.queueBefore },
-      model.undoable,
-    );
-
-    const { left, searches } = rearrange(model, turned);
-
-    const { saving, save } = saveChanges(goToListed(model, left), marks, model.undoable, {
-      otherwise: 'uncleared',
-    });
-
-    return context.set(saving).run(...searches, save);
+    return context.set({ ...saving, undoable: indices, reached }).run(...searches, save);
   }),
   SortedFile: ReviewDefinition.update('SortedFile', (context, { index, by }) => {
     const { model } = context;

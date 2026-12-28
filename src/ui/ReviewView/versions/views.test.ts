@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { choices, foundSince, marks, review } from '../../../../tests/reviewStories.ts';
+import { choices, foundSince, marks, move, review } from '../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
@@ -704,5 +704,96 @@ it.effect('gives no file the marked lines of another one after the edits', () =>
     story.resolve(UseVersion, used).send(toggled);
     expect(story.model).toMatchObject({ viewed: [2], parts: [] });
     story.resolve(SaveMarks, saved);
+  }),
+);
+
+const edited = onlyC.review.files.map((file) =>
+  Object.assign({}, file, { version: 'only', additions: 1 }),
+);
+
+const editedFile = shown(1, { ...onlyC.review, files: edited });
+
+it.effect('moves and undoes the same files on both sides of a change of view', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, ReviewMessage.ToggledReview({ index: 1 }));
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    move(story, ReviewMessage.ToggledReview({ index: 0 }));
+
+    const queue = [
+      { index: 1, off: false },
+      { index: 2, off: false },
+    ];
+
+    const back = shown(2, reviewOf(all), { ...marks, queue });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+
+    move(story, ReviewMessage.PickedUndo());
+    expect(story.model).toMatchObject({ waiting: [1] });
+    move(story, ReviewMessage.PickedUndo());
+    expect(story.model).toMatchObject({ waiting: [] });
+    move(story, ReviewMessage.PickedRedo());
+    move(story, ReviewMessage.PickedRedo());
+    expect(story.model).toMatchObject({ queue });
+  }),
+);
+
+it.effect('undo restores the queue position before a file with no new edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    const queue = [
+      { index: 2, off: false },
+      { index: 1, off: false },
+    ];
+
+    move(story, ReviewMessage.MovedFiles({ files: [2], to: 'review' }));
+    move(story, ReviewMessage.ToggledReview({ index: 1 }));
+    const subset = shown(1, reviewOf(['c.ts'], 1), { ...marks, queue: [{ index: 0, off: false }] });
+    story.send(pressed).resolve(ShowLoaded, subset).resolve(UseVersion, used);
+    move(story, ReviewMessage.ToggledReview({ index: 0 }));
+
+    story
+      .send(ReviewMessage.RequestedLoad())
+      .resolve(ReadAgain, loadAmong(2, { listed: ['c.ts'] }))
+      .resolve(UseVersion, used);
+
+    const back = shown(3, reviewOf(all), { ...marks, queue: queue.slice(1) });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+    move(story, ReviewMessage.PickedUndo());
+    expect(story.model).toMatchObject({ queue });
+  }),
+);
+
+it.effect('a mark on the edits alone follows their lines into the whole branch', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(pressed).resolve(ShowLoaded, editedFile).resolve(UseVersion, used);
+    move(story, ReviewMessage.ToggledViewed({ index: 0 }));
+    const parts = [{ index: 2, lines: linesFrom([], [8]), left: 1 }];
+    const fromEdits = [{ index: 0, lines: [[1, 8] as const] }];
+    const back = shown(2, reviewOf(all), { ...marks, parts, fromEdits });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+    move(story, ReviewMessage.PickedUndo());
+    expect(story.model).toMatchObject({ parts: [], viewed: [] });
+    move(story, ReviewMessage.PickedRedo());
+    expect(story.model).toMatchObject({ parts, viewed: [] });
+  }),
+);
+
+it.effect('undo brings a file cleared among the edits back in the whole review', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(pressed).resolve(ShowLoaded, editedFile).resolve(UseVersion, used);
+    move(story, ReviewMessage.PickedClear());
+    const cleared = [{ index: 2, changed: false }];
+
+    const back = shown(2, reviewOf(all), { ...marks, cleared });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+
+    move(story, ReviewMessage.PickedUndo());
+    expect(story.model).toMatchObject({ cleared: [] });
   }),
 );

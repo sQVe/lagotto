@@ -30,7 +30,7 @@ const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
   }
 
   const { model: known, marks } = withUnsaved(commented, []);
-  const { saving, save } = saveChanges(known, marks);
+  const { saving, save } = saveChanges(model, known, marks);
 
   return { model: saving, run: [...run, save] };
 };
@@ -47,6 +47,32 @@ const stayAmongEdits = (model: Ready): { editsOf?: Pick<Ready['review'], 'branch
   return isSameReview && isSince(model)
     ? { editsOf: Struct.pick(model.review, ['branch', 'base']) }
     : {};
+};
+
+const markedIn = (history: Pick<Ready, 'past' | 'future'>) => {
+  const indices = [...history.past, ...history.future].flatMap((step) =>
+    step.files.filter((file) => file.total > 0).map((file) => file.index),
+  );
+
+  return Array.from(new Set(indices));
+};
+
+const previousMarks = (model: Ready) => {
+  const { load, whole, review } = model;
+  const files = load.view === 'newest' ? markedIn(whole ?? model) : [];
+  const edits = whole ? markedIn(model) : [];
+
+  if (load.folder !== undefined || files.length + edits.length === 0) {
+    return {};
+  }
+
+  return {
+    previous: {
+      ...Struct.pick(review, ['id', 'session']),
+      files,
+      ...(edits.length > 0 ? { edits } : {}),
+    },
+  };
 };
 
 /** What to do next for a load: wait for what is being saved, save what failed before, or read. */
@@ -82,9 +108,10 @@ const continueLoad = (
           folder,
           ...(base ? { base } : {}),
           ...leaves,
+          ...previousMarks(model),
           ...stayAmongEdits(model),
         })
-      : ShowLoaded.make({ version, id: model.review.id, view });
+      : ShowLoaded.make({ version, id: model.review.id, view, ...previousMarks(model) });
 
   return {
     model: { ...model, load: { ...load, step: 'reading', version } },

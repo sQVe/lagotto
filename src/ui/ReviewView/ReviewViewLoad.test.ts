@@ -4,6 +4,7 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { choices as defaultChoices, move } from '../../../tests/reviewStories.ts';
 import { linesFrom } from '../../core/lineRanges.ts';
 import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
@@ -32,25 +33,7 @@ const reviewOf = (paths: readonly string[], branch = 'topic'): typeof Review.Typ
   })),
 });
 
-const choices = {
-  grouping: 'folder',
-  rendered: true,
-  layout: 'automatic',
-  oneFile: false,
-  wrap: true,
-  hideWhitespace: true,
-  sidebar: true,
-  hide: '',
-  hideEverywhere: '',
-  elsewhere: {},
-  font: '',
-  textSize: 13,
-  tabWidth: 4,
-  syntaxTheme: 'lagotto',
-  editor: '',
-  commentKey: 'enter',
-  letters: true,
-} as const;
+const choices = { ...defaultChoices('folder'), commentKey: 'enter' as const };
 
 const noMarks: typeof Marks.Type = {
   viewed: [],
@@ -71,6 +54,9 @@ const first = (marks = noMarks) =>
 
 const again = (paths: readonly string[], marks = noMarks, version = 1) =>
   ReviewMessage.LoadedAgain({ version, review: reviewOf(paths), marks, comments: { shown: [] } });
+
+const readingMarks = (version: number) =>
+  ReadAgain.make({ version, folder: '/work', previous: { id: 'loaded', files: [0] } });
 
 const start = Effect.fn('start')(function* (marks: typeof Marks.Type = noMarks) {
   const story = yield* Story.make(ReviewViewNoDeps, {});
@@ -257,7 +243,9 @@ it.effect('waits for a mark that is being saved, so that the load has it', () =>
     story.send(ReviewMessage.ToggledViewed({ index: 0 }));
     story.keepPending(SaveMarks).send(requested).expectExact(save);
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
-    story.expectExact(ReadAgain.make({ version: 1, folder: '/work' }));
+
+    story.expectExact(readingMarks(1));
+
     story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
   }),
 );
@@ -276,7 +264,8 @@ it.effect('reads again when a mark is made during a load', () =>
     expect(story.model).toMatchObject({ version: 0, viewed: [0] });
 
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
-    story.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
+
+    story.expectExact(readingMarks(2));
 
     story.resolve(ReadAgain, again(all, { ...noMarks, viewed: [0] }, 2)).resolve(UseVersion, used);
 
@@ -313,7 +302,8 @@ it.effect('loads without a mark that cannot be saved when asked again', () =>
     story.keepPending(SaveMarks).send(requested);
     story.resolve(SaveMarks, ReviewMessage.FailedMarks({ marks, message: 'Disk full' }));
 
-    story.send(requested).expectExact(ReadAgain.make({ version: 1, folder: '/work' }));
+    story.send(requested).expectExact(readingMarks(1));
+
     // Without newer changes, the mark is still on screen and still not saved.
     story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'No base' }));
     expect(story.model).toMatchObject({ viewed: [0], unsavedMarks: marks });
@@ -442,11 +432,19 @@ it.effect('no longer offers to undo a clear from before the load', () =>
   Effect.gen(function* () {
     const story = yield* start();
 
-    story.send(ReviewMessage.PickedClear());
-    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    move(story, ReviewMessage.PickedClear());
+
     expect(story.model).toMatchObject({ undoable: [0, 1, 2] });
-    story.send(requested).resolve(ReadAgain, again(all)).resolve(UseVersion, used);
-    expect(story.model).toMatchObject({ undoable: [], queueBefore: [] });
+    const cleared = all.map((_, index) => ({ index, changed: false }));
+
+    const loaded = again(all, { ...noMarks, cleared });
+    story.send(requested).resolve(ReadAgain, loaded).resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ undoable: [] });
+
+    move(story, ReviewMessage.PickedUndo());
+
+    expect(story.model).toMatchObject({ cleared: [] });
   }),
 );
 
@@ -573,7 +571,7 @@ it.effect('brings a deleted comment back at the line where its code is now', () 
       )
       .resolve(UseVersion, used);
 
-    story.send(ReviewMessage.PressedUndoDelete());
+    story.send(ReviewMessage.PickedUndo());
     expect(story.model).toMatchObject({ comments: [moved] });
     story.resolve(SaveComments, ReviewMessage.SavedComments({ saved: [] }));
   }),
@@ -936,7 +934,9 @@ it.effect('a successful review replaces an earlier failure', () =>
       unsavedPlaces: [],
       unsavedWaited: [],
       undoable: [],
-      queueBefore: [],
+      reading: undefined,
+      past: [],
+      future: [],
       pointed: undefined,
       marksProblem: undefined,
       sorted: [0, 1],

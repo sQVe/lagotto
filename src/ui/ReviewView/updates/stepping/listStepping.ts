@@ -11,7 +11,7 @@ import {
 } from '../../../beside/beside.ts';
 import type { Beside } from '../../../beside/beside.ts';
 import { commands, keysOf } from '../../../commands.ts';
-import { EnterBeside, FocusDiff, ShowRow, WaitForNotice } from '../../browser.ts';
+import { EnterBeside, FocusDiff, ShowRow } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { goToMatch } from '../../matches.ts';
@@ -147,7 +147,7 @@ export const listSteppingUpdates = {
     const went = list ? stepIn(model, list, step) : 'none';
 
     if (!list || went === 'none') {
-      return context.set(tell(model, describeNone(model))).run(WaitForNotice.make({}));
+      return tell(model, describeNone(model));
     }
 
     // The reader sees where they are in the list before the next step.
@@ -164,7 +164,7 @@ export const listSteppingUpdates = {
     if (went === 'end') {
       const end = back ? 'Start of the list.' : 'End of the list.';
 
-      return context.set(tell(model, end)).run(WaitForNotice.make({}));
+      return tell(model, end);
     }
 
     const { next, isInDiff } = went;

@@ -44,10 +44,13 @@ const placeOfRow = (model: Ready, row: number | undefined) =>
 /** Reads the code of some places, or says that there are none. */
 const readPlaces = (model: Ready, version: number, places: readonly Place[]) =>
   places.length > 0
-    ? { model: { ...model, copying: 'places' as const }, run: ReadPlaces.make({ version, places }) }
+    ? {
+        model: { ...model, copying: 'places' as const },
+        run: [ReadPlaces.make({ version, places })],
+      }
     : {
         model: { ...model, copying: undefined, told: 'Nothing to copy here.' },
-        run: WaitForNotice.make({}),
+        run: [],
       };
 
 /** One text for all places, and a name for what was copied. */
@@ -126,7 +129,7 @@ export const copyingUpdates = {
     if (isUnread(model)) {
       const next = readPlaces(model, version, []);
 
-      return context.set(next.model).run(next.run);
+      return context.set(next.model).run(...next.run);
     }
 
     if (kind === 'file' || kind === 'unchanged') {
@@ -140,13 +143,13 @@ export const copyingUpdates = {
     const { comment, place } = commentToCopy(model);
 
     if (!comment) {
-      return context.set(tell(model, 'No comments to copy.')).run(WaitForNotice.make({}));
+      return tell(model, 'No comments to copy.');
     }
 
     if (place) {
       const next = readPlaces(model, version, [place]);
 
-      return context.set(next.model).run(next.run);
+      return context.set(next.model).run(...next.run);
     }
 
     const copied = oneCommentText(comment, { ...review, code: new Map() });
@@ -162,7 +165,7 @@ export const copyingUpdates = {
 
     const next = readPlaces(model, model.version, placeOfRow(model, row));
 
-    return context.set(next.model).run(next.run);
+    return context.set(next.model).run(...next.run);
   }),
   FoundPlaces: ReviewDefinition.update('FoundPlaces', (context, { version, places, by, path }) => {
     const { model } = context;
@@ -178,7 +181,7 @@ export const copyingUpdates = {
 
     const next = readPlaces(model, version, found);
 
-    return context.set(next.model).run(next.run);
+    return context.set(next.model).run(...next.run);
   }),
   ReadPlaces: ReviewDefinition.update('ReadPlaces', (context, { version, read }) => {
     const { model } = context;
@@ -203,9 +206,7 @@ export const copyingUpdates = {
   }),
   CopiedPlace: ReviewDefinition.update('CopiedPlace', (context, { name }) =>
     context.model.state === 'ready'
-      ? context
-          .set({ ...context.model, copyFailed: false, told: 'Copied ' + name })
-          .run(WaitForNotice.make({}))
+      ? { ...context.model, copyFailed: false, told: 'Copied ' + name }
       : context.model,
   ),
   // The same key can have told the reader something else by now.

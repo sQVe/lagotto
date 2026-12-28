@@ -337,6 +337,7 @@ export const keyPresses = (told: string): Stream.Stream<typeof ReviewMessage.Typ
 
       // Before the key does something that says something new.
       globalThis.addEventListener('keydown', pass, { signal, capture: true });
+      yield* Effect.forkScoped(Effect.delay(Effect.sync(pass), '4 seconds'));
     }),
   );
 

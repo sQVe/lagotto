@@ -53,7 +53,6 @@ it.effect('says what was copied, until the next key', () =>
     expect(story.model).toMatchObject({ told: 'Copied one.ts:3' });
     story.send(ReviewMessage.PassedNotice({ told: 'Copied one.ts:3' }));
     expect(story.model).toMatchObject({ told: undefined });
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -64,12 +63,11 @@ it.effect('says so when there is nothing to copy', () =>
     story.send(ReviewMessage.PressedCopyPlace());
     story.send(ReviewMessage.FoundPlaces({ version: 0, places: [], by: 'diff' }));
     expect(story.model).toMatchObject({ told: 'Nothing to copy here.' });
-    story.resolve(WaitForNotice, passed);
+    story.send(ReviewMessage.PassedNotice({ told: 'Nothing to copy here.' }));
     expect(story.model).toMatchObject({ told: undefined });
 
     story.send(ReviewMessage.PressedCopyComments());
     expect(story.model).toMatchObject({ told: 'No comments to copy.' });
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -167,8 +165,7 @@ it.effect('copies the comment that the list is at, without counting it as handed
     );
 
     story.resolve(CopyPlace, ReviewMessage.CopiedPlace({ name: 'the comment' }));
-    story.expectExact(WaitForNotice.make({}));
-    story.resolve(WaitForNotice, passed);
+    expect(story.model).toMatchObject({ told: 'Copied the comment' });
   }),
 );
 
@@ -201,7 +198,6 @@ it.effect('a slow read never replaces a later copy', () =>
     story.resolve(ReadPlaces, ReviewMessage.FailedPlaces());
     story.send(ReviewMessage.FoundPlaces({ version: 0, places: [place], by: 'diff' }));
     expect(story.model).toMatchObject({ copyFailed: false, told: 'Copied the comment' });
-    story.resolve(WaitForNotice, passed);
   }),
 );
 
@@ -226,8 +222,8 @@ it.effect('copies the places in several files as one text', () =>
 
     story.resolve(CopyPlace, ReviewMessage.FailedCopy());
     story.send(ReviewMessage.CopiedPlace({ name: 'one.ts:3' }));
-    expect(story.model).toMatchObject({ copyFailed: false, told: 'Copied one.ts:3' });
     story.resolve(WaitForNotice, passed);
+    expect(story.model).toMatchObject({ copyFailed: false, told: 'Copied one.ts:3' });
   }),
 );
 
@@ -242,6 +238,5 @@ it.effect('a file beside the diff that cannot be read has nothing to copy', () =
     story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
     story.send(ReviewMessage.PressedCopyPlaceBeside());
     expect(story.model).toMatchObject({ told: 'Nothing to copy here.' });
-    story.resolve(WaitForNotice, passed);
   }),
 );

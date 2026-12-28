@@ -47,6 +47,32 @@ import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 import { NameAnswer } from './names/answers.ts';
 
+const FileState = Schema.Struct({
+  viewed: Schema.Boolean,
+  part: Schema.UndefinedOr(Part),
+  replaced: Schema.UndefinedOr(Part),
+  changed: Schema.Boolean,
+  cleared: Schema.UndefinedOr(Cleared),
+});
+
+const Step = Schema.Struct({
+  at: Schema.UndefinedOr(Schema.Int),
+  line: Schema.UndefinedOr(Spot),
+  deleted: Schema.Array(Schema.String),
+  files: Schema.Array(
+    Schema.Struct({
+      index: Schema.Int,
+      before: FileState,
+      after: FileState,
+      queued: Schema.Boolean,
+      total: Schema.Int,
+      quiet: Schema.Boolean,
+    }),
+  ),
+  before: Schema.Array(Queued),
+  after: Schema.Array(Queued),
+});
+
 const PresentedFile = Schema.Struct({
   ...ReviewFile.fields,
   group: Schema.String,
@@ -309,7 +335,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedComment: {},
   ChangedComment: { comment: ShownComment, before: Schema.optionalKey(Schema.String) },
   DroppedComment: { comment: ShownComment, before: Schema.optionalKey(Schema.String) },
-  PressedUndoDelete: {},
+  PickedRedo: {},
   ClosedDeleted: {},
   PassedDeleted: {},
   SavedComments: { saved: Schema.Array(ConfirmedComment) },
@@ -474,6 +500,9 @@ const ReviewModel = Schema.Union([
     whole: Schema.UndefinedOr(
       Schema.Struct({
         files: Schema.Array(PresentedFile),
+        queue: Schema.Array(Queued),
+        past: Schema.Array(Step),
+        future: Schema.Array(Step),
         /** The file that the reader was in, when it has no edits to show. */
         left: Schema.optionalKey(Schema.Int),
         /** What showed first among the edits, to tell whether the reader picked something else. */
@@ -584,8 +613,9 @@ const ReviewModel = Schema.Union([
     cleared: Schema.Array(Cleared),
     /** The files that were just cleared, until the reader sorts or marks another one. */
     undoable: Schema.Array(Schema.Int),
-    /** The queue as it was before that, which undoing brings back. */
-    queueBefore: Schema.Array(Queued),
+    reading: Schema.UndefinedOr(Schema.Struct({ path: Schema.String, spot: Spot })),
+    past: Schema.Array(Step),
+    future: Schema.Array(Step),
     /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
     pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
     /** Files that came with a load, until the reader has been there. */

@@ -40,7 +40,7 @@ test('a key says what it does alone, twice, with Shift and with Ctrl', () => {
 
   expect(on('F', true)).toEqual([['⌘', 'Search text']]);
   expect(on('/', false)).toEqual([['', 'Search text']]);
-  expect(on('U', false)).toContainEqual(['', 'Undo delete']);
+  expect(on('U', false)).toContainEqual(['', 'Undo']);
 });
 
 test('letters and signs are not in the picture while they are turned off', () => {

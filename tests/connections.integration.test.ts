@@ -158,3 +158,55 @@ it.live('shows the whole branch when the edits cannot be opened', () =>
     expect((yield* (yield* connections.current).findSince())?.edits).toBe(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live(
+  'carries marks from the edits through both snapshots into a newer whole review',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, connections } = yield* prepare();
+      yield* connections.open(0, (client) => client.readReview({}));
+      yield* connections.use(0);
+      yield* files.writeFileString(root + '/src/main.ts', 'First\nSecond\n');
+      const whole = yield* connections.open(1, (client) => client.readReview({}));
+      yield* connections.use(1);
+      const { id } = whole.review;
+
+      const edits = yield* connections.open(2, (client) =>
+        client.showLoaded({ id, view: 'since' }),
+      );
+
+      yield* connections.use(2);
+      const index = whole.review.files.findIndex((file) => file.path === 'src/main.ts');
+      expect(edits.review.files.map((file) => file.path)).toEqual(['src/main.ts']);
+      yield* files.writeFileString(root + '/src/main.ts', 'Inserted\nFirst\nSecond\n');
+      const { session } = edits.review;
+
+      if (session === undefined) {
+        throw new Error('Missing session');
+      }
+
+      const previous = { id, session, files: [], edits: [0] };
+      const next = yield* connections.open(3, (client) => client.readReview({ previous }));
+
+      expect(next.marks.fromEdits).toEqual([
+        {
+          index: 0,
+          lines: [
+            [1, 1],
+            [2, 2],
+          ],
+        },
+      ]);
+
+      expect(next.marks.carried).toEqual([
+        {
+          index,
+          lines: [
+            [1, 2],
+            [2, 3],
+          ],
+        },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15000,
+);

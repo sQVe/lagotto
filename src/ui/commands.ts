@@ -131,7 +131,8 @@ export const commands = {
     modified: false,
     shifted: false,
   },
-  undoDelete: { name: 'Undo deleting a comment', short: 'Undo delete', key: 'z', modified: true },
+  undo: { name: 'Undo', short: 'Undo', key: 'z', modified: true, shifted: false },
+  redo: { name: 'Redo', short: 'Redo', key: 'z', modified: true, shifted: true },
   editor: { name: 'Open in editor', short: 'Open in editor', key: 'e', modified: false },
   queue: {
     name: 'Add file to queue, or move it back',
@@ -172,11 +173,13 @@ export const commands = {
  */
 export const reloadKey = { ...commands.load, modified: true } as const satisfies Command;
 
+export const redoWithY = { ...commands.redo, key: 'y', shifted: false } as const satisfies Command;
+
 /**
  * One key for a mistake, as in Vim. Lists and tooltips show Ctrl+Z, which readers already know.
  */
 export const undoLetter = {
-  ...commands.undoDelete,
+  ...commands.undo,
   key: 'u',
   modified: false,
 } as const satisfies Command;

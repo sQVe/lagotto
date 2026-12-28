@@ -88,7 +88,8 @@ Give a letter to what a reader does many times in a review. Changing the width o
 branch to compare with have none, because they are picked about once. Both are in the command menu.
 
 Undo with U as well as Ctrl+Z, because U is what a hand used to Vim presses right after a mistake.
-The menu shows Ctrl+Z, which other programs taught. W shows only new edits.
+The menu shows Ctrl+Z, which other programs taught. Redo with Ctrl+Shift+Z or Ctrl+Y, as in a
+comment field. Ctrl+R still loads changes. W shows only new edits.
 
 Speech input can press single letters by accident, so a setting turns them off, as WCAG 2.1.4 asks.
 Then / and ? do nothing either, and no hint shows a key that does nothing. The command menu still
