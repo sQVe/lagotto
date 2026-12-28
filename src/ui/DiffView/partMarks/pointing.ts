@@ -23,6 +23,8 @@ interface Watched {
   /** Makes a file the current one without going there. */
   readonly pickFile: (index: number) => void;
   readonly pickStop: (stop: Stop) => void;
+  /** Shows the buttons of a change whose edge was clicked. */
+  readonly openButtons: (stop: Stop) => void;
 }
 
 /** Finds the change that the pointer is at. */
@@ -106,7 +108,7 @@ export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChan
   return { changeAt, edgeAt };
 };
 
-/** Lights up what a click would select, and makes the file and change under a press the current ones. */
+/** Lights up what a click would go to or select, and makes the file and change under a press the current ones. */
 export const watchPointer = ({
   root,
   node,
@@ -117,10 +119,11 @@ export const watchPointer = ({
   light,
   pickFile,
   pickStop,
+  openButtons,
 }: Watched): void => {
   let pointed: Stop | HTMLElement | undefined;
 
-  /** Lights up what a click selects: a change at its edge, or a line at its number. */
+  /** Lights up what a click is for: a change at its edge, or a line at its number. */
   const pointAt = (event?: MouseEvent) => {
     const stop = event && edgeAt(event);
     const next = stop ?? (event && numberCell(event));
@@ -171,6 +174,24 @@ export const watchPointer = ({
     );
   }
 
+  const pressAt = (item: Mounted, event: PointerEvent) => {
+    pickFile(item.block.index);
+
+    const stop = changeAt(item, event);
+
+    if (!stop) {
+      return;
+    }
+
+    const selects = event.ctrlKey || event.metaKey || event.shiftKey;
+
+    pickStop(stop);
+
+    if (!selects && edgeAt(event)) {
+      openButtons(stop);
+    }
+  };
+
   root.addEventListener(
     'pointerdown',
     (event) => {
@@ -182,13 +203,7 @@ export const watchPointer = ({
         const item = Array.from(mounted.values()).find(({ element }) => element.contains(target));
 
         if (item) {
-          pickFile(item.block.index);
-
-          const stop = changeAt(item, event);
-
-          if (stop) {
-            pickStop(stop);
-          }
+          pressAt(item, event);
         }
       }
     },

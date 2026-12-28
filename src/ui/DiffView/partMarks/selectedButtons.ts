@@ -1,11 +1,13 @@
+import { countLines } from '../../../core/lineRanges.ts';
 import { pixels } from '../../../kit/style/rowHeights.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
+import type { StopList } from '../layout/stopList.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import { firstLineIn } from '../selection/painted.ts';
 import { stillWithin } from '../selection/selection.ts';
 import type { Selected } from '../selection/selection.ts';
-import { commentButton, markButton, showMark } from './partMarks.ts';
+import { commentButton, markButton, pickIn, showMark } from './partMarks.ts';
 import type { PartMarks, PickedLines } from './partMarks.ts';
 import { selectionIndex } from './selectionMenu.ts';
 
@@ -16,21 +18,27 @@ interface Context {
   readonly canvas: HTMLElement;
   readonly signal: AbortSignal;
   readonly mounted: MountedBlocks;
-  readonly marks: Pick<PartMarks, 'isViewed' | 'linesIn'>;
+  readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'linesIn' | 'linesOf'>;
   readonly selected: () => readonly Selected[];
-  /** Where a comment on what is selected would start. */
-  readonly aboutSelected: () => Promise<Place | undefined>;
+  readonly current: () => Stop | undefined;
+  readonly stops: Pick<StopList, 'numberOf'>;
+  /** Where a comment on what is selected would start, or one on the current change. */
+  readonly aboutHere: () => Promise<Place | undefined>;
   /** Remembers the name that was clicked or selected, and says whether there is one. */
   readonly noteName: () => boolean;
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly physicalScrollTop: () => number;
-  readonly mark: () => void;
+  /** Marks what is selected, or the change that was clicked. */
+  readonly mark: (stop: Stop | undefined) => void;
   readonly comment: () => void;
 }
 
-/** The buttons beside the selected lines, which mark them and comment on them. */
+/**
+ * The buttons beside the selected lines, or beside the current change after a click on its edge. They
+ * mark that and comment on it.
+ */
 export interface SelectedButtons {
   /** Puts the buttons at the first selected line, or at the top of the screen when that is above it. */
   readonly place: () => void;
@@ -40,8 +48,12 @@ export interface SelectedButtons {
     /** Whether nothing else was read since. */
     readonly isLatest: boolean;
   }>;
-  /** Shows the buttons that fit what is selected now. */
+  /** Shows the buttons that fit what is selected now, or the change that was clicked. */
   readonly show: () => void;
+  /** Shows the buttons for a change until the reader goes elsewhere. */
+  readonly open: (stop: Stop) => void;
+  /** Takes the buttons of a change away, and says whether there were any. */
+  readonly leave: () => boolean;
 }
 
 /** How long another click can follow a double-click, in milliseconds. */
@@ -54,7 +66,9 @@ export const selectedButtons = ({
   mounted,
   marks,
   selected,
-  aboutSelected,
+  current,
+  stops,
+  aboutHere,
   noteName,
   depthOf,
   rowHeight,
@@ -63,8 +77,18 @@ export const selectedButtons = ({
   mark,
   comment,
 }: Context): SelectedButtons => {
+  /** The change whose edge was clicked. New heights make its stop anew, but not its number. */
+  let opened: { readonly index: number; readonly change: number } | undefined;
+
+  const clickedStop = () => {
+    const stop = opened && current();
+    const isSame = stop?.block.index === opened?.index;
+
+    return stop && isSame && stops.numberOf(stop) === opened?.change ? stop : undefined;
+  };
+
   const marking = markButton(() => {
-    mark();
+    mark(clickedStop());
     // The button goes away with the focus, and the keys that scroll need it.
     node.focus({ preventScroll: true });
   });
@@ -112,8 +136,33 @@ export const selectedButtons = ({
   let asked = 0;
   let firstLine: PickedLines['first'] | undefined;
 
+  const leave = () => {
+    const had = opened !== undefined;
+
+    opened = undefined;
+
+    if (had) {
+      asked++;
+      firstLine = undefined;
+      buttons.remove();
+    }
+
+    return had;
+  };
+
+  /** Where the buttons go, unless the reader has left the change that they were for. */
+  const placeNow = () => {
+    const stop = clickedStop();
+
+    if (opened && !stop) {
+      leave();
+    }
+
+    return stop ?? firstLine;
+  };
+
   const place = () => {
-    const first = firstLine;
+    const first = placeNow();
 
     if (!first) {
       return;
@@ -133,12 +182,24 @@ export const selectedButtons = ({
     buttons.style.setProperty('--screen-top', pixels(physicalScrollTop()));
   };
 
+  const linesAt = async (stop: Stop): Promise<PickedLines | undefined> => {
+    const lines = await marks.linesOf(stop);
+    const last = marks.endOf(stop) ?? stop;
+
+    return countLines(lines) > 0
+      ? { picked: [pickIn(stop.block, lines)], first: stop, last }
+      : undefined;
+  };
+
   const read = async () => {
     const turn = ++asked;
     const now = selected();
+    const stop = clickedStop();
+    const isAny = now.length > 0 || stop !== undefined;
     // Without a place for a comment, the lines can still be marked.
-    const commented = aboutSelected().catch(() => undefined);
-    const [found, about] = await Promise.all([marks.linesIn(now), commented]);
+    const commented = isAny ? aboutHere().catch(() => undefined) : undefined;
+    const lines = stop ? linesAt(stop) : marks.linesIn(now);
+    const [found, about] = await Promise.all([lines, commented]);
 
     return { found, about, isLatest: turn === asked && !signal.aborted };
   };
@@ -167,12 +228,18 @@ export const selectedButtons = ({
       return;
     }
 
-    showMark(marking, isViewed);
+    const subject = opened ? 'change' : 'selected lines';
+
+    showMark(marking, subject, isViewed);
     canvas.append(buttons);
     place();
   };
 
   const show = () => {
+    if (selected().length > 0) {
+      opened = undefined;
+    }
+
     const turn = asked + 1;
     const named = noteName();
     const menu = { marked: 'none', commentable: false, named } as const;
@@ -193,5 +260,10 @@ export const selectedButtons = ({
       });
   };
 
-  return { place, read, show };
+  const open = (stop: Stop) => {
+    opened = { index: stop.block.index, change: stops.numberOf(stop) };
+    show();
+  };
+
+  return { place, read, show, open, leave };
 };

@@ -133,6 +133,8 @@ test('after a selection over two files, Space goes on from the change in the las
       selection: {
         now: () => [{ kind: 'code', pages: [] }],
         clear: nothing,
+      },
+      buttons: {
         read: () =>
           Promise.resolve({
             found: { picked, first: { block, row: 9 }, last: { block: last, row: 0 } },

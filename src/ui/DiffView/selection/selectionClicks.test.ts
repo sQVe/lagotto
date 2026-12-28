@@ -93,7 +93,10 @@ afterEach(() => {
   dropText.mockClear();
 });
 
-const prepare = (passages: readonly (readonly [FakeElement, Passage])[] = []) => {
+const prepare = (
+  passages: readonly (readonly [FakeElement, Passage])[] = [],
+  edgeAt: Parameters<typeof selection>[11] = () => undefined,
+) => {
   const node = new FakeElement([]);
   const element = node as unknown as HTMLElement;
 
@@ -109,7 +112,8 @@ const prepare = (passages: readonly (readonly [FakeElement, Passage])[] = []) =>
     () => {},
     () => {},
     () => {},
-    () => undefined,
+    edgeAt,
+    () => {},
   );
 
   /** Clicks a character of an element some times, each time this many pixels further. */
@@ -143,7 +147,7 @@ const prepare = (passages: readonly (readonly [FakeElement, Passage])[] = []) =>
 };
 
 const code = new FakePage(['const total = 0;\n', '  total += item;\n']);
-const [, second = code.host] = code.rows;
+const [first = code.host, second = code.host] = code.rows;
 
 const inCode = (from: number, to: number) => ({
   kind: 'code',
@@ -201,4 +205,17 @@ test.each([
   click(element, offset, 3);
 
   expect(selected()).toEqual([{ kind: 'prose', rows: texts, first: line, last: line, from, to }]);
+});
+
+test('a click at the edge of a change selects nothing, and clears what was selected', async () => {
+  const read = vi.fn<() => Promise<undefined>>(() => Promise.resolve(undefined));
+  const { selected, click } = prepare([], (event) => (event.target === first ? read : undefined));
+
+  click(second, 4, 2);
+  expect(selected()).toHaveLength(1);
+
+  click(first, 0, 1);
+
+  expect(selected()).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
 });

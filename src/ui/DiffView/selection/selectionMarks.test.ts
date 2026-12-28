@@ -124,6 +124,7 @@ const openDiff = (text: string) => {
     () => undefined,
     () => undefined,
     () => undefined,
+    () => {},
   );
 
   const select = () => {

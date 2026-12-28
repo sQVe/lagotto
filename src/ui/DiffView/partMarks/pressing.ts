@@ -5,12 +5,12 @@ import { rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn, lacksChanges } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
-import type { Hunk } from '../selection/picks.ts';
 import type { Selected } from '../selection/selection.ts';
 import type { Chosen, Marked } from './currentStop.ts';
 import { finishPause } from './finishPause.ts';
 import { pickIn } from './partMarks.ts';
 import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
+import type { SelectedButtons } from './selectedButtons.ts';
 
 /** Tells whether the reader is still where they were. */
 type IsHere = () => boolean;
@@ -33,13 +33,9 @@ interface Context {
   };
   readonly selection: {
     readonly now: () => readonly Selected[];
-    readonly select: (hunk: Hunk) => void;
     readonly clear: () => void;
-    readonly read: () => Promise<{
-      readonly found: PickedLines | undefined;
-      readonly isLatest: boolean;
-    }>;
   };
+  readonly buttons: Pick<SelectedButtons, 'leave' | 'read'>;
   readonly stops: {
     /** The change last jumped to. */
     readonly chosen: () => Stop | undefined;
@@ -71,7 +67,6 @@ interface Context {
   /** Takes in a scroll that was not handled yet. */
   readonly catchUp: () => void;
   readonly isViewed: (index: number) => boolean;
-  readonly isClosed: (index: number) => boolean;
   /** Whether a file was just finished and is still open. */
   readonly isFinishing: (index: number) => boolean;
   /** Closes the files that were just finished. */
@@ -92,8 +87,8 @@ interface Context {
 export interface Pressing {
   /** Does one thing at a time, because each press depends on the marks of the one before it. */
   readonly once: (action: (isHere: IsHere) => Promise<void>) => void;
-  /** Marks the changed lines that are selected. */
-  readonly pressSelected: () => void;
+  /** Marks the change that the buttons are for, or without one the changed lines that are selected. */
+  readonly pressButton: (stop: Stop | undefined) => void;
   /** Marks what is selected, or the current change. */
   readonly pressPart: () => void;
   /** Whether the next marks leave the reader at the place that a list led to. */
@@ -114,6 +109,7 @@ export const pressing = ({
   blocks,
   report,
   selection,
+  buttons,
   stops,
   moveTo,
   pastMarked,
@@ -122,7 +118,6 @@ export const pressing = ({
   holdPlace,
   catchUp,
   isViewed,
-  isClosed,
   isFinishing,
   closeFinished,
   aside,
@@ -156,34 +151,30 @@ export const pressing = ({
       answer = resolve;
     });
 
-  /** Goes on from a file that is finished, and says whether that led to another one. */
+  /** Goes on from a file that is finished. */
   const leaveFile = async (index: number) => {
     holding = undefined;
 
     if (aside) {
       closeFinished();
 
-      return false;
+      return;
     }
 
     // Nothing answers a version that is about to go.
     if (isHeldBack()) {
-      return false;
+      return;
     }
 
     const answered = nextMarks();
 
     report.skipped(index);
     await answered;
-
-    const now = pickedFile();
-
-    return now !== undefined && now.index !== index;
   };
 
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
-   * fully viewed becomes the current one. Says whether the review went on from the lines.
+   * fully viewed becomes the current one.
    */
   const markPicked = async (
     picked: readonly Picked[],
@@ -191,7 +182,7 @@ export const pressing = ({
     stop: Stop,
     isHere: IsHere,
     lines?: PickedLines,
-  ): Promise<boolean> => {
+  ): Promise<void> => {
     const { index } = stop.block;
     let isGoing = false;
 
@@ -210,7 +201,11 @@ export const pressing = ({
 
       const goesOn = isGoing && (await pause.wait());
 
-      return goesOn && isFinishing(index) && leaveFile(index);
+      if (goesOn && isFinishing(index)) {
+        await leaveFile(index);
+      }
+
+      return;
     }
 
     holding = undefined;
@@ -221,13 +216,14 @@ export const pressing = ({
 
     // The reader can have gone elsewhere by now.
     if (next === undefined || !isHere()) {
-      return false;
+      return;
     }
 
     if (next !== change) {
+      buttons.leave();
       pastMarked(index, { change, lines }, next);
 
-      return adding;
+      return;
     }
 
     moveTo(index, next, false);
@@ -235,36 +231,6 @@ export const pressing = ({
     // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
     if (!isCurrentShown()) {
       moveTo(index, next, true);
-    }
-
-    return adding;
-  };
-
-  /** Selects the first change from the current one on that is not fully viewed. */
-  const selectNext = async () => {
-    const { index, change } = pickedFile() ?? {};
-
-    if (index === undefined || isClosed(index)) {
-      return;
-    }
-
-    if (typeof change !== 'number') {
-      const isHere = holdPlace();
-      const next = await marks.nextFrom(index, 0);
-
-      if (next === undefined || !isHere()) {
-        return;
-      }
-
-      moveTo(index, next, true);
-    }
-
-    const stop = stops.chosen();
-    const isStill = holdPlace();
-    const hunk = stop && (await marks.hunkOf(stop));
-
-    if (hunk && isStill() && selection.now().length === 0) {
-      selection.select(hunk);
     }
   };
 
@@ -291,7 +257,7 @@ export const pressing = ({
     }
 
     once(async (isHere) => {
-      const { found, isLatest } = await selection.read();
+      const { found, isLatest } = await buttons.read();
       const last = found?.picked.at(-1);
 
       if (!isLatest || !found || !last) {
@@ -309,10 +275,8 @@ export const pressing = ({
         selection.clear();
       }
 
-      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere, found));
-
-      if (wentOn === true) {
-        await selectNext();
+      if (stop) {
+        await markPicked(found.picked, adding, stop, isHere, found);
       }
     });
   };
@@ -517,7 +481,13 @@ export const pressing = ({
 
   return {
     once,
-    pressSelected,
+    pressButton(stop): void {
+      if (stop) {
+        markStop(stop);
+      } else {
+        pressSelected();
+      }
+    },
     pressPart,
     stay(stays): void {
       staysHere = stays;

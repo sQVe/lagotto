@@ -6,12 +6,23 @@ interface Context {
   readonly aside: boolean;
   readonly signal: AbortSignal;
   readonly selection: Pick<Selection, 'clear' | 'isPicking' | 'selected'>;
-  /** Escape was pressed with nothing selected. */
+  readonly buttons: {
+    /** Takes the buttons of a clicked change away, and says whether there were any. */
+    readonly leave: () => boolean;
+  };
+  /** Escape was pressed with nothing to let go of. */
   readonly escaped: () => void;
 }
 
 /** Clears what is selected in the diff on Escape, before anything else that Escape does. */
-export const watchEscape = ({ root, aside, signal, selection, escaped }: Context): void => {
+export const watchEscape = ({
+  root,
+  aside,
+  signal,
+  selection,
+  buttons,
+  escaped,
+}: Context): void => {
   // Nothing has the focus once the review is empty, and Escape has to work then too.
   document.addEventListener(
     'keydown',
@@ -28,7 +39,7 @@ export const watchEscape = ({ root, aside, signal, selection, escaped }: Context
       // One thing at a time: first what is selected in the diff, then the selected files.
       if (selection.selected().length > 0 || selection.isPicking()) {
         selection.clear();
-      } else {
+      } else if (!buttons.leave()) {
         escaped();
       }
     },

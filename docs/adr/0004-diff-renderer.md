@@ -14,13 +14,21 @@ Use Pierre Diffs’ JavaScript FileDiff renderer for the visible pages of a cont
 Effect UI mount owns the scroll position and recycles pages. Keep the two endpoints of a selection
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
 selected text from the same snapshot when copying. In one column a selection still belongs to one
-version, so it skips the lines of the other. A change selected by its colored edge has such a range
-in each version, so it needs only its first and last pages, however long it is.
+version, so it skips the lines of the other. A change added by its colored edge has such a range in
+each version, so it needs only its first and last pages, however long it is.
+
+Make a change the current one with a click on its colored edge, and select nothing. A whole change
+that is selected and one that is current mean the same for Space, and the fill of a selection hides
+which lines are new. Show the buttons to mark it and comment on it after that click, so that the
+mouse can do both. Take them away when the reader goes elsewhere, because they cover code.
+Ctrl+click on the edge does select the change, because only a selection can hold several. Ctrl+C
+copies only a selection, so that it never copies what does not look selected. Y copies the current
+change.
 
 Keep whole lines as a list of picks, because Ctrl+click adds and removes them one by one. Mark only
 the selected version of a line as viewed, so that Space does what the highlight shows. An unchanged
-line is one line in two places, so it leaves a change in both. After marking a selection, select the
-next change that is not viewed, also in the next file.
+line is one line in two places, so it leaves a change in both. After marking a selection, go on to
+the next change that is not viewed and select nothing, as after marking the current change.
 
 Space marks what the reader sees marked: the selection, or else the current change. It marks a whole
 file only when that shows no changes, and V marks any file. Space never takes back the mark of a
