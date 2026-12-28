@@ -751,6 +751,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     ['Next file', { _tag: 'PickedHotkey', id: 'nextFile' }],
     ['Previous file', { _tag: 'PickedHotkey', id: 'previousFile' }],
     ['Mark change or selected lines as viewed', { _tag: 'PickedHotkey', id: 'viewedChange' }],
+    ['Select lines', { _tag: 'PickedHotkey', id: 'selectLines' }],
     ['Mark file as viewed', { _tag: 'PickedViewed' }],
     ['Add to queue', { _tag: 'PickedReview' }],
     ['Settings', { _tag: 'PickedSettings' }],

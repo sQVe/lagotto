@@ -1,13 +1,17 @@
 import { countLines } from '../../../core/lineRanges.ts';
 import type { Spot } from '../layout/place.ts';
 import type { Block } from '../layout/reviewLayout.ts';
+import type { StopList } from '../layout/stopList.ts';
 import { rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn, lacksChanges } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
-import type { Selected } from '../selection/selection.ts';
+import type { Selected, Selection } from '../selection/selection.ts';
+import type { LineOf } from '../selection/stretching.ts';
 import type { Chosen, Marked } from './currentStop.ts';
 import { finishPause } from './finishPause.ts';
+import { nextLeft } from './leftLines.ts';
+import type { ChangedLine } from './leftLines.ts';
 import { pickIn } from './partMarks.ts';
 import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
 import type { SelectedButtons } from './selectedButtons.ts';
@@ -18,7 +22,14 @@ type IsHere = () => boolean;
 interface Context {
   readonly marks: Pick<
     PartMarks,
-    'hunkOf' | 'isStopViewed' | 'isViewed' | 'left' | 'linesOf' | 'nextFrom'
+    | 'changeAt'
+    | 'changedBetween'
+    | 'hunkOf'
+    | 'isStopViewed'
+    | 'isViewed'
+    | 'left'
+    | 'linesOf'
+    | 'nextFrom'
   >;
   readonly mounted: MountedBlocks;
   readonly blocks: () => readonly Block[];
@@ -31,9 +42,11 @@ interface Context {
     /** There is no change to mark at the place that a list led to. */
     readonly unchanged: () => void;
   };
-  readonly selection: {
-    readonly now: () => readonly Selected[];
-    readonly clear: () => void;
+  readonly selection: Pick<Selection, 'clear' | 'hold' | 'isPicking' | 'selected'> & {
+    /** Whether the first line is still being read. */
+    readonly isStarting: () => boolean;
+    /** Goes on to a line, which is then the only selected one. */
+    readonly goOn: (line: LineOf) => void;
   };
   readonly buttons: Pick<SelectedButtons, 'leave' | 'read'>;
   readonly stops: {
@@ -47,6 +60,7 @@ interface Context {
     readonly after: (stop: Stop) => Stop | undefined;
     readonly at: (place: PickedLines['first']) => Stop | undefined;
     readonly firstIn: (index: number) => Stop | undefined;
+    readonly wholeAt: StopList['wholeAt'];
     /** The number that the change at a row has now. */
     readonly numberAt: (place: PickedLines['first']) => number;
     /** Its place among the changes of its file. */
@@ -99,9 +113,16 @@ export interface Pressing {
   readonly answer: () => void;
 }
 
-/** Where the lines to mark start in the file of a change: at the first selected one, or with it. */
-const startOf = (stop: Stop, lines: PickedLines | undefined) =>
-  lines?.first.block.index === stop.block.index ? lines.first : stop;
+const holds = (part: Selected, { side, page, line }: ChangedLine) => {
+  if (part.kind !== 'code' || part.side !== side || !part.pages.includes(page)) {
+    return false;
+  }
+
+  const isAfterFirst = page !== part.first.page || line >= part.first.line;
+  const isBeforeLast = page !== part.last.page || line <= part.last.line;
+
+  return isAfterFirst && isBeforeLast;
+};
 
 export const pressing = ({
   marks,
@@ -172,18 +193,14 @@ export const pressing = ({
     await answered;
   };
 
-  /**
-   * Marks lines, or takes their marks away. After marking, the next change of the file that is not
-   * fully viewed becomes the current one.
-   */
-  const markPicked = async (
+  /** Marks lines of a file, or takes their marks away, and says whether the file has more to view. */
+  const turnLines = async (
+    index: number,
     picked: readonly Picked[],
     adding: boolean,
-    stop: Stop,
     isHere: IsHere,
-    lines?: PickedLines,
-  ): Promise<void> => {
-    const { index } = stop.block;
+    finished?: () => void,
+  ): Promise<boolean> => {
     let isGoing = false;
 
     if (marks.isViewed(picked) !== adding) {
@@ -195,23 +212,53 @@ export const pressing = ({
       await answered;
     }
 
+    if (!isViewed(index)) {
+      holding = undefined;
+
+      return true;
+    }
+
+    finishedAt = pickedFile();
+    finished?.();
+
     // The review goes on from a file that is finished, once the reader has seen that.
-    if (isViewed(index)) {
-      finishedAt = pickedFile();
+    const goesOn = isGoing && (await pause.wait());
 
-      const goesOn = isGoing && (await pause.wait());
+    if (goesOn && isFinishing(index)) {
+      await leaveFile(index);
+    }
 
-      if (goesOn && isFinishing(index)) {
-        await leaveFile(index);
-      }
+    return false;
+  };
 
+  /** Makes a change the current one, and goes there when nobody can see it. */
+  const stayAt = (index: number, change: number) => {
+    moveTo(index, change, false);
+
+    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
+    if (!isCurrentShown()) {
+      moveTo(index, change, true);
+    }
+  };
+
+  /**
+   * Marks a change, or takes its mark away. After marking, the next change of the file that is not
+   * fully viewed becomes the current one.
+   */
+  const markPicked = async (
+    picked: readonly Picked[],
+    adding: boolean,
+    place: PickedLines['first'],
+    isHere: IsHere,
+  ) => {
+    const { index } = place.block;
+
+    if (!(await turnLines(index, picked, adding, isHere))) {
       return;
     }
 
-    holding = undefined;
-
     // The marks can have parted the change, or joined it with those beside it.
-    const change = stops.numberAt(startOf(stop, lines));
+    const change = stops.numberAt(place);
     const next = adding ? await marks.nextFrom(index, change) : change;
 
     // The reader can have gone elsewhere by now.
@@ -219,18 +266,87 @@ export const pressing = ({
       return;
     }
 
-    if (next !== change) {
+    if (next === change) {
+      stayAt(index, next);
+    } else {
       buttons.leave();
-      pastMarked(index, { change, lines }, next);
+      pastMarked(index, { change }, next);
+    }
+  };
 
+  /** Goes on from marked lines when their change has none to select next. */
+  const goPast = async (found: PickedLines, isSkipping: boolean, isHere: IsHere) => {
+    const { index } = found.last.block;
+    const from = isSkipping ? stops.wholeAt(found.last)?.after : undefined;
+    const next = await marks.nextFrom(index, from ?? stops.numberAt(found.last));
+
+    if (next === undefined || !isHere()) {
       return;
     }
 
-    moveTo(index, next, false);
+    // Reading the changes can have parted them in another way.
+    const change = stops.numberAt(found.last);
+    const whole = stops.wholeAt(found.last);
+    const isBack = isSkipping && whole?.parts.includes(next) === true;
 
-    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
-    if (!isCurrentShown()) {
-      moveTo(index, next, true);
+    if (isBack && !aside) {
+      report.skipped(index);
+    } else if (next === change) {
+      stayAt(index, next);
+    } else {
+      pastMarked(index, { change, lines: found }, next);
+    }
+  };
+
+  /**
+   * Marks the selected lines and selects the next one of their change. Lines that the reader skipped
+   * stay as they are, and the review goes on to another change.
+   */
+  const markSelected = async (
+    found: PickedLines,
+    selected: readonly Selected[],
+    isHere: IsHere,
+  ) => {
+    const { block, row } = found.last;
+    const { index } = block;
+    const isSame = selection.hold();
+
+    const dropLines = () => {
+      if (isSame()) {
+        selection.clear();
+      }
+    };
+
+    // The lines stay selected until the next one is, so that a quick key still goes on from them.
+    if (!(await turnLines(index, found.picked, true, isHere, dropLines))) {
+      return;
+    }
+
+    // The marks can have parted the change, but the reader goes on to all that is left of it.
+    const whole = stops.wholeAt(found.last);
+    const lines = whole ? await marks.changedBetween(whole.start, whole.end) : [];
+
+    const last = lines.findLast((line) => {
+      const isLevel = line.page === block.page && line.row === row;
+
+      return isLevel && selected.some((part) => holds(part, line));
+    });
+
+    const line = last && nextLeft(lines, last);
+
+    if (line && isSame() && isHere()) {
+      const place = marks.changeAt(line);
+
+      if (place) {
+        moveTo(index, stops.numberAt(place), false);
+      }
+
+      selection.goOn(line);
+    } else if (isSame()) {
+      const isSkipping = lines.some(({ isViewed: isDone }) => !isDone);
+
+      selection.clear();
+      await goPast(found, isSkipping, isHere);
     }
   };
 
@@ -250,7 +366,7 @@ export const pressing = ({
   };
 
   const pressSelected = () => {
-    const pages = selection.now().flatMap((part) => (part.kind === 'code' ? part.pages : []));
+    const pages = selection.selected().flatMap((part) => (part.kind === 'code' ? part.pages : []));
 
     if (pages.some((page) => lacksChanges(mounted.get(page)))) {
       return;
@@ -264,19 +380,19 @@ export const pressing = ({
         return;
       }
 
+      if (!marks.isViewed(found.picked)) {
+        await markSelected(found, selection.selected(), isHere);
+
+        return;
+      }
+
       const top = blocks().find(({ index, page }) => index === last.index && page >= 0);
       const isFirst = last.index === found.first.block.index;
       const stop = isFirst ? stops.at(found.first) : top && stops.firstIn(top.index);
 
-      const adding = !marks.isViewed(found.picked);
-
       // Lines that lose their mark stay selected, so another press marks them again.
-      if (adding) {
-        selection.clear();
-      }
-
       if (stop) {
-        await markPicked(found.picked, adding, stop, isHere, found);
+        await markPicked(found.picked, false, stop, isHere);
       }
     });
   };
@@ -461,7 +577,8 @@ export const pressing = ({
   };
 
   const pressPart = () => {
-    if (isHeldBack()) {
+    // A press right after a click or V would mark something else than what is about to be selected.
+    if (isHeldBack() || selection.isPicking() || selection.isStarting()) {
       return;
     }
 
@@ -470,7 +587,7 @@ export const pressing = ({
       return;
     }
 
-    if (selection.now().length > 0) {
+    if (selection.selected().length > 0) {
       pressSelected();
     } else if (isAtPlace()) {
       pressPlace();

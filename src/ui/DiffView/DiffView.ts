@@ -439,6 +439,7 @@ const drawReview = (
     pick: view.pick,
     file: view.turnFile,
     part: view.part,
+    select: view.toggleLines,
     step: (direction: number) => {
       view.step(wayOf(direction));
       view.names.forget();

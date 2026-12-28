@@ -130,6 +130,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['skip the remaining files', ['Clear the rest']],
   ['restore the unread files', ['Put back files not read']],
   ['check off the lines i read', ['Mark change or selected lines as viewed']],
+  ['visual line', ['Select lines']],
   ['show only unit test files', ['Filter by kind: Tests']],
   ['only show documentation changes', ['Filter by kind: Docs']],
   ['filter to yaml and json configs', ['Filter by kind: Config']],

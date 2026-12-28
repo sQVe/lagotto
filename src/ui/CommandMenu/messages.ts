@@ -23,6 +23,7 @@ export const HotkeyCommand = Schema.Literals([
   'start',
   'end',
   'viewedChange',
+  'selectLines',
   'fileComment',
   'comment',
   'undo',

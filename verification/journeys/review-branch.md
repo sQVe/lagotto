@@ -817,8 +817,8 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    Expect the first change of the file marked, and J to go to its second.
 5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
    ten changes further on, and scrolling by hand on the way to win over the jump.
-6. Select code and press J. Expect the selection gone and one change in a frame. Expect the same
-   with K, Shift+J and Shift+K.
+6. Drag over some code and press J. Expect the selection gone and one change in a frame. Expect the
+   same with K, Shift+J and Shift+K.
 7. Press J twice while a Markdown file still loads. Expect its first change.
 8. Hold J, then K, in a review with many changes. Expect one step after another, the marked file in
    the list to follow, and no more steps once you let go, also with the page slowed down. Do the
@@ -914,18 +914,18 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
    solid box at the right edge, over the code of a long line that reaches it, in light and dark.
    Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,
-   the rest as before, the frame on the next change and nothing selected. Press Space until the file
-   is viewed, and expect the frame on the first change of the next file, not that file marked. Do
-   the same with the check instead of Space. Press Escape and expect nothing selected. With files
-   selected too, expect the first Escape to keep them and the second to clear them. Select viewed
-   lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
-   the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
-   one file into the next. With only unchanged lines selected, expect Space to mark nothing and M to
-   mark the file. Side by side, select a changed line in one version and press Space. Expect the
-   line beside it in the other version to stay as it was. Mark a few lines in the middle of a long
-   change. Press K twice and expect the frame around the viewed lines alone, and then around what is
-   left above. Press J, then Space. Expect the marks gone and one frame around the whole change.
-   Mark the lines again, press K twice and then Space twice. Expect the part above marked, then the
+   the rest as before and the next line of that change selected. Press Space until the change is
+   viewed, and expect the next change in its frame with nothing selected. Do the same with the check
+   instead of Space. Press Escape and expect nothing selected. With files selected too, expect the
+   first Escape to keep them and the second to clear them. Select viewed lines and expect the button
+   to take the marks back. Press Space on viewed lines twice, and expect the marks gone, then back.
+   Select upwards, within one line, over unchanged lines only and from one file into the next. With
+   only unchanged lines selected, expect Space to mark nothing and M to mark the file. Side by side,
+   select a changed line in one version and press Space. Expect the line beside it in the other
+   version to stay as it was. Mark a few lines in the middle of a long change and press Escape.
+   Press K twice and expect the frame around the viewed lines alone, and then around what is left
+   above. Press J, then Space. Expect the marks gone and one frame around the whole change. Mark the
+   lines again, press Escape, K twice and then Space twice. Expect the part above marked, then the
    one below. Press U and expect only the last mark gone. Do the same with wrapped lines.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Expect a bar between the number and
@@ -948,12 +948,12 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Right-click a selected number and expect the menu of the selection. Click in the code and expect
    the selection gone. Ctrl+click the edge of a change that is longer than the screen, scroll to its
    end and expect it selected there too. With nothing selected, press J and then Shift+↓. Expect the
-   first line of that change selected. Press Shift+↓ into the next file and Shift+↑ back past the
-   first line, and expect the line that moves to stay in sight. Press C, close the box and press
-   Space, and expect both to use those lines. Drag up over some lines of code and press Shift+↑.
-   Expect one more line at the top. Ctrl+click the edge of a change side by side, press Shift+↓ and
-   expect the old version still selected. Scroll to where nothing changed, press Escape and Shift+↓,
-   and expect the first line on screen.
+   first line of that change that is not viewed selected. Press Shift+↓ into the next file and
+   Shift+↑ back past the first line, and expect the line that moves to stay in sight. Press C, close
+   the box and press Space, and expect both to use those lines. Drag up over some lines of code and
+   press Shift+↑. Expect one more line at the top. Ctrl+click the edge of a change side by side,
+   press Shift+↓ and expect the old version still selected. Scroll to where nothing changed, press
+   Escape and Shift+↓, and expect the first line on screen.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
    colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
    change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect
@@ -964,26 +964,45 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    expect just that line. Select two lines and Ctrl+click in the code, and expect them to stay. Side
    by side, select a line and click an empty number cell below with Shift. Expect every line between
    selected. On macOS, expect Ctrl+click to open the menu.
-7. Scroll until the current change is off screen, still in its file. Press Space and expect either a
+7. Side by side, press J to a change with old and new lines, and then V. Expect its first new line
+   selected. Press J and K, then ↓ and ↑, and expect one line selected each time, still in sight.
+   Press Space. Expect a quiet line and the next line selected. Press Space until the last new line,
+   and expect the first old line selected next. Press H and L, and expect the line beside it. Press
+   J past the end of the change, and expect the frame on the next change once the line is in it.
+   Press V, and expect nothing selected. Press J, and expect to go to a change again. Do the same
+   with Escape in place of the second V. Hold V, and expect one line to stay selected. Press V, J,
+   Shift+V and J twice, and expect three lines selected from the one where you were. Press K, and
+   expect two. Press Space, and expect both lines quiet, nothing selected and the frame on the rest
+   of the change. Do the same with V, Shift+J and J, and with Shift+↓ and J, and expect the same.
+   Press J, and expect to go to the next change. Press Shift+V twice, and expect nothing selected.
+   Repeat the first steps after a click on a line number and with the keyboard in the file list. In
+   a new file that is longer than the screen, press V and Shift+PageDown. Expect the selection to
+   end at the last line that is all on screen, and nothing to scroll. Press Space, and expect
+   nothing selected and the next line near the top. Press V, skip a line with J, mark the rest of
+   the change and expect the review to go on, with the skipped line as before. Press V on that
+   change and expect the skipped line. Press G and then V, and expect nothing. Turn letters off, and
+   expect the arrows to work the same. With a change of a rendered Markdown file in its frame,
+   expect V to select nothing.
+8. Scroll until the current change is off screen, still in its file. Press Space and expect either a
    change that is on screen marked, or the review to go to the change without a mark. Select half a
    change by its numbers, scroll it off screen and press Space. Expect it marked, and the review
    back at the rest of that change.
-8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
+9. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
    expect the frame and the buttons. Ctrl+click it and expect all its blocks selected. Copy and
    expect the new text without the removed words. Select a viewed block and expect its text quieter
    than that of one that is not viewed.
-9. In a file with only three equal changes, view one, add a line above them and reload. Expect no
-   mark, because it is not certain which of them you viewed, and the header to say that the file
-   changed. Repeat with a different change above and below the three and expect the mark to stay.
-   Edit the viewed change, reload and expect it without its mark. Mark lines in one window and other
-   lines of that file in another, reload both and expect both marks.
-10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
+10. In a file with only three equal changes, view one, add a line above them and reload. Expect no
+    mark, because it is not certain which of them you viewed, and the header to say that the file
+    changed. Repeat with a different change above and below the three and expect the mark to stay.
+    Edit the viewed change, reload and expect it without its mark. Mark lines in one window and
+    other lines of that file in another, reload both and expect both marks.
+11. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
     viewed. Press Space and expect it viewed. Rename three files with `git mv`: a viewed one, one
     viewed in part and one in the queue. Reload and expect the first at the top of the queue with
     its lines quiet and nothing left to read, the second with its marks, and the third still in the
     queue. View the first and reload. Expect it viewed.
 
-11. Mark the only change of a file with Space and quickly do something else before the file closes.
+12. Mark the only change of a file with Space and quickly do something else before the file closes.
     After J or Shift+J, expect the next file. After M, expect the mark gone. After C, expect the
     comment at the change you marked. After a letter that does nothing, Escape or a short scroll,
     expect the file to stay open, and another Space to go on. Click a file in the list and expect to

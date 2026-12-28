@@ -107,9 +107,21 @@ enough for a group of commands, and nobody has to remember a pair. B opens the l
 beside the diff, so a new kind of thing there gets a row and not a hotkey. Its rows reuse the
 letters of the commands that open the same things.
 
-Select lines with Shift and the up or down arrow, because editors do. The first press takes the
-first line of the current change, so that a reader who came there with J starts where they look.
-With no change on screen it takes the first line there. Escape clears the lines.
+Select lines with V, as in Vim, or with Shift and the up or down arrow, as in editors. Both start
+with the first line of the current change that is not viewed, so that a reader who came there with J
+starts at what is left. With no change on screen they take the first line there.
+
+After Shift+V, J and K add lines without Shift, as in Vim, from the line where the reader is. The
+same goes once lines were added with Shift, because the same lines on screen should not act in two
+ways. That ends when the reader lets go or selects something else, and when Space marks the lines,
+because an act on selected lines ends that mode in Vim too. Space then selects no next line.
+
+While whole lines are selected, the keys that go from change to change go from line to line, until V
+or Escape clears the lines. V leaves as it does in Vim, and holding it down leaves the lines
+selected. The hand then stays on J and K, and Shift still makes the selection bigger. H and L go to
+the old and the new version side by side. A selection by the page stops at the last line that is all
+on screen, so that Space never marks lines that nobody has seen. Selected characters leave these
+keys alone, because they are mostly there to be copied.
 
 Copy what the reader is at with Y, together with its path, line numbers and code, because they often
 ask about code somewhere else. Y is the key for copying in Vim. Lists beside the diff copy the row
@@ -171,18 +183,20 @@ becomes current, so that no row moves under the finger.
 
 A new command shows up in the list by itself. Four hotkeys are also written outside the table, so a
 change there has to be made in both places. The file tree and the lists beside the diff read the
-keys that scroll themselves, because the focus is in them. The diff handles the keys that copy,
-because only it knows the selection. They work wherever the focus is, because a click on a button
-takes the focus but leaves the selection on screen. The browser keeps them in a text field or
-dialog, and for text that it selected itself. Selecting code clears that text, so the latest
-selection is the one to copy. With two diffs on screen, each keeps its own selection and shows it.
-The one with the focus copies if something is selected in it, or else the one with the latest
-selection. The diff handles Space too, which a focused control or text field can need for itself.
-The Markdown button writes the keys of the command menu itself.
+keys that scroll themselves, because the focus is in them. The diff handles the keys that copy and
+select, because only it knows the selection. It hears the letters before the rest of the review,
+which would go to another change. They work wherever the focus is, because a click on a button takes
+the focus but leaves the selection on screen. The browser keeps them in a text field or dialog, and
+for text that it selected itself. Selecting code clears that text, so the latest selection is the
+one to copy. With two diffs on screen, each keeps its own selection and shows it. The one with the
+focus copies if something is selected in it, or else the one with the latest selection. The diff
+handles Space too, which a focused control or text field can need for itself. The Markdown button
+writes the keys of the command menu itself.
 
-The table leaves out the keys that select files in the tree, such as Ctrl+Space, and lines in the
-diff, because they only work there. The same goes for the keys of a terminal in a text field. The
-command menu and the picture therefore do not show them.
+The table leaves out the keys that select files in the tree, such as Ctrl+Space, and those that go
+from line to line in the diff, because they only work there. The same goes for the keys of a
+terminal in a text field. The command menu and the picture therefore do not show them, but do show
+V, which starts selecting lines.
 
 A browser on Linux closes the tab with Ctrl+W before the page hears it, so that key only works in
 the desktop app there. In a field of one line, these keys delete with `execCommand`, which browsers

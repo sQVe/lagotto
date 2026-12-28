@@ -31,7 +31,7 @@ export const besideWidthName = 'Resize diff';
 
 /**
  * Every command with a hotkey, with a short name for the picture of the keyboard. The diff handles Copy itself, because only it knows the selection, and
- * Space, because it depends on what has the focus.
+ * Space and V, because they depend on what has the focus.
  */
 export const commands = {
   menu: { name: 'Search commands', short: 'Search commands', key: 'k', modified: true },
@@ -123,6 +123,7 @@ export const commands = {
     key: ' ',
     modified: false,
   },
+  selectLines: { name: 'Select lines', short: 'Select lines', key: 'v', modified: false },
   viewed: { name: 'Mark file as viewed', short: 'File viewed', key: 'm', modified: false },
   fileComment: {
     name: 'Comment on file',

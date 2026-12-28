@@ -20,6 +20,7 @@ import {
   pagesBetween,
   sideOf,
   wholeLines,
+  wordAt,
 } from './codeRange.ts';
 import type { CodeRange, Point, Pointed } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
@@ -72,6 +73,12 @@ export interface Selection extends Stretching {
   readonly copy: () => boolean;
   /** What is selected, once the reader has let go. */
   readonly selected: () => readonly Selected[];
+  /** Whether whole lines of code are selected, and not only characters. */
+  readonly hasLines: () => boolean;
+  /** Selects the whole lines of the selected characters, and says whether there were any. */
+  readonly takeLines: () => boolean;
+  /** Remembers the selection, to tell later whether it is still the same. */
+  readonly hold: () => () => boolean;
   readonly clear: () => void;
   /** What is selected within one line of code, or where the reader clicked there. */
   readonly within: () => Within | undefined;
@@ -81,23 +88,6 @@ export interface Selection extends Stretching {
 
 const isEmpty = (a: Point, b: Point) =>
   a.page === b.page && a.line === b.line && a.offset === b.offset;
-
-// An apostrophe belongs to a word in a short ending such as “don't”, but not in f'text'.
-const runs =
-  /[\p{L}\p{M}\p{N}_]+(?:['’]\p{L}{1,2}(?![\p{L}\p{M}\p{N}_'’]))?|[^\S\n]+|[^\p{L}\p{M}\p{N}_\s]+/gu;
-
-/**
- * Where the word that holds a character starts and ends. Signs or spaces in a row count as one too.
- * Past the end of the line, it is the last one.
- */
-export const wordAt = (text: string, character: number): readonly [number, number] => {
-  const words = Array.from(
-    text.matchAll(runs),
-    ({ 0: run, index }) => [index, index + run.length] as const,
-  );
-
-  return words.find(([, end]) => character < end) ?? words.at(-1) ?? [0, 0];
-};
 
 const partButton = '.partButton';
 /** What the reader can use without changing the selection. */
@@ -763,6 +753,23 @@ export const selection = (
 
   const isPicking = () => picking.size > 0;
 
+  const hasLines = () =>
+    selected?.kind === 'whole' && !selected.dragging && selected.picks.at(-1)?.kind === 'code';
+
+  const takeLines = () => {
+    if (selected?.kind === 'code' && !selected.dragging && hasText(selected)) {
+      showPicks(picksOf(selected, pages()), anchorOf(selected));
+    }
+
+    return hasLines();
+  };
+
+  const hold = () => {
+    const held = selected;
+
+    return () => selected === held;
+  };
+
   const lines = stretching({
     node,
     pages,
@@ -784,6 +791,9 @@ export const selection = (
     forget,
     copy,
     selected: current,
+    hasLines,
+    takeLines,
+    hold,
     within,
     clear,
   };

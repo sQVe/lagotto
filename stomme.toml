@@ -1052,6 +1052,7 @@ public = [
   "src/ui/DiffView/partMarks/changeMarks.ts",
   "src/ui/DiffView/partMarks/changedRows.ts",
   "src/ui/DiffView/partMarks/currentStop.ts",
+  "src/ui/DiffView/partMarks/leftLines.ts",
   "src/ui/DiffView/partMarks/partedStops.ts",
   "src/ui/DiffView/partMarks/placeStop.ts",
   "src/ui/DiffView/partMarks/pointing.ts",
@@ -1262,11 +1263,15 @@ imports = [
 [modules."ui/DiffView/selectKeys"]
 path = "src/ui/DiffView/selectKeys.ts"
 imports = [
+  "kit/keyboard/scrollKeys",
+  "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stopList",
   "ui/DiffView/partMarks",
   "ui/DiffView/scroll/scroller",
   "ui/DiffView/selection",
   "ui/DiffView/spaceKey",
+  "ui/commands",
 ]
 
 [modules."ui/DiffView/selection"]

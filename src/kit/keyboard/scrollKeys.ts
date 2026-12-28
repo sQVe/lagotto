@@ -7,7 +7,7 @@ type Press = Pick<
 >;
 
 /** As long as a second letter counts in the shortcuts of the whole page. */
-const longestWait = 1000;
+export const longestWait = 1000;
 
 const halves: Readonly<Record<string, Scrolled>> = { d: 'halfDown', u: 'halfUp' };
 

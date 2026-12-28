@@ -226,6 +226,23 @@ export const markRanges = (
   }
 };
 
+// An apostrophe belongs to a word in a short ending such as “don't”, but not in f'text'.
+const runs =
+  /[\p{L}\p{M}\p{N}_]+(?:['’]\p{L}{1,2}(?![\p{L}\p{M}\p{N}_'’]))?|[^\S\n]+|[^\p{L}\p{M}\p{N}_\s]+/gu;
+
+/**
+ * Where the word that holds a character starts and ends. Signs or spaces in a row count as one too.
+ * Past the end of the line, it is the last one.
+ */
+export const wordAt = (text: string, character: number): readonly [number, number] => {
+  const words = Array.from(
+    text.matchAll(runs),
+    ({ 0: run, index }) => [index, index + run.length] as const,
+  );
+
+  return words.find(([, end]) => character < end) ?? words.at(-1) ?? [0, 0];
+};
+
 /** Where the line that holds a place in a text starts and ends. */
 export const lineAt = (text: string, place: number): readonly [number, number] => {
   const end = text.indexOf('\n', place);

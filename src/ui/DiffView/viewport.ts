@@ -526,10 +526,18 @@ export const viewport = (
   const whitespaces = whitespaceTurning({ ...arranged, quiet, hidden });
   const late = lateFiles({ ...arranged, swap, redraw: sizes.redraw, hidden });
 
+  const lines = watchSelecting({
+    ...arranged,
+    buttons,
+    report,
+    selection: selecting,
+    pick: move.toChange,
+  });
+
   const presses = pressing({
     ...arranged,
     report,
-    selection: { now: selected, clear },
+    selection: { ...selecting, ...lines },
     buttons,
     stops: {
       ...reading,
@@ -608,17 +616,7 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  watchSelecting({ ...place, selection: selecting, buttons, reading, escaped: report.escaped });
-
-  watchSpace(
-    () => {
-      // Otherwise a press right after the click would mark something else.
-      if (!selecting.isPicking()) {
-        presses.pressPart();
-      }
-    },
-    { root, signal, aside: review.aside },
-  );
+  watchSpace(presses.pressPart, { root, signal, aside: review.aside });
 
   const locate = locating({
     ...arranged,
@@ -687,6 +685,7 @@ export const viewport = (
     stay: presses.stay,
     turnFile: move.pressFile,
     part: presses.pressPart,
+    toggleLines: lines.toggle,
     copy: selecting.copy,
     locate,
     ...commenting,
