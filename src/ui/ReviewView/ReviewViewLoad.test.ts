@@ -11,6 +11,7 @@ import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
 import { hotkey, reloadKey } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
+import { unaskedT3 } from '../settingsDialog/drawT3.ts';
 import { EnterBeside, EnterStart, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
@@ -969,6 +970,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       repositories: [],
       settings: { open: false, page: undefined, scope: undefined },
       keyboard: false,
+      t3: unaskedT3,
       lacksFont: false,
       fonts: [],
       fileProblem: undefined,

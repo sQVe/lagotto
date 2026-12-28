@@ -262,6 +262,20 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
+/** Gives the focus to what took the place of the control of a setting, unless it is elsewhere. */
+export const RefocusSetting = Command.make(
+  'RefocusSetting',
+  { args: { setting: Setting } },
+  ({ setting }) =>
+    Effect.map(nextFrame, () => {
+      const focused = document.activeElement;
+      // A button that was just disabled keeps the focus for one more frame.
+      const isLost = focused === document.body || focused?.matches(':disabled') === true;
+
+      return isLost ? focusFirst('#' + controlOf(setting)) : ReviewMessage.MovedFocus();
+    }),
+);
+
 /** Keeps the focus in the dialog, whose button for a project went away with it. */
 export const LeaveRemoved = Command.make('LeaveRemoved', { args: {} }, () =>
   Effect.map(nextFrame, () => {

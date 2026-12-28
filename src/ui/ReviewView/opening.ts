@@ -9,6 +9,7 @@ import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
 import { fileAt } from '../readingPlace.ts';
+import { unaskedT3 } from '../settingsDialog/drawT3.ts';
 import { closedSwitcher } from '../switcher.ts';
 import { withLeft } from '../viewed.ts';
 import type { DrawnLayout } from '../ViewMenu.ts';
@@ -267,6 +268,7 @@ export const openReview = ({
     settings: { open: false, page: undefined, scope: undefined },
     removed: undefined,
     keyboard: false,
+    t3: unaskedT3,
     lacksFont: false,
     fonts: [],
     viewed: marks.viewed,

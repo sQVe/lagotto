@@ -60,6 +60,7 @@ imports = [
   "app/openings",
   "app/reviewMarks",
   "app/since/view",
+  "app/t3/withT3",
   "core/attachments",
   "core/bases",
   "core/choices",
@@ -70,6 +71,7 @@ imports = [
   "core/openedReviews",
   "core/places",
   "core/review",
+  "core/t3",
   "core/viewed",
 ]
 
@@ -79,7 +81,7 @@ imports = []
 
 [modules."app/hostProcess"]
 path = "src/app/hostProcess.ts"
-imports = ["app/dataFolder", "app/host", "app/hostMessages", "app/transport"]
+imports = ["app/dataFolder", "app/host", "app/hostMessages", "app/transport", "core/t3"]
 
 [modules."app/loadedReviews"]
 path = "src/app/loadedReviews.ts"
@@ -149,6 +151,10 @@ imports = [
   "core/review",
   "core/viewed",
 ]
+
+[modules."app/t3/withT3"]
+path = "src/app/t3/withT3.ts"
+imports = ["core/review", "core/t3"]
 
 [modules."app/textFieldMenu"]
 path = "src/app/textFieldMenu.ts"
@@ -287,12 +293,20 @@ imports = ["core/fileGroups"]
 
 [modules."core/review"]
 path = "src/core/review.ts"
-imports = ["core/bases", "core/choices", "core/fileGroups", "core/lineRanges"]
+imports = ["core/bases", "core/choices", "core/fileGroups", "core/lineRanges", "core/t3/work"]
 
 [modules."core/savedFile"]
 path = "src/core/savedFile"
 public = ["src/core/savedFile/branchFile.ts", "src/core/savedFile/format.ts"]
 imports = ["core/review"]
+
+[modules."core/t3"]
+path = "src/core/t3"
+imports = ["core/review", "core/savedFile", "core/t3/work"]
+
+[modules."core/t3/work"]
+path = "src/core/t3/work.ts"
+imports = []
 
 [modules."core/textPattern"]
 path = "src/core/textPattern.ts"
@@ -1390,6 +1404,7 @@ imports = [
   "core/lineRanges",
   "core/pathPatterns",
   "core/review",
+  "core/t3/work",
   "core/textPattern",
   "kit/FileTree",
   "kit/controls/button",
@@ -1561,6 +1576,7 @@ imports = []
 
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"
+public = ["src/ui/settingsDialog/drawT3.ts"]
 imports = [
   "core/bases",
   "core/choices",
@@ -1569,6 +1585,7 @@ imports = [
   "core/pathPatterns",
   "core/plainText",
   "core/review",
+  "core/t3/work",
   "kit/controls/button",
   "kit/controls/numberField",
   "kit/controls/select",

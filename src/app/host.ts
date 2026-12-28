@@ -30,6 +30,7 @@ import type {
   Placed,
   ShownComment,
 } from '../core/review.ts';
+import type { T3 } from '../core/t3/t3.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import type { PlacedFile } from '../core/viewed/queue.ts';
 import { ChosenBase } from '../core/viewed/viewed.ts';
@@ -43,6 +44,7 @@ import { openings } from './openings.ts';
 import { matchSteps, compareMarks, markedFile, readQueue, renamedFiles } from './reviewMarks.ts';
 import { openSinceView } from './since/view.ts';
 import type { SinceView } from './since/view.ts';
+import { withT3 } from './t3/withT3.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
@@ -151,6 +153,7 @@ export const host = Effect.fn('host')(function* (
   isTrial?: boolean,
   /** Nothing in a browser, which cannot say where a folder is. */
   picker?: FolderPicker,
+  t3?: T3,
 ): Effect.fn.Return<
   Connect,
   never,
@@ -757,6 +760,7 @@ export const host = Effect.fn('host')(function* (
 
       return session ? openInEditor(session, place) : reviewGone;
     },
+    ...withT3(t3),
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
     findName: (at, { client }) => sessions.get(client.id)?.review.findName(at) ?? reviewGone,

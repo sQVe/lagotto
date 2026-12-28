@@ -32,8 +32,10 @@ import { syntax } from '../filterMenu.ts';
 import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
 import { codePreview } from './codePreview.ts';
+import { connectName, drawT3 } from './drawT3.ts';
+import type { T3Connection } from './drawT3.ts';
 
-export const Page = Schema.Literals(['appearance', 'diff', 'projects']);
+export const Page = Schema.Literals(['appearance', 'diff', 'projects', 't3']);
 
 /** The choices that have a place in Settings. */
 export const Setting = Schema.Literals([
@@ -52,6 +54,7 @@ export const Setting = Schema.Literals([
   'hide',
   'projectName',
   'compareWith',
+  't3',
 ]);
 
 type Setting = typeof Setting.Type;
@@ -78,9 +81,13 @@ interface SettingsDialog<M> {
   readonly problem: string | undefined;
   /** What just happened to a project. */
   readonly notice: View.Input<M>;
-  readonly closed: M;
   /** Asks for a folder, where that can be done. */
   readonly openedProject: M | undefined;
+  readonly t3: typeof T3Connection.Type;
+  readonly closed: M;
+  readonly typedT3Code: (code: string) => M;
+  readonly connectedT3: M;
+  readonly disconnectedT3: M;
   readonly focusedFont: M;
   /** The branches of the project on screen to suggest, once they are known. */
   readonly bases: typeof Bases.Type | undefined;
@@ -99,6 +106,7 @@ const pages = [
   { page: 'appearance', name: 'Appearance', icon: icons.appearance },
   { page: 'diff', name: 'Diff', icon: icons.diff },
   { page: 'projects', name: 'Projects', icon: icons.folder },
+  { page: 't3', name: 'T3', icon: icons.connection },
 ] as const;
 
 /** The settings that have no command of their own, so that the command menu opens them here. */
@@ -111,6 +119,7 @@ export const foundSettings = {
   letters: { name: 'Letter keys', page: 'diff' },
   editor: { name: 'Editor command', page: 'diff' },
   hide: { name: 'Hide files', page: 'projects' },
+  t3: { name: connectName, page: 't3' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
 
 export type FoundSetting = keyof typeof foundSettings;
@@ -187,7 +196,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawSetting = (
-    setting: Exclude<Setting, 'hide' | 'projectName' | 'compareWith'>,
+    setting: Exclude<Setting, 'hide' | 'projectName' | 'compareWith' | 't3'>,
     row: { name: string; about: View.Input<M>; control: View.Input<M> },
   ) => {
     const usual = defaultChoices[setting];
@@ -621,6 +630,14 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     ],
     projects: () =>
       scope ? drawProject(scope) : [drawCard('All projects', [drawHide()]), drawProjects()],
+    t3: () =>
+      drawT3(h, {
+        ...settings.t3,
+        id: controlOf('t3'),
+        typedCode: settings.typedT3Code,
+        connected: settings.connectedT3,
+        disconnected: settings.disconnectedT3,
+      }),
   };
 
   const drawTab = ({ page: other, name, icon }: (typeof pages)[number]) => {

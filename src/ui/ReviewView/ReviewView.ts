@@ -1,4 +1,4 @@
-import { Effect, Predicate, Stream, Struct } from 'effect';
+import { Effect, Layer, Predicate, Stream, Struct } from 'effect';
 import { Component, Mount, Subscription } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { HtmlSubscription } from 'effect/ui/html';
@@ -33,8 +33,6 @@ import {
   pickableKinds,
 } from '../narrowing.ts';
 import { listActions, placeOf, returnable } from '../queue.ts';
-import { lookNowAndThen } from '../reload/changeWatch.ts';
-import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
 import { isUnread, nameReview, projectsOf, switcherDialog } from '../switcher.ts';
@@ -67,7 +65,7 @@ import {
   turnSidebar,
   outdatedFiles,
 } from './drawing.ts';
-import { findSince, hostLayer, ReadReview } from './host.ts';
+import { hostLayer, ReadReview } from './host.ts';
 import { searchIn } from './matches.ts';
 import { nameIn, wentTo } from './names/answers.ts';
 import { describeMissing, openingUpdates } from './opening.ts';
@@ -77,6 +75,8 @@ import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
+import { connectingT3Updates } from './updates/connectingT3/connectingT3.ts';
+import { t3Layer } from './updates/connectingT3/hostT3.ts';
 import { copyingUpdates, passingOf } from './updates/copying/copying.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
@@ -95,6 +95,7 @@ import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching/switching.ts';
 import { describeStep } from './updates/undoing/steps.ts';
 import { historyKeys, nextRedo, undoingUpdates } from './updates/undoing/undoing.ts';
+import { askingOf } from './versions/asking.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
 import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
@@ -168,6 +169,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...commentingUpdates,
     ...copyingUpdates,
     ...choosingUpdates,
+    ...connectingT3Updates,
     ...choosingBaseUpdates,
     ...loadingUpdates,
     ...stoppingUpdates,
@@ -492,8 +494,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           hiddenBy: model.hiddenBy,
           passed: model.passed,
           problem: describeProblem(model),
+          t3: model.t3,
           closed: ReviewMessage.ClosedSettings(),
           openedProject: requestProject(h.props),
+          typedT3Code: (code) => ReviewMessage.TypedT3Code({ code }),
+          connectedT3: ReviewMessage.PressedConnectT3(),
+          disconnectedT3: ReviewMessage.PressedDisconnectT3(),
           focusedFont: ReviewMessage.FocusedFont(),
           bases: model.bases,
           focusedBase: ReviewMessage.OpenedBases(),
@@ -637,23 +643,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ? ReviewMessage.ClosedSwitcher()
       : ReviewMessage.OpenedSwitcher();
 
-    const { version, visible } = model;
-
-    const looks = Subscription.make('changes', version, () => {
-      const look = Effect.gen(function* () {
-        const connections = yield* Connections;
-        const { findChanges } = yield* connections.at(version);
-
-        return yield* findChanges();
-      });
-
-      return Stream.map(lookNowAndThen(look), (found) =>
-        ReviewMessage.LookedAgain({ version, found }),
-      );
-    });
-
-    const finds = Subscription.make('since', version, () => Stream.fromEffect(findSince(version)));
-
     // The first list would otherwise keep the reader waiting while Git looks at every worktree.
     const settles = Subscription.make('settles', true, () =>
       Stream.fromEffect(Effect.as(Effect.sleep('1 second'), ReviewMessage.SettledIn())),
@@ -671,13 +660,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const passes = passingOf(model);
 
     return [
-      ...(visible ? [looks] : []),
+      ...askingOf(model),
+      ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.choices.letters ? [] : [silence]),
       pace,
       ...passes,
       ...enteringOf(model),
-      ...(isUnread(model.switcher) ? [settles] : []),
-      ...(model.since ? [] : [finds]),
       relatesOf(model),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       drops,
@@ -753,4 +741,4 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
   },
 });
 
-export const ReviewView = ReviewViewNoDeps.pipe(Component.provide(hostLayer));
+export const ReviewView = ReviewViewNoDeps.pipe(Component.provide(Layer.merge(hostLayer, t3Layer)));
