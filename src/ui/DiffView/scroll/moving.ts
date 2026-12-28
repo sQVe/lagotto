@@ -21,6 +21,7 @@ interface Context {
   readonly reading: Pick<
     CurrentStop,
     | 'chosen'
+    | 'depthOnScreen'
     | 'forget'
     | 'fromScreen'
     | 'isBelowScreen'
@@ -61,7 +62,10 @@ export interface Moving {
   readonly toMatch: (index: number, goal?: Search) => void;
   /** Ends a search without a scroll. The reader stays at the line and the change of its match. */
   readonly leaveMatch: (line?: Search['lines'][number]) => void;
-  /** Goes to the next change (1) or the previous one (-1), from the highlighted one. */
+  /**
+   * Goes to the next change (1) or the previous one (-1), from the highlighted one. It scrolls only
+   * as far as it has to.
+   */
   readonly step: (direction: 1 | -1) => void;
   /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
   readonly half: (direction: 1 | -1) => void;
@@ -112,7 +116,9 @@ export const moving = ({
     return first?.block.index === chosen.index && isPending(first);
   };
 
-  const choose = (picked: Pick<Chosen, 'index' | 'change' | 'marked' | 'match' | 'goal'>) => {
+  const choose = (
+    picked: Pick<Chosen, 'index' | 'change' | 'marked' | 'match' | 'goal' | 'depth'>,
+  ) => {
     cancelSwap();
     forget();
     spot.lost = undefined;
@@ -277,7 +283,7 @@ export const moving = ({
         const { index } = stop.block;
         const change = isPending(stop) ? end : place - stops.firstIn(index);
 
-        choose({ index, change });
+        choose({ index, change, depth: reading.depthOnScreen(stop) });
         settle();
       } else {
         report.passed(spot.active(), direction);

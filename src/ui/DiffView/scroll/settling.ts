@@ -17,7 +17,7 @@ interface Context {
   readonly mounted: MountedBlocks;
   readonly scroller: Pick<Scroller, 'resize' | 'scrollPosition' | 'seek'>;
   readonly spot: Pick<ReadingSpot, 'checkChosen' | 'checkHeld' | 'chosen' | 'held'>;
-  readonly reading: Pick<CurrentStop, 'chosen' | 'isWhole' | 'matchPlace' | 'topFor'>;
+  readonly reading: Pick<CurrentStop, 'chosen' | 'isWhole' | 'keepDepth' | 'matchPlace' | 'topFor'>;
   readonly rangeIn: MatchMarks['rangeIn'];
   readonly heights: Pick<BlockHeights, 'measure'>;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'isCurrent'>;
@@ -134,6 +134,7 @@ export const settling = ({
       draw();
     }
 
+    reading.keepDepth();
     stayWithMarked();
     panToMatch();
   };

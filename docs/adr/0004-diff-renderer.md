@@ -39,7 +39,15 @@ already saved. Any other key, a click or a scroll means that the reader is not d
 review then stays until they go on. The file stays in its place until then, also after a click in
 another file, because the page would otherwise move under the pointer. Space during the pause goes
 on at once and marks nothing. It marks nothing just after the pause either, because nobody has had
-time to see the next change yet. J and K only go to a change, so they always put it near the top.
+time to see the next change yet.
+
+J and K leave the diff still when the next change fits on screen with eight lines above and below
+it, and only the frame moves. Otherwise they scroll just as far as that takes. The reader then keeps
+their place, which a jump for every change would lose. With less room, what is left is shared above
+and below. A change longer than the screen goes near the top. Always putting the change near the top
+would give the eyes one place to look at, but it moves code that the reader can already see. Space
+keeps three lines instead, because with eight it would more often push what it just marked off the
+screen.
 
 Copy the picks in the order they have on screen, each line once.
 

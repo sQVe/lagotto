@@ -764,11 +764,15 @@ line, and then waits for ten minutes.
 Use a branch with rendered Markdown, a changed picture, a renamed file, a closed file and a source
 file longer than 100 lines with several changes. Repeat in both layouts.
 
-1. Press J until it stops. Expect each change near the top with three lines above it, or the start
-   of its file when that is closer. Expect a thin gray frame around all of the change, across both
-   columns, bold line numbers, and nothing else to change or move. Expect J to pass the closed and
-   the renamed file, to visit each changed part of the Markdown, and to stop once at the picture.
-   Press K back to the first change and expect the same stops.
+1. Press J until it stops. Expect no scroll while the next change is on screen with eight lines
+   above and below it, or the start of its file or the end of the review. Otherwise expect a scroll
+   that goes just that far. Expect a change longer than the screen near the top, with three lines
+   above it. Expect a thin gray frame around all of the change, across both columns, bold line
+   numbers, and nothing else to change or move. Expect J to pass the closed and the renamed file, to
+   visit each changed part of the Markdown, and to stop once at the picture. Press K back to the
+   first change and expect the same stops, with eight lines above each change or the start of its
+   file when that is closer. Do the same with a short window, and expect all of a change that fits
+   in it.
 2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
    40 lines in a row and expect a single stop. Rewrite 150 lines in a row and scroll through them.
    Expect the sides of the frame all the way, and its top and bottom only at the ends of the change.
