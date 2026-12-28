@@ -846,6 +846,10 @@ it.effect('stops at nested parameters and writes through aliases or nested prope
       ['nested:{run}', 'show({nested:a});'],
       ['run', 'const alias = a; alias.run = two; show(a);'],
       ['run', 'function change(item){item.run=two;} change(a); show(a);'],
+      [
+        'run',
+        'const box={cfg:a}; function change(item){item.run=two;} change(box.cfg); show(box.cfg);',
+      ],
       ['run', 'Object.assign(a,{run:two}); show(a);'],
       ['run', 'const b = {nested:{run:one}}; b.nested.run=two; show(b.nested);'],
       ['run', "delete a['run']; show(a);"],
@@ -878,5 +882,46 @@ it.effect('can look up a name beside a deeply nested object', () =>
     const text = 'const ‸start = ' + '{a:'.repeat(1700) + 'true' + '}'.repeat(1700);
 
     expect(yield* definedAt({ 'a.ts': text })).toEqual(['a.ts:1:6']);
+  }),
+);
+
+it.effect('stops when another call can change the supplied object', () =>
+  Effect.gen(function* () {
+    for (const code of [
+      "import { change } from './change'; change(config);",
+      "import * as other from './change'; other.change(config);",
+      'register(config);',
+      'const change = function named(item){item.run=two;}; change(config);',
+      'const box={cfg:config}; function change({cfg}){cfg.run=two;} change(box);',
+      'const box={cfg:config}; function change(item){item.run=two;} change(box.cfg);',
+      'const alias = config; register(alias);',
+      'registry.register(config);',
+      'function change({cfg}) { cfg.run = two; } change({cfg:config});',
+      'function change(item = {}) { item.run = two; } change(config);',
+      'function change(...items) { items[1].run = two; } change(null,config);',
+    ]) {
+      const found = yield* follow({
+        'app.js': `const one=1,two=2,config={run:one};\nfunction show({run}) { return ‸run; }\n${code}\nshow(config);`,
+        'change.js': 'export function change(item) { item.run = 2; }',
+      });
+
+      expect(found, code).toMatchObject({
+        defined: ['app.js:2:15'],
+        stopped: 'value',
+        passedIn: undefined,
+      });
+    }
+  }),
+);
+
+it.effect('keeps the incoming value through a read-only helper and the imported call itself', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'show.js': 'export function show({run}) { return ‸run; }',
+      'app.js':
+        "import { show } from './show';\nconst one=1, config={run:one}; register(config.run); function read({run}) {return run;} read(config); show(config);",
+    });
+
+    expect(found?.defined).toEqual(['app.js:2:6']);
   }),
 );

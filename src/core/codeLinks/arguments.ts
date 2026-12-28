@@ -1,5 +1,6 @@
 import type { Node } from '@vscode/tree-sitter-wasm';
 
+import { recordArguments } from './mutations.ts';
 import type { Name } from './names.ts';
 import { childrenOf, isSame, positionOf } from './reading.ts';
 import type { Link, Reading } from './reading.ts';
@@ -180,49 +181,6 @@ const changesProperty = (node: Node) => {
   return writesTo(target, use, target.id !== node.id);
 };
 
-const suppliedValues = (
-  names: Name[],
-  parameters: ReadonlyMap<Binding, (Binding | undefined)[]>,
-) => {
-  const supplied = new Map<Binding, Expression[]>();
-
-  for (const name of names) {
-    if (!name.arguments || !name.link || !('binding' in name.link)) {
-      continue;
-    }
-
-    const items = parameters.get(name.link.binding) ?? [];
-
-    for (const [index, parameter] of items.entries()) {
-      if (parameter) {
-        const values = supplied.get(parameter) ?? [];
-
-        values.push(name.arguments[index]);
-        supplied.set(parameter, values);
-      }
-    }
-  }
-
-  return supplied;
-};
-
-const invalidate = (changed: Set<Binding>, supplied: ReadonlyMap<Binding, Expression[]>) => {
-  for (const binding of changed) {
-    binding.reassigned = true;
-    const values = supplied.get(binding) ?? [];
-
-    for (let source of [binding.source, ...values]) {
-      while (source && 'object' in source) {
-        source = source.object;
-      }
-
-      if (source && 'link' in source && 'binding' in source.link) {
-        changed.add(source.link.binding);
-      }
-    }
-  }
-};
-
 const parameterList = (group: Node) => {
   let parameter = group;
   let parent = group.parent;
@@ -373,17 +331,33 @@ export const readArguments = (references: Reading['references'], names: Name[]):
     }
   };
 
-  const parameters = new Map<Binding, (Binding | undefined)[]>();
+  const rememberParameter = (binding: Binding, node: Node) => {
+    const place = parameterList(node);
+    const callable = place?.list.parent ?? node.parent;
 
-  const rememberParameters = (binding: Binding, callable: Node) => {
-    const list = callable.childForFieldName('parameters');
-    const single = callable.childForFieldName('parameter');
-    const items = list ? parametersOf(list) : [single];
+    if (!callable || !functions.has(callable.type)) {
+      return;
+    }
 
-    parameters.set(
-      binding,
-      items.map((item) => bindingOf(item?.childForFieldName('pattern') ?? item)),
-    );
+    const owner = bindingOf(ownerName(callable));
+
+    if (!owner) {
+      return;
+    }
+
+    const parameter = place?.parameter ?? node;
+    const items = place ? parametersOf(place.list) : [callable.childForFieldName('parameter')];
+    const index = items.findIndex((item) => item?.id === parameter.id);
+
+    if (index === -1) {
+      return;
+    }
+
+    const patternNode = parameter.childForFieldName('pattern') ?? parameter;
+
+    owner.slots ??= [];
+
+    owner.slots.push({ binding, index, rest: patternNode.type === 'rest_pattern' });
   };
 
   const noteDefinition = (binding: Binding | undefined, node: Node, name: Name, parent: Node) => {
@@ -401,16 +375,20 @@ export const readArguments = (references: Reading['references'], names: Name[]):
     const callable = parent.type === 'function_declaration' ? parent : value;
 
     if (callable && functions.has(callable.type)) {
-      rememberParameters(binding, callable);
+      if (ownerName(callable)) {
+        binding.slots ??= [];
+      }
+
       binding.result = expression(returned(callable));
     } else if (value) {
       binding.source = expression(value);
     } else {
+      rememberParameter(binding, node);
       pattern(node, binding);
     }
   };
 
-  const changed = new Set<Binding>();
+  const aliases = new Set<Binding>();
 
   for (const [index, { node }] of references.entries()) {
     const name = names[index];
@@ -424,15 +402,24 @@ export const readArguments = (references: Reading['references'], names: Name[]):
     const binding = bindingOf(node);
 
     if (binding && changesProperty(node)) {
-      changed.add(binding);
+      aliases.add(binding);
     }
 
     noteDefinition(binding, node, name, parent);
   }
 
-  if (changed.size === 0) {
-    return;
-  }
+  names.forEach(recordArguments);
 
-  invalidate(changed, suppliedValues(names, parameters));
+  for (const binding of aliases) {
+    binding.reassigned = true;
+    let source = binding.source;
+
+    while (source && 'object' in source) {
+      source = source.object;
+    }
+
+    if (source && 'link' in source && 'binding' in source.link) {
+      aliases.add(source.link.binding);
+    }
+  }
 };

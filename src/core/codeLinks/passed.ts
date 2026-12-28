@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 
 import type { Expression } from './arguments.ts';
+import type { Argument } from './mutations.ts';
+import { receives } from './mutations.ts';
 import type { Link } from './reading.ts';
 import type { Binding, Position } from './scopes.ts';
 
@@ -35,6 +37,70 @@ export const passedName = <E, R>(
   Effect.fnUntraced(function* (target: Target) {
     const reason: { stopped: Stop } = { stopped: 'value' };
     let remaining = 256;
+    const followed = new Set<readonly Expression[]>();
+
+    const checkCall = Effect.fnUntraced(function* (
+      path: string,
+      use: Argument,
+      keys: readonly string[],
+    ): Effect.fn.Return<boolean, E, R> {
+      const { call } = use;
+      const [key] = keys;
+
+      if (call.arguments && followed.has(call.arguments)) {
+        return false;
+      }
+
+      if (!call.link || --remaining < 0) {
+        return true;
+      }
+
+      const owner = yield* follow(path, call.link);
+      const slots = owner?.binding.slots;
+
+      if (!owner || !slots || uncertain(owner.binding)) {
+        return true;
+      }
+
+      for (const slot of slots) {
+        if (receives(slot, use, key) && (yield* mayChange(owner.path, slot.binding, keys))) {
+          return true;
+        }
+      }
+
+      return false;
+    });
+
+    const mayChange = Effect.fnUntraced(function* (
+      path: string,
+      binding: Binding,
+      keys: readonly string[],
+    ): Effect.fn.Return<boolean, E, R> {
+      if (uncertain(binding)) {
+        return true;
+      }
+
+      const [key] = keys;
+
+      if (key === undefined) {
+        return false;
+      }
+
+      for (const use of binding.supplied ?? []) {
+        // Passing obj.run can change properties of run, but cannot replace obj.run.
+        const readsInside = keys.length > 1 && use.member === key;
+
+        if (use.member !== undefined && !readsInside) {
+          continue;
+        }
+
+        if (yield* checkCall(path, use, keys)) {
+          return true;
+        }
+      }
+
+      return false;
+    });
 
     const argument = Effect.fnUntraced(function* (
       file: string,
@@ -56,6 +122,9 @@ export const passedName = <E, R>(
 
         return undefined;
       }
+
+      // The argument is read before this call can change it.
+      followed.add(call.args);
 
       return yield* resolve(call.path, call.args[part.index], [part.key, ...keys], hops + 1);
     });
@@ -110,7 +179,7 @@ export const passedName = <E, R>(
 
       const { binding, path: file } = found;
 
-      if (uncertain(binding)) {
+      if (yield* mayChange(file, binding, keys)) {
         return undefined;
       }
 

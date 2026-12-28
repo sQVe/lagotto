@@ -1,4 +1,5 @@
 import type { Expression, Parameter } from './arguments.ts';
+import type { Argument, Slot } from './mutations.ts';
 
 /** Where a name is: its line from 1, and its characters in that line from 0 to before the end. */
 export interface Position {
@@ -26,6 +27,8 @@ export interface Binding {
   source?: Expression;
   result?: Expression;
   reassigned?: boolean;
+  slots?: Slot[];
+  supplied?: Argument[];
   /** Where the parts of a namespace or an enum find each other's names. */
   members?: Scope;
   /** Whether it can be more than one thing, or have parts elsewhere. */
