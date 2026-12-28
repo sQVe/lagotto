@@ -98,8 +98,8 @@ export const RenderTree = Mount.makeStream(
           row: (index: number, section: string) => {
             tell(Messages.PickedRow({ index, section }));
           },
-          sorted: (index, by) => {
-            Queue.offerUnsafe(queue, Messages.SortedFile({ index, by }));
+          sorted: (index: number, by: number) => {
+            tell(Messages.SortedFile({ index, by }));
           },
           dropped: (dropped: readonly number[], section: string, before?: number) => {
             const place = before === undefined ? {} : { before };
