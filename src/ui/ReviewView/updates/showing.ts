@@ -141,7 +141,7 @@ export const showingUpdates = {
     }
 
     if (editorFault(model.choices.editor) !== undefined) {
-      const asked = { page: 'files', setting: 'editor' } as const;
+      const asked = { page: 'diff', setting: 'editor' } as const;
 
       return context
         .set({ ...model, editorProblem: undefined })

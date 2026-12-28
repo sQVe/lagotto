@@ -19,7 +19,7 @@ export const describeOutside = ({
   everywhere,
 }: typeof HiddenBy.Type): string | undefined => {
   const byFile = lagottoFile > 0 ? [`${lagottoFile} by lagotto.json`] : [];
-  const byChoice = everywhere > 0 ? [`${everywhere} in all repositories`] : [];
+  const byChoice = everywhere > 0 ? [`${everywhere} in all projects`] : [];
   const parts = [...byFile, ...byChoice];
 
   return parts.length === 0 ? undefined : parts.join(', ');

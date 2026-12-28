@@ -14,7 +14,11 @@ export const openingProjectUpdates = {
     }
 
     return context
-      .set({ ...model, switcher: { ...model.switcher, open: false } })
+      .set({
+        ...model,
+        switcher: { ...model.switcher, open: false },
+        settings: { ...model.settings, open: false },
+      })
       .run(FadeSwitcher.make({}), FindProject.make({}));
   }),
   DroppedProject: ReviewDefinition.update('DroppedProject', (context, { folder }) =>

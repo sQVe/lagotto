@@ -6,7 +6,14 @@ import { applyChanges, withoutChanges } from '../../../core/choices/choices.ts';
 import { patternsIn } from '../../../core/pathPatterns/pathPatterns.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
-import { CheckFont, FocusSetting, KeepFocus, LeaveSidebar, ReadFonts } from '../browser.ts';
+import {
+  CheckFont,
+  FocusProject,
+  FocusSetting,
+  KeepFocus,
+  LeaveSidebar,
+  ReadFonts,
+} from '../browser.ts';
 import { problemsAfter } from '../choicesProblem.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
@@ -144,7 +151,8 @@ export const choosingUpdates = {
     const settings = {
       open: true,
       page: page ?? before.page ?? ('appearance' as const),
-      scope: before.open ? before.scope : here,
+      // Who asks for a page from outside is about to change something for what is on screen.
+      scope: before.open || page === undefined ? undefined : here,
     };
 
     const { font } = model.choices;
@@ -155,9 +163,20 @@ export const choosingUpdates = {
 
     return context.set({ ...model, settings }).run(...checks, ...focus);
   }),
-  PickedScope: ReviewDefinition.update('PickedScope', ({ model }, { scope }) =>
-    model.state === 'ready' ? { ...model, settings: { ...model.settings, scope } } : model,
-  ),
+  PickedScope: ReviewDefinition.update('PickedScope', (context, { scope }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { scope: before } = model.settings;
+    const isBack = scope === undefined && before !== undefined;
+    const place = isBack ? { from: before } : {};
+    const focus = FocusProject.make(place);
+
+    return context.set({ ...model, settings: { ...model.settings, scope } }).run(focus);
+  }),
   FocusedFont: ReviewDefinition.update('FocusedFont', (context) => {
     const { model } = context;
     const isKnown = model.state !== 'ready' || model.fonts.length > 0;

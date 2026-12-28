@@ -12,9 +12,17 @@ import type { LagottoFile } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { FileFilter } from '../FileFilter.ts';
-import { CheckFont, FocusDiff, FocusSetting, KeepFocus, ReadFonts } from '../ReviewView/browser.ts';
+import {
+  CheckFont,
+  FadeSwitcher,
+  FocusDiff,
+  FocusProject,
+  FocusSetting,
+  KeepFocus,
+  ReadFonts,
+} from '../ReviewView/browser.ts';
 import { ReviewMessage } from '../ReviewView/definition.ts';
-import { ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
+import { FindProject, ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
 import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 
@@ -31,8 +39,9 @@ const file = (path: string) => ({
 const start = Effect.fn('start')(function* (
   choices: Partial<typeof Choices.Type> = {},
   lagottoFile?: typeof LagottoFile.Type,
+  props: { readonly picksFolders?: boolean } = {},
 ) {
-  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, props);
 
   const review = {
     id: 'loaded',
@@ -62,7 +71,24 @@ const start = Effect.fn('start')(function* (
 });
 
 const field = (place: string) => HtmlLocator.role('textbox', { name: 'Hide files in ' + place });
-const scope = HtmlLocator.role('combobox', { name: 'Settings for' });
+const projects = HtmlLocator.role('button', { name: 'Projects' });
+const openProject = HtmlLocator.role('button', { name: 'Open project…' });
+
+/** The name of a row is the name of the project and where it is. */
+const projectRow = (name: string) => HtmlLocator.role('button', { name: name + ' ~/code/' + name });
+
+const backToList = HtmlLocator.role('button', { name: 'All projects' });
+/** Goes from the page of the open project to that of the other one. */
+
+const openShop = (scene: Effect.Success<ReturnType<typeof start>>) => {
+  scene.click(backToList);
+  scene.expectExact(FocusProject.make({ from: '/code/lagotto/.git' }));
+  scene.resolve(FocusProject, ReviewMessage.MovedFocus());
+  scene.click(projectRow('shop'));
+  scene.expectExact(FocusProject.make({}));
+  scene.resolve(FocusProject, ReviewMessage.MovedFocus());
+};
+
 const hides = (folder: string) => ({ elsewhere: { [folder]: '*.ts' } });
 const showHidden = (count: number) => Locator.text(`Show ${count} hidden`);
 
@@ -100,7 +126,7 @@ it.effect('opens at the setting that the command menu found', () =>
   Effect.gen(function* () {
     const scene = yield* start();
 
-    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'files', setting: 'hide' });
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'projects', setting: 'hide' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(field('lagotto')).toExist();
     scene.expectExact(FocusSetting.make({ setting: 'hide' }));
@@ -127,7 +153,7 @@ it.effect('says what is wrong with an editor command, and saves it as it is', ()
     const editor = HtmlLocator.role('textbox', { name: 'Editor command' });
     const fault = Locator.text('Add {file} where the file goes.');
 
-    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'files', setting: 'editor' });
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'diff', setting: 'editor' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
     scene.expect(editor).toHaveValue('');
@@ -268,14 +294,15 @@ it.effect('hides files from all three places, and says by which', () =>
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(field('lagotto')).toHaveValue('view.ts');
-    scene.change(scope, '');
-    scene.type(field('all repositories'), '*.yaml');
+    scene.click(backToList);
+    scene.resolve(FocusProject, ReviewMessage.MovedFocus());
+    scene.type(field('all projects'), '*.yaml');
     scene.expectExact(SaveChoices.make({ changes: { hideEverywhere: '*.yaml' } }));
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.yaml' }));
 
     scene
       .expect(showHidden(3))
-      .toHaveAttribute('data-tip', '3 of 3 files hidden, 1 by lagotto.json, 1 in all repositories');
+      .toHaveAttribute('data-tip', '3 of 3 files hidden, 1 by lagotto.json, 1 in all projects');
   }),
 );
 
@@ -322,14 +349,15 @@ it.effect('Show all passes over the other places without changing them, until th
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.change(scope, '');
-    scene.expect(field('all repositories')).toHaveValue('*.yaml');
-    scene.type(field('all repositories'), '*.lock, *.yaml');
+    scene.click(backToList);
+    scene.resolve(FocusProject, ReviewMessage.MovedFocus());
+    scene.expect(field('all projects')).toHaveValue('*.yaml');
+    scene.type(field('all projects'), '*.lock, *.yaml');
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
 
     scene
       .expect(showHidden(1))
-      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
+      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all projects');
   }),
 );
 
@@ -409,7 +437,7 @@ it.effect('has a row for lagotto.json only when the open repository has the file
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(shared).toExist();
-    scene.change(scope, '/code/shop/.git');
+    openShop(scene);
     scene.expect(shared).toBeAbsent();
   }),
 );
@@ -423,17 +451,17 @@ it.effect('changes what another repository hides, and not this review', () =>
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(Locator.text('Change it under All repositories. Hides 1 file here.')).toExist();
-    scene.change(scope, '/code/shop/.git');
+    scene.expect(Locator.text('Change it under All projects. Hides 1 file here.')).toExist();
+    openShop(scene);
     scene.expect(field('shop')).toHaveValue('dist/');
-    scene.expect(Locator.text('Change it under All repositories.')).toExist();
+    scene.expect(Locator.text('Change it under All projects.')).toExist();
     scene.type(field('shop'), '*.ts');
     scene.expectExact(SaveChoices.make({ changes }));
     scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
 
     scene
       .expect(showHidden(1))
-      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
+      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all projects');
 
     scene.click(HtmlLocator.role('button', { name: 'Put back Hide files' }));
     const cleared = { elsewhere: { '/code/shop/.git': '' } };
@@ -485,6 +513,26 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
   }),
 );
 
+it.effect('lists the projects, each with a page of its own', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.click(projects);
+    scene.expect(field('all projects')).toExist();
+    scene.expect(projectRow('lagotto')).toExist();
+    scene.expect(openProject).toBeAbsent();
+    scene.click(projectRow('shop'));
+    scene.resolve(FocusProject, ReviewMessage.MovedFocus());
+    scene.expect(HtmlLocator.role('heading', { name: 'shop' })).toExist();
+    scene.expect(Locator.text('~/code/shop')).toExist();
+    scene.expect(field('shop')).toExist();
+    scene.click(projects);
+    scene.expect(field('all projects')).toExist();
+  }),
+);
+
 it.effect('starts on the open repository each time Settings opens', () =>
   Effect.gen(function* () {
     const scene = yield* start();
@@ -492,14 +540,28 @@ it.effect('starts on the open repository each time Settings opens', () =>
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(scope).toHaveValue('/code/lagotto/.git');
-    scene.change(scope, '/code/shop/.git');
-    scene.click(HtmlLocator.role('button', { name: 'Diff' }));
-    scene.click(HtmlLocator.role('button', { name: 'Files' }));
-    scene.expect(scope).toHaveValue('/code/shop/.git');
+    scene.expect(field('lagotto')).toExist();
+    openShop(scene);
+    scene.expect(field('shop')).toExist();
     scene.fire(settings, 'cancel');
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(scope).toHaveValue('/code/lagotto/.git');
+    scene.expect(field('lagotto')).toExist();
+  }),
+);
+
+it.effect('opens another project from the list, where a folder can be picked', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({}, undefined, { picksFolders: true });
+    const settings = HtmlLocator.role('dialog', { name: 'Settings' });
+
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.click(projects);
+    scene.click(openProject);
+    scene.expectExact(FadeSwitcher.make({}), FindProject.make({}));
+    scene.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    scene.resolve(FindProject, ReviewMessage.FoundProject({ folder: null }));
+    scene.expect(settings).toBeAbsent();
   }),
 );

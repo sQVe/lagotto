@@ -742,7 +742,7 @@ Use the fixture. Commit a file on the branch, give one a name with spaces and `$
 delete one. Write a script outside the repository that adds its arguments to a file, one on each
 line, and then waits for ten minutes.
 
-1. Press E. Expect Settings on the Files page, with the focus on Editor command. Type
+1. Press E. Expect Settings on the Diff page, with the focus on Editor command. Type
    `sh -c "nvim {file}"` and expect to read why it cannot work. Close Settings, press E and expect
    to be back at the field.
 2. Fill in the path of the script, `+{line} {file}`. Press J, then E. Expect the full path and the
@@ -1193,28 +1193,31 @@ change files that match on the branch.
    Shift+J, V, G G, / and ? and expect nothing, in the diff, the tree and the area beside. Expect
    Ctrl+D, Space, the arrows and Backspace to work, letters in a text field, and no tooltip or menu
    to show a letter. Run Next file from Ctrl+K. Reload and expect the letters still off.
-3. On Files, expect the open repository after Settings for. Hide a file there. Pick All repositories
-   and hide another. Expect the bottom of the sidebar to count all of them, and its tooltip to say
-   how many are hidden by lagotto.json and in all repositories. Expect Filter files to say so too.
-   Close the sidebar and expect a row below the diff to say it.
-4. Go back to the open repository and expect a row for what all repositories hide. Type a pattern
-   that brings a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that
-   file.
+3. On Projects, expect what to hide in all projects above a list of every project by name. Hide a
+   file in all projects. Go to the page of the open project with the keyboard, and expect the focus
+   on the way back. Hide another file there. Expect the bottom of the sidebar to count all of them,
+   and its tooltip to say how many are hidden by lagotto.json and in all projects. Expect Filter
+   files to say so too, and its button to open the page of this project. Close the sidebar and
+   expect a row below the diff to say it.
+4. On that page, expect the folder and a row for what all projects hide. Type a pattern that brings
+   a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that file. Go back
+   and expect the focus on the row of the project.
 5. Press the button that shows the hidden files. Expect every file, and Settings to say that they
-   show until you reload. Reload and expect the files that lagotto.json and all repositories hide to
-   be gone again.
+   show until you reload. Reload and expect the files that lagotto.json and all projects hide to be
+   gone again.
 6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
 7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
    to another file. Expect each review to open and to name what is wrong, also in Settings. Expect
    the message not to cover how many files are hidden.
-8. Pick the other repository after Settings for, and hide a file there. Expect no row for
-   lagotto.json and nothing changed in this review. Open that repository and expect the file hidden.
-   Remove a repository from the disk, reload and expect it gone from the menu.
+8. Go to the page of another project, and hide a file there. Expect no row for lagotto.json and
+   nothing changed in this review. Open that repository and expect the file hidden. Remove a
+   repository from the disk, reload and expect it gone from the list. In the desktop app, pick “Open
+   project…” below the list. Expect Settings to close and the dialog for a folder.
 9. Commit the removal of `lagotto.json` on `main` and reload. Expect no row Shared with the team.
 10. In a window of 1200 by 800, switch between the pages with every setting changed, a missing font,
-    a wrong editor command and a `settings.json` that cannot be saved. Expect no page to scroll and
-    the dialog to keep its size and place. Make the window 400 pixels high and expect to scroll to
-    the end of each page, with the footer in sight.
+    a wrong editor command and a `settings.json` that cannot be saved. Expect only Diff to scroll
+    and the dialog to keep its size and place. Make the window 400 pixels high and expect to scroll
+    to the end of each page, with the footer in sight.
 11. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
     each control below its text.
 

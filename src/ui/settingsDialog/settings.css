@@ -1,7 +1,7 @@
 .settings {
   --dialog-width: 800px;
 
-  /* Room for the tallest page and its messages, so that switching pages moves nothing. */
+  /* One height for all pages, so that switching moves nothing. Only Diff has to scroll. */
   --tallest-page: 640px;
   --settings-height: min(var(--tallest-page), 100vh - 2 * var(--space-6));
 
@@ -45,26 +45,64 @@
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
-.settingsScope {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-  color: var(--color-text-quiet);
-  white-space: nowrap;
+.settingsProjects {
+  margin: 0 calc(-1 * var(--space-4));
+}
 
-  > .select {
-    max-width: 60%;
+.settingsProject {
+  gap: var(--space-4);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+
+  > svg {
+    flex-shrink: 0;
+    width: 14px;
+    margin-left: auto;
+    fill: none;
+    stroke: var(--color-text-quiet);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 }
 
-.settingsAll {
-  margin-bottom: var(--space-5);
+.settingsProjectName {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.settingsAdding {
+  color: var(--color-text-quiet);
+}
+
+.settingsTrail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4) calc(-1 * var(--space-2));
+  color: var(--color-text-quiet);
+}
+
+.settingsBack {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-quiet);
+}
+
+.settingsTitle {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-code);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .settingsPlace {
   min-width: 0;
   overflow: hidden;
+  color: var(--color-text-quiet);
   font-size: var(--text-small);
   text-overflow: ellipsis;
 }
