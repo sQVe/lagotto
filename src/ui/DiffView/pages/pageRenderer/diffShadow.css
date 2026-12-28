@@ -31,11 +31,15 @@
   white-space: pre;
 }
 
-/* Indentation that would fill the row starts past the left edge, so the first row has text. */
+/* Move tabs only by whole stops, and never move more than the indentation. */
 [data-indent='first'] {
-  --excess: min(0px, calc(100% - (var(--indent, 0) + 8) * 1ch));
+  --stop: calc(var(--tab, 1) * 1ch);
+  --leading: calc(var(--indent, 0) * 1ch);
+  --needed: max(0px, var(--leading) + 8ch - 100%);
 
-  margin-inline-start: var(--excess);
+  margin-inline-start: calc(
+    -1 * min(round(up, var(--needed), var(--stop)), round(down, var(--leading), var(--stop)))
+  );
 }
 
 /* Pierre mixes its own line colors, so replace the result with the exact token. */

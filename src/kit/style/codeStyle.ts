@@ -81,7 +81,11 @@ export const isUsable = (font: string): boolean => {
 
 /** How wide a space is in a font, in characters. It is narrower where letters differ in width. */
 export const spaceWidth = (font: string): number => {
-  const family = font.trim() === '' ? 'monospace' : quoted(font) + ', monospace';
+  if (font.trim() === '') {
+    return 1;
+  }
+
+  const family = quoted(font) + ', monospace';
 
   return widthIn(family, ' ') / widthIn(family, '0') || 1;
 };
