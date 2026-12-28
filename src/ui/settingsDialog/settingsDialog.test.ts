@@ -596,3 +596,37 @@ it.effect('opens on the project that was right-clicked in the switcher', () =>
     scene.expect(field('shop')).toExist();
   }),
 );
+
+it.effect('names a project only in Lagotto, and puts back the name of its folder', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const name = HtmlLocator.role('textbox', { name: 'Name of the project' });
+    const title = Locator.className('settingsTitle');
+    const changes = { names: { '/code/shop/.git': 'Web shop' } };
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    openShop(scene);
+    scene.expect(name).toHaveAttribute('placeholder', 'shop');
+    scene.type(name, 'Web shop');
+    scene.expectExact(SaveChoices.make({ changes }));
+
+    // The next name goes along with the one that was not saved.
+    scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message: 'It is full.' }));
+    scene.expect(title).toHaveText('Web shop');
+    scene.expect(name).toHaveAttribute('placeholder', 'shop');
+
+    scene.click(HtmlLocator.role('button', { name: 'Put back Name' }));
+    const cleared = { names: { '/code/shop/.git': '' } };
+
+    scene.expectExact(
+      SaveChoices.make({ changes: cleared }),
+      FocusSetting.make({ setting: 'projectName' }),
+    );
+
+    scene.resolve(SaveChoices, saved(cleared));
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(name).toHaveValue('');
+    scene.expect(title).toHaveText('shop');
+  }),
+);

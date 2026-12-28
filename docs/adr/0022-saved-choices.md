@@ -29,6 +29,10 @@ repository. A repository goes by its shared Git folder, as for
 [viewed files](./0023-viewed-files.md), so all its worktrees hide the same. Every other choice is
 the same everywhere, also what to hide in all repositories.
 
+A reader can give a project another name, because two folders often have the same one. The name is
+in `choices.json` too, and Lagotto uses it wherever it shows a project. Without one it uses the name
+of the folder, so an empty name puts that back.
+
 Removing a project only takes it off the list. `choices.json` notes it as removed, and what it
 hides, its marks and its comments stay, so removing asks nothing and can be undone. A removed
 project does not open by itself at a start, and opening it again puts it back on the list. Removing

@@ -49,6 +49,7 @@ export const Setting = Schema.Literals([
   'commentKey',
   'letters',
   'hide',
+  'projectName',
 ]);
 
 type Setting = typeof Setting.Type;
@@ -108,6 +109,7 @@ export const controlOf = (setting: Setting): string => 'setting-' + setting;
 
 const patternLength = 100;
 const pathLength = 4096;
+const nameLength = 100;
 
 const themeNames: Record<typeof SyntaxTheme.Type, string> = {
   lagotto: 'Lagotto',
@@ -174,7 +176,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawSetting = (
-    setting: Exclude<Setting, 'hide'>,
+    setting: Exclude<Setting, 'hide' | 'projectName'>,
     row: { name: string; about: View.Input<M>; control: View.Input<M> },
   ) => {
     const usual = defaultChoices[setting];
@@ -184,7 +186,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawField = (
-    setting: 'font' | 'editor' | 'hide',
+    setting: 'font' | 'editor' | 'hide' | 'projectName',
     field: {
       label: string;
       value: string;
@@ -386,6 +388,21 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       : drawGroup('Projects', h.div.class('settingsProjects').children(rows));
   };
 
+  const drawName = ({ folder, name, folderName = name }: typeof Repository.Type) => {
+    const value = choices.names[folder] ?? '';
+    const about = 'Only in Lagotto. Empty for the name of the folder.';
+    const changes = (given: string) => ({ names: { [folder]: given } });
+
+    const control = drawField('projectName', { label: 'Name of the project', value, changes })
+      .attr('aria-description', about)
+      .attr('maxlength', String(nameLength))
+      .attr('placeholder', folderName);
+
+    const back = value === '' ? undefined : changes('');
+
+    return drawRow('projectName', { name: 'Name', about, control, back });
+  };
+
   const drawProject = (project: typeof Repository.Type) => {
     const { name, path } = project;
     const place = plainText(path, pathLength);
@@ -416,6 +433,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       h.div
         .class('settingsCard')
         .children(
+          drawName(project),
           h.div
             .class('setting')
             .children(drawText('Folder', 'Where the project is on this computer.'), folder),

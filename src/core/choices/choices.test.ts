@@ -20,6 +20,7 @@ test.for([
   ['{"version":6,"hidden":{"/a/.git":"*.snap"}}', { hidden: { '/a/.git': '*.snap' } }],
   ['{"version":7,"hideEverywhere":"*.snap"}', { hideEverywhere: '*.snap' }],
   ['{"version":9,"opened":["/a/.git"]}', { opened: ['/a/.git'] }],
+  ['{"version":10,"removed":["/a/.git"]}', { removed: ['/a/.git'] }],
   [
     '{"version":6,"grouping":"kind","markdown":"source","layout":"split","filesWidth":320}',
     { grouping: 'kind', markdown: 'source', layout: 'split', filesWidth: 320 },
@@ -44,7 +45,8 @@ test.for([
   ['{"version":6,"sidebar":"yes"}', 'damaged'],
   ['{"version":8,"opened":[]}', 'damaged'],
   ['{"version":9,"removed":[]}', 'damaged'],
-  ['{"version":11,"tabs":4}', 'newer'],
+  ['{"version":10,"names":{}}', 'damaged'],
+  ['{"version":12,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(parseChoices(text)).toEqual({ state });
 });
@@ -61,6 +63,7 @@ test('reads back what it writes', () => {
     hidden: { '/a/.git': '*.snap, docs/' },
     opened: ['/a/.git', '/b/.git'],
     removed: ['/b/.git'],
+    names: { '/a/.git': 'Shop' },
     hideEverywhere: 'dist/',
     font: 'My "best" font',
     textSize: 24,
@@ -133,6 +136,7 @@ test.for([
   [{ hideAlso: ['docs/'] }, { hideAlso: ['*.snap'] }, { hideAlso: ['docs/', '*.snap'] }],
   [{ hideAlso: ['docs/'] }, { wrap: false }, { hideAlso: ['docs/'], wrap: false }],
   [{ hide: 'docs/' }, { hide: '', hideAlso: ['*.snap'] }, { hide: '' }],
+  [{ names: { a: 'A', b: 'B' } }, { names: { b: '' } }, { names: { a: 'A', b: '' } }],
   [
     { elsewhere: { a: 'docs/' }, alsoElsewhere: { b: ['*.md'] } },
     { alsoElsewhere: { a: ['*.snap'], b: ['*.snap'] } },
@@ -152,6 +156,7 @@ test.for([
     { elsewhere: { a: '*.lock' } },
   ],
   [{ hideAlso: ['*.snap'] }, { hide: 'docs/' }, { hideAlso: ['*.snap'] }],
+  [{ names: { a: 'Sho', b: 'B' } }, { names: { a: 'Sh', b: 'B' } }, { names: { a: 'Sho' } }],
   [{ hideAlso: ['docs/', '*.snap'] }, { hide: '*.yaml, docs/' }, { hideAlso: ['*.snap'] }],
   [
     { alsoElsewhere: { a: ['docs/', '*.snap'], b: ['*.md'] } },

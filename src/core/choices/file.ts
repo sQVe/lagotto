@@ -14,6 +14,7 @@ import {
   oldSettingsIn,
   parseChoices,
   parseSettings,
+  rename,
   settingsIn,
   withoutOldSettings,
 } from './choices.ts';
@@ -51,6 +52,17 @@ const withRemoved = (saved: SavedChoices, removed: readonly string[]): SavedChoi
 
 const isEmpty = (record: Readonly<Record<string, unknown>>) => Struct.keys(record).length === 0;
 
+/** An empty name puts back that of the folder. */
+const withNames = (
+  { names: before, ...saved }: SavedChoices,
+  given: Readonly<Record<string, string>>,
+): SavedChoices => {
+  const all = Object.entries({ ...before, ...given });
+  const names = Object.fromEntries(all.filter(([, name]) => name.trim() !== ''));
+
+  return isEmpty(names) ? saved : { ...saved, names };
+};
+
 /**
  * Share one instance per host so saves stay in order and reloads see the preceding save.
  * The file lock alone gives no ordering guarantee.
@@ -77,6 +89,8 @@ export const savedChoices = ({
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
   /** The repositories that the reader removed. */
   removed: Effect.Effect<readonly string[], never, FileSystem.FileSystem>;
+  /** What the reader calls repositories. */
+  names: Effect.Effect<Readonly<Record<string, string>>, never, FileSystem.FileSystem>;
   /** Moves settings that an older Lagotto saved with the choices to their own file. */
   moveSettings: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
@@ -116,7 +130,8 @@ export const savedChoices = ({
         { concurrency: 'unbounded' },
       );
 
-      const { hidden = {}, opened = [], removed = [], ...choices } = withoutOldSettings(kept.saved);
+      const saved = withoutOldSettings(kept.saved);
+      const { hidden = {}, opened = [], removed = [], names = {}, ...choices } = saved;
       const { [repository ?? '']: hide = defaultChoices.hide, ...elsewhere } = hidden;
 
       const known = new Set([...opened, ...Struct.keys(elsewhere)]);
@@ -131,7 +146,7 @@ export const savedChoices = ({
         .map((folder) => {
           const { name, path } = nameRepository(folder, home);
 
-          return { folder, name, path, current: folder === repository };
+          return rename({ folder, name, path, current: folder === repository }, names);
         })
         .toSorted(byName);
 
@@ -143,6 +158,7 @@ export const savedChoices = ({
           ...choices,
           hide,
           elsewhere,
+          names,
         },
         repositories,
         ...(kept.problem !== undefined && { problem: kept.problem }),
@@ -150,11 +166,12 @@ export const savedChoices = ({
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
-      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, ...others } = changes;
+      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, names = {}, ...others } = changes;
       const settings = settingsIn(others);
       const choices = Struct.omit(others, Struct.keys(settings));
       const isHidingHere = hide !== undefined || hideAlso !== undefined;
       const isHiding = isHidingHere || !isEmpty(elsewhere) || !isEmpty(alsoElsewhere);
+      const isChoosing = [choices, names].some((changed) => !isEmpty(changed));
 
       // A review that loads again has no repository for a moment.
       if (isHidingHere && repository === undefined) {
@@ -182,13 +199,17 @@ export const savedChoices = ({
           hidden = withHide(hidden, repository, applyChanges(before, changes).hide);
         }
 
-        return { ...saved, ...choices, ...(isHiding && { hidden }) };
+        return {
+          ...withNames(saved, names),
+          ...choices,
+          ...(isHiding && { hidden }),
+        };
       });
 
       // One file that cannot be saved must not stop the other.
       const settled = yield* Effect.result(saveSettings);
 
-      if (!isEmpty(choices) || isHiding) {
+      if (isChoosing || isHiding) {
         yield* saveChoices;
       }
 
@@ -237,6 +258,7 @@ export const savedChoices = ({
       (effect) => Effect.uninterruptible(effect),
     ),
     removed: Effect.map(readSaved(choicesFile), ({ saved }) => saved.removed ?? []),
+    names: Effect.map(readSaved(choicesFile), ({ saved }) => saved.names ?? {}),
     moveSettings: Effect.gen(function* () {
       const { saved } = yield* readSaved(choicesFile);
 

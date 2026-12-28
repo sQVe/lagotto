@@ -85,3 +85,18 @@ it.effect('lists the reviews that were opened last, and opens one', () =>
     scene.expect(HtmlLocator.role('navigation', { name: 'Opened last' })).toBeAbsent();
   }),
 );
+
+it.effect('says the name that the reader gave a project also when another one has it', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const reviews = [opened('one', 'Shop', '~/frontend'), opened('two', 'Shop', '~/backend')];
+
+    scene
+      .resolve(ReadReview, ReviewMessage.FoundNothing({ reviews, now: 0 }))
+      .resolve(EnterStart, ReviewMessage.MovedFocus())
+      .expectMount(RowKeys({ current: 0 }));
+
+    scene.expect(HtmlLocator.role('button', { name: /Shop in ~\/frontend/u })).toExist();
+    scene.expect(HtmlLocator.role('button', { name: /Shop in ~\/backend/u })).toExist();
+  }),
+);

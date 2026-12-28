@@ -474,6 +474,8 @@ export const Repository = Schema.Struct({
   /** The shared Git folder, which stands for the repository. */
   folder: Schema.String,
   name: Schema.String,
+  /** The name of its folder, when the reader gave it another. */
+  folderName: Schema.optionalKey(Schema.String),
   /** Where it is, in short. */
   path: Schema.String,
   /** Whether the review is of it. */

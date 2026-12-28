@@ -17,10 +17,15 @@ type H = Html.H<Message>;
 
 const drawReviews = (h: H, { reviews, now }: Empty) => {
   const describeProject = ({ name, path }: Empty['reviews'][number]['project']) => {
-    // Two projects can have the same name. The path ends with it.
+    // Two projects can have the same name.
     const isShared = reviews.some(({ project }) => project.name === name && project.path !== path);
+    const isInPath = path.endsWith('/' + name);
 
-    return isShared ? path : name;
+    if (!isShared) {
+      return name;
+    }
+
+    return isInPath ? path : name + ' in ' + path;
   };
 
   const rows = reviews.map(({ folder, name, project, opened, isOutdated }) => {

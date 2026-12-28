@@ -5,6 +5,7 @@ import { savedFormat } from '../savedFile/format.ts';
 
 interface Named {
   readonly name: string;
+  readonly folderName?: string;
   readonly path: string;
 }
 
@@ -47,6 +48,8 @@ export const Choices = Schema.Struct({
   hideEverywhere: Schema.String,
   /** What `hide` is in the other repositories that were opened, by their Git folder. */
   elsewhere: Schema.Record(Schema.String, Schema.String),
+  /** What the reader calls projects, by their Git folder and as they wrote it. */
+  names: Schema.Record(Schema.String, Schema.String),
   /** The name of a font for code, as the reader wrote it, or nothing for IBM Plex Mono. */
   font: Schema.String,
   /** The size of code, in pixels. */
@@ -71,6 +74,7 @@ export const defaultChoices: typeof Choices.Type = {
   hide: '',
   hideEverywhere: '',
   elsewhere: {},
+  names: {},
   font: '',
   textSize: 13,
   tabWidth: tabs.usual,
@@ -141,6 +145,7 @@ export const applyChanges = <A extends typeof ChoiceChanges.Type>(
     ...added,
     ...changes,
     ...(changes.elsewhere && { elsewhere: { ...added.elsewhere, ...changes.elsewhere } }),
+    ...(changes.names && { names: { ...added.names, ...changes.names } }),
   };
 };
 
@@ -171,10 +176,13 @@ export const withoutChanges = (
     sameIn(unsaved.elsewhere ?? {}, saved.elsewhere ?? {}),
   );
 
+  const { names = {} } = unsaved;
+  const renamed = Struct.omit(names, sameIn(names, saved.names ?? {}));
+
   const { hide } = saved;
   const hideAlso = notSaved(unsaved.hideAlso ?? [], { added: saved.hideAlso, hide });
-  const names = [...sameIn(unsaved, saved), 'elsewhere', 'hideAlso', 'alsoElsewhere'] as const;
-  const others = Struct.omit(unsaved, names);
+  const apart = ['elsewhere', 'names', 'hideAlso', 'alsoElsewhere'] as const;
+  const others = Struct.omit(unsaved, [...sameIn(unsaved, saved), ...apart]);
 
   const alsoElsewhere = Object.entries(unsaved.alsoElsewhere ?? {})
     .map(([folder, patterns]) => {
@@ -187,6 +195,7 @@ export const withoutChanges = (
   return {
     ...others,
     ...(Struct.keys(elsewhere).length > 0 && { elsewhere }),
+    ...(Struct.keys(renamed).length > 0 && { names: renamed }),
     ...(hideAlso.length > 0 && { hideAlso }),
     ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
   };
@@ -255,6 +264,7 @@ const SavedChoices = Schema.Struct({
   opened: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Those that the reader removed. What they hide stays, for when they open them again. */
   removed: Schema.optionalKey(Schema.Array(Schema.String)),
+  names: ChoiceChanges.fields.names,
   ...oldSettings,
 });
 
@@ -276,17 +286,20 @@ const versions = {
   code: 8,
   settingsApart: 9,
   removed: 10,
+  names: 11,
 } as const;
 
-const sinceRemoved = ['removed'] as const;
+const sinceNames = ['names'] as const;
+const sinceRemoved = [...sinceNames, 'removed'] as const;
 const sinceApart = [...sinceRemoved, 'opened'] as const;
 const sinceCode = [...sinceApart, 'font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
 const sinceEverywhere = [...sinceCode, 'hideEverywhere'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
-  versions.removed,
+  versions.names,
   new Map<number, Schema.Decoder<SavedChoices>>([
-    [versions.removed, SavedChoices],
+    [versions.names, SavedChoices],
+    [versions.removed, SavedChoices.mapFields(Struct.omit(sinceNames))],
     [versions.settingsApart, SavedChoices.mapFields(Struct.omit(sinceRemoved))],
     [versions.code, SavedChoices.mapFields(Struct.omit(sinceApart))],
     [versions.hiddenEverywhere, SavedChoices.mapFields(Struct.omit(sinceCode))],
@@ -299,3 +312,16 @@ export const { parse: parseChoices, format: formatChoices } = savedFormat(
 /** Two repositories can have the same name. */
 export const byName = (one: Named, other: Named): number =>
   one.name.localeCompare(other.name) || one.path.localeCompare(other.path);
+
+/** Shows a repository by the name that the reader gave it, if they did. */
+export const rename = <A extends Named & { readonly folder: string }>(
+  { folderName, ...repository }: A,
+  names: (typeof Choices.Type)['names'],
+): Omit<A, 'folderName'> & Pick<Named, 'folderName'> => {
+  const usual = folderName ?? repository.name;
+  const given = names[repository.folder]?.trim() ?? '';
+
+  return given === '' || given === usual
+    ? { ...repository, name: usual }
+    : { ...repository, name: given, folderName: usual };
+};

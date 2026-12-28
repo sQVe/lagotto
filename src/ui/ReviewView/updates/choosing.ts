@@ -100,9 +100,10 @@ export const choosingUpdates = {
     }
 
     const hidden = patternsByProject(model);
-    const others = Struct.omit(changes, ['hideAlso', 'elsewhere', 'alsoElsewhere']);
+    const others = Struct.omit(changes, ['hideAlso', 'elsewhere', 'alsoElsewhere', 'names']);
     // A newer edit may have replaced or cleared the list since the save started.
     const chosen = Struct.pick(model.choices, Struct.keys(others));
+    const names = Struct.pick(model.choices.names, Struct.keys(changes.names ?? {}));
     const elsewhere = Struct.pick(hidden, Struct.keys(changes.elsewhere ?? {}));
 
     const alsoElsewhere = Object.entries(changes.alsoElsewhere ?? {}).flatMap(
@@ -117,6 +118,7 @@ export const choosingUpdates = {
     const retry = {
       ...chosen,
       ...(changes.elsewhere && { elsewhere }),
+      ...(changes.names && { names }),
       ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
     };
 

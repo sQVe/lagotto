@@ -1207,12 +1207,16 @@ change files that match on the branch.
     to the end of each page, with the footer in sight.
 11. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
     each control below its text.
-12. Hide a file in another project and add a comment there. Go back, and on the page of that project
+12. On the page of another project, type a name. Expect it at the top of the page, in the list in
+    its new place, and in Ctrl+O and its search. Open that project and expect the name above the
+    files. Reload and expect it still. Press the arrow beside the name and expect that of the
+    folder.
+13. Hide a file in another project and add a comment there. Go back, and on the page of that project
     press Remove. Expect the list without it, and a message with Undo that goes away after some
     seconds. Expect Ctrl+O not to list it either. Remove one more and press Undo with the keyboard
     alone. Expect it back in its place. Open the first project again and expect the comment, and the
     file still hidden.
-13. Press Ctrl+O, right-click the project on screen and pick Remove from Lagotto. Expect the last
+14. Press Ctrl+O, right-click the project on screen and pick Remove from Lagotto. Expect the last
     review of another project, with the message. Press Undo and expect the first review. Remove
     every project. Expect the start page without them, and Undo to open the last one again. Remove
     it once more, restart without `--repo` and expect the start page, not that review.

@@ -348,8 +348,10 @@ const searchGroups = (
   const groups = scope.map(({ project, branches, relevant }) => {
     const name = headingOf(project);
     const isNamed = wordsOf(project.name).every((word) => words.includes(word));
-    // Nobody types a part of the only project's name to find it, but a click fills it in whole.
-    const usesProject = projects.length > 1 || isNamed;
+    // Nobody types a part of the only project's name to find it, unless they chose that name. A click
+    // fills it in whole.
+    const isRenamed = project.folderName !== undefined;
+    const usesProject = projects.length > 1 || isNamed || isRenamed;
     const isAsked = !picked && usesProject;
 
     // Words that name the project leave the others to find its branches.

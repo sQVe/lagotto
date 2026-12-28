@@ -49,6 +49,7 @@ export const choices = (grouping: 'folder' | 'kind'): typeof Choices.Type => ({
   hide: '',
   hideEverywhere: '',
   elsewhere: {},
+  names: {},
   font: '',
   textSize: 13,
   tabWidth: 4,

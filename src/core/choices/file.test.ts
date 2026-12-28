@@ -30,6 +30,7 @@ const defaults = {
   hide: '',
   hideEverywhere: '',
   elsewhere: {},
+  names: {},
   font: '',
   textSize: 13,
   tabWidth: 4,
@@ -159,7 +160,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedIn(folder).read()).toEqual({ repositories: [], choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 10');
+    expect(yield* files.readFileString(path)).toContain('"version": 11');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -419,7 +420,7 @@ it.live('saves what Settings shows apart from what belongs to this computer', ()
     expect(yield* readJson(folders.config + '/settings.json')).toEqual({ version: 5, wrap: false });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 10,
+      version: 11,
       sidebar: false,
       hidden: { '/one/.git': 'docs/' },
     });
@@ -449,7 +450,7 @@ it.live('moves the settings of an older Lagotto, and what was chosen since wins'
     });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
-      version: 10,
+      version: 11,
       grouping: 'kind',
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -671,7 +672,42 @@ it.live('stops an older Lagotto from saving before it moves the settings', () =>
       })),
     );
 
-    expect(seen).toEqual([{ version: 10, wrap: false }]);
-    expect(yield* readJson(path)).toEqual({ version: 10 });
+    expect(seen).toEqual([{ version: 11, wrap: false }]);
+    expect(yield* readJson(path)).toEqual({ version: 11 });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('calls a repository what the reader does, until the name is empty', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const [shop, web] = [folder + '/shop/.git', folder + '/web/.git'];
+    const { read, remember, names } = savedIn(folder);
+
+    const listed = Effect.map(read(web), ({ repositories }) =>
+      repositories.map(({ name, folderName }) => [name, folderName]),
+    );
+
+    for (const repository of [shop, web]) {
+      yield* files.makeDirectory(repository, { recursive: true });
+      yield* remember(repository);
+    }
+
+    yield* save(folder, { names: { [shop]: ' Zoo ' } });
+    yield* save(folder, { names: { [web]: 'Front' } });
+
+    expect(yield* listed).toEqual([
+      ['Front', 'web'],
+      ['Zoo', 'shop'],
+    ]);
+
+    yield* save(folder, { names: { [shop]: ' ' } });
+
+    expect(yield* listed).toEqual([
+      ['Front', 'web'],
+      ['shop', undefined],
+    ]);
+
+    expect(yield* names).toEqual({ [web]: 'Front' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

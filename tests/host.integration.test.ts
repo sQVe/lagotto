@@ -82,6 +82,7 @@ for (const mode of ['desktop', 'browser']) {
             hide: '*.snap',
             hideEverywhere: '',
             elsewhere: {},
+            names: {},
             font: '',
             textSize: 13,
             tabWidth: 4,

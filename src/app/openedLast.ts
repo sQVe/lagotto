@@ -1,7 +1,8 @@
-import { Clock, Effect, Option } from 'effect';
+import { Clock, Effect, Option, Struct } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { rename } from '../core/choices/choices.ts';
 import type { savedChoices } from '../core/choices/file.ts';
 import { nameRepository } from '../core/choices/repositories.ts';
 import { isStillIn, readName, readState } from '../core/git/worktrees/worktrees.ts';
@@ -44,7 +45,10 @@ const findThere = Effect.fn('findThere')(function* (visited: readonly Visit[]) {
   return there.slice(0, mostListed);
 });
 
-const describe = Effect.fn('describe')(function* (visit: Visit, home: string | undefined) {
+const describe = Effect.fn('describe')(function* (
+  visit: Visit,
+  { home, names }: { home: string | undefined; names: Readonly<Record<string, string>> },
+) {
   const { folder, repository, opened } = visit;
 
   // A large worktree can take long to compare, and is still there to open.
@@ -58,10 +62,12 @@ const describe = Effect.fn('describe')(function* (visit: Visit, home: string | u
 
   const isSame = Option.getOrElse(state, () => visit.state) === visit.state;
 
+  const known = rename({ folder: repository, ...nameRepository(repository, home) }, names);
+
   return {
     folder,
     name,
-    project: nameRepository(repository, home),
+    project: Struct.pick(known, ['name', 'path']),
     opened,
     isOutdated: branch === visit.branch && !isSame,
     ...(branch !== visit.branch && { isMoved: true as const }),
@@ -72,10 +78,12 @@ const describe = Effect.fn('describe')(function* (visit: Visit, home: string | u
 export const openedLast = ({
   opening,
   visits,
+  choices,
   home,
 }: {
   readonly opening: Pick<Openings, 'allow'>;
   readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
+  readonly choices: Pick<ReturnType<typeof savedChoices>, 'names'>;
   readonly home: string | undefined;
 }): Effect.Effect<
   typeof OpenedLast.Type,
@@ -84,6 +92,7 @@ export const openedLast = ({
 > =>
   Effect.gen(function* () {
     const { latest } = yield* visits.read;
+    const names = yield* choices.names;
 
     const visited = latest.filter(
       ({ folder }, index) => latest.findIndex((visit) => visit.folder === folder) === index,
@@ -96,7 +105,7 @@ export const openedLast = ({
     const reviews = yield* Effect.forEach(
       listed,
       (visit) =>
-        describe(visit, home).pipe(
+        describe(visit, { home, names }).pipe(
           Effect.map((review) => [review]),
           Effect.orElseSucceed(() => []),
         ),
