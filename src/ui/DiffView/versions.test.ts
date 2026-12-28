@@ -76,7 +76,8 @@ const subject: Subject = {
 };
 
 /** Shows a version and draws a newer one, which takes over at `finish`. */
-const load = (next = newer, readLines = async () => subject) => {
+const load = (next = newer, readLines = async () => subject, before?: KeptReview) => {
+  const pane = new FakeElement();
   const drawing = Promise.withResolvers<undefined>();
   /** What a comment was begun on, by version. */
   const begun: (readonly [number, Subject])[] = [];
@@ -125,13 +126,17 @@ const load = (next = newer, readLines = async () => subject) => {
     write: () => {},
     hasComment: () => false,
     hasFocus: () => true,
-    focus: () => {},
+    focus: () => {
+      if (shown.includes(version)) {
+        page.activeElement = pane;
+      }
+    },
     close: () => {
       closed.add(version);
     },
   });
 
-  const versions = swapVersions<Given>(draw, start);
+  const versions = swapVersions<Given>(draw, start, before);
 
   versions.follow(next);
 
@@ -144,7 +149,7 @@ const load = (next = newer, readLines = async () => subject) => {
     scrolled += 100;
   };
 
-  return { begun, shown, versions, finish, scroll };
+  return { pane, begun, shown, versions, finish, scroll };
 };
 
 test('a comment asked for while a newer version draws starts there, on the lines on screen', async () => {
@@ -259,4 +264,17 @@ test('a load that nobody comments in starts no comment and leaves the hotkeys al
   await finish();
   expect(begun).toEqual([]);
   expect(reaches('v')).toBe(true);
+});
+
+test('the restored diff takes focus when it becomes visible', async () => {
+  const { pane } = load(start, undefined, kept);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(page.activeElement).toBe(pane);
+});
+
+test('the restored diff leaves focus in a field entered while it loads', async () => {
+  load(start, undefined, kept);
+  page.activeElement = searchField;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(page.activeElement).toBe(searchField);
 });
