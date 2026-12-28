@@ -539,7 +539,7 @@ export const partMarks = ({
   };
 };
 
-/** Marks the selected lines. */
+/** Marks the selected lines, or the change that was clicked. */
 export const markButton = (press: () => void): HTMLButtonElement => {
   const button = buttonElement('icon', '', press);
 
@@ -551,7 +551,7 @@ export const markButton = (press: () => void): HTMLButtonElement => {
   return button;
 };
 
-/** Starts a comment on the selected lines. */
+/** Starts a comment on the selected lines, or on the change that was clicked. */
 export const commentButton = (press: () => void): HTMLButtonElement => {
   const button = buttonElement('icon', '', press);
 
@@ -564,8 +564,12 @@ export const commentButton = (press: () => void): HTMLButtonElement => {
   return button;
 };
 
-export const showMark = (button: HTMLButtonElement, viewed: boolean): void => {
-  const action = 'Mark selected lines ' + (viewed ? 'as not viewed' : 'as viewed');
+export const showMark = (
+  button: HTMLButtonElement,
+  what: 'change' | 'selected lines',
+  viewed: boolean,
+): void => {
+  const action = `Mark ${what} ` + (viewed ? 'as not viewed' : 'as viewed');
 
   button.ariaLabel = action;
   setTip(button, action);

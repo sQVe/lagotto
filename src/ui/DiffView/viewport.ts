@@ -150,8 +150,9 @@ export const viewport = (
     (event) => {
       const stop = pointed.edgeAt(event);
 
-      return stop && marks.hunkOf(stop);
+      return stop && (() => marks.hunkOf(stop));
     },
+    () => buttons.leave(),
   );
 
   const { selected, clear } = selecting;
@@ -380,12 +381,11 @@ export const viewport = (
 
   const buttons = selectedButtons({
     ...place,
-    aboutSelected: subjects.aboutSelected,
+    current: reading.here,
+    aboutHere: subjects.aboutHere,
     noteName: names.note,
     depthOf: depths.depthOf,
-    mark() {
-      presses.pressSelected();
-    },
+    presses: () => presses,
     comment: report.pressedComment,
   });
 
@@ -529,7 +529,8 @@ export const viewport = (
   const presses = pressing({
     ...arranged,
     report,
-    selection: { now: selected, select: selecting.select, clear, read: buttons.read },
+    selection: { now: selected, clear },
+    buttons,
     stops: {
       ...reading,
       current: reading.now,
@@ -598,10 +599,8 @@ export const viewport = (
     ...place,
     pointed,
     light: selecting.light,
-    pickFile: move.pick,
-    pickStop(stop) {
-      move.toChange(stop.block.index, stops.numberAt(stop), false);
-    },
+    move,
+    buttons,
   });
 
   watchHeaders(root, signal, (index) => {
@@ -609,7 +608,7 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  watchSelecting({ ...place, selection: selecting, reading, escaped: report.escaped });
+  watchSelecting({ ...place, selection: selecting, buttons, reading, escaped: report.escaped });
 
   watchSpace(
     () => {

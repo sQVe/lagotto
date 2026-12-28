@@ -1,10 +1,12 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
+import type { StopList } from '../layout/stopList.ts';
 import { firstStop } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
 import { emptyCell, numberAt, numberCell } from '../selection/codeRange.ts';
 import type { Hunk } from '../selection/picks.ts';
 import type { PartMarks } from './partMarks.ts';
+import type { SelectedButtons } from './selectedButtons.ts';
 
 interface Context {
   readonly mounted: MountedBlocks;
@@ -20,9 +22,13 @@ interface Watched {
   readonly pointed: PointedChange;
   readonly marks: Pick<PartMarks, 'hunkOf'>;
   readonly light: (hunk: Hunk | undefined) => void;
-  /** Makes a file the current one without going there. */
-  readonly pickFile: (index: number) => void;
-  readonly pickStop: (stop: Stop) => void;
+  readonly move: {
+    /** Makes a file the current one without going there. */
+    readonly pick: (index: number) => void;
+    readonly toChange: (index: number, change: number, go: boolean) => void;
+  };
+  readonly stops: Pick<StopList, 'numberAt'>;
+  readonly buttons: Pick<SelectedButtons, 'open'>;
 }
 
 /** Finds the change that the pointer is at. */
@@ -106,7 +112,7 @@ export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChan
   return { changeAt, edgeAt };
 };
 
-/** Lights up what a click would select, and makes the file and change under a press the current ones. */
+/** Lights up what a click would go to or select, and makes the file and change under a press the current ones. */
 export const watchPointer = ({
   root,
   node,
@@ -115,12 +121,13 @@ export const watchPointer = ({
   pointed: { changeAt, edgeAt },
   marks,
   light,
-  pickFile,
-  pickStop,
+  move,
+  stops,
+  buttons,
 }: Watched): void => {
   let pointed: Stop | HTMLElement | undefined;
 
-  /** Lights up what a click selects: a change at its edge, or a line at its number. */
+  /** Lights up what a click is for: a change at its edge, or a line at its number. */
   const pointAt = (event?: MouseEvent) => {
     const stop = event && edgeAt(event);
     const next = stop ?? (event && numberCell(event));
@@ -171,6 +178,24 @@ export const watchPointer = ({
     );
   }
 
+  const pressAt = (item: Mounted, event: PointerEvent) => {
+    move.pick(item.block.index);
+
+    const stop = changeAt(item, event);
+
+    if (!stop) {
+      return;
+    }
+
+    const selects = event.ctrlKey || event.metaKey || event.shiftKey;
+
+    move.toChange(stop.block.index, stops.numberAt(stop), false);
+
+    if (!selects && edgeAt(event)) {
+      buttons.open(stop);
+    }
+  };
+
   root.addEventListener(
     'pointerdown',
     (event) => {
@@ -182,13 +207,7 @@ export const watchPointer = ({
         const item = Array.from(mounted.values()).find(({ element }) => element.contains(target));
 
         if (item) {
-          pickFile(item.block.index);
-
-          const stop = changeAt(item, event);
-
-          if (stop) {
-            pickStop(stop);
-          }
+          pressAt(item, event);
         }
       }
     },

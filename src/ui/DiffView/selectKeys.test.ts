@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { onMac } from '../../kit/keyboard/platform.ts';
 import type { Side } from './layout/place.ts';
 import type { Block } from './layout/reviewLayout.ts';
 import type { Stop } from './layout/stops.ts';
@@ -18,6 +19,8 @@ interface Given {
   readonly drawn?: readonly Page[];
   readonly hunk?: Hunk;
   readonly aside?: boolean;
+  readonly leaveChange?: () => boolean;
+  readonly escaped?: () => void;
   /** Waits before the change is read. */
   readonly read?: Promise<undefined>;
 }
@@ -55,6 +58,8 @@ class FakeElement extends EventTarget {
   }
 
   setAttribute() {}
+
+  focus() {}
 
   scrollBy(_: number, distance: number) {
     this.scrolls.push(distance);
@@ -142,11 +147,14 @@ const prepare = ({
   pages = [0],
   hunk,
   aside = false,
+  leaveChange = () => false,
+  escaped = () => {},
   read = Promise.resolve(undefined),
 }: Given = {}) => {
   const node = Object.assign(new FakeElement(), { children: drawn.map(drawPage) });
   const element = node as unknown as HTMLElement;
   const { signal } = new AbortController();
+  let clicked: Hunk | undefined;
 
   const selecting = selection(
     element,
@@ -160,7 +168,8 @@ const prepare = ({
     () => {},
     () => {},
     () => {},
-    () => undefined,
+    () => () => Promise.resolve(clicked),
+    () => {},
   );
 
   watchSelecting({
@@ -175,7 +184,8 @@ const prepare = ({
     scroller: { viewHeight: () => 200, seek: (top) => node.scrolls.push(top) },
     reading: { here: () => (hunk ? ({} as Stop) : undefined) },
     marks: { hunkOf: () => read.then(() => hunk) },
-    escaped: () => {},
+    buttons: { leave: leaveChange },
+    escaped,
   });
 
   const selected = () =>
@@ -187,7 +197,23 @@ const prepare = ({
           : part.kind,
       );
 
-  return { node, selected, select: selecting.select };
+  /** Ctrl+clicks the edge of a change. */
+  const add = async (picked: Hunk) => {
+    clicked = picked;
+
+    node.dispatchEvent(
+      Object.assign(new Event('pointerdown'), {
+        button: 0,
+        ctrlKey: !onMac,
+        metaKey: onMac,
+        composedPath: () => [],
+      }),
+    );
+
+    await new Promise(setImmediate);
+  };
+
+  return { node, selected, add };
 };
 
 test('starts with the first line of the current change', async () => {
@@ -296,9 +322,9 @@ test('starts in the old version when nothing of the new one is in the change', a
 });
 
 test('scrolls back to lines that are no longer drawn, and leaves them as they are', async () => {
-  const { node, selected, select } = prepare({ pages: [0, 1] });
+  const { node, selected, add } = prepare({ pages: [0, 1] });
 
-  select(change(3, 'right', 1));
+  await add(change(3, 'right', 1));
 
   await press('ArrowDown');
 
@@ -341,9 +367,9 @@ test('stays on the last line of what is drawn', async () => {
 });
 
 test('goes on from the end of a change that was selected whole', async () => {
-  const { selected, select } = prepare();
+  const { selected, add } = prepare();
 
-  select({
+  await add({
     kind: 'code',
     ranges: [wholeLines('right', { page: 0, line: 2 }, { page: 0, line: 4 })],
   });
@@ -354,9 +380,9 @@ test('goes on from the end of a change that was selected whole', async () => {
 });
 
 test('keeps the other version of a change that was selected whole', async () => {
-  const { selected, select } = prepare();
+  const { selected, add } = prepare();
 
-  select({ kind: 'code', ranges: [line(2, 'left'), line(3)] });
+  await add({ kind: 'code', ranges: [line(2, 'left'), line(3)] });
 
   await press('ArrowDown');
   await press('ArrowDown');
@@ -397,4 +423,33 @@ test('leaves the arrows to the main diff when it is beside it without the focus'
   expect(await press('ArrowDown')).toBe(false);
   expect(await press('ArrowDown', {}, node)).toBe(true);
   expect(selected()).toEqual(['right 0:4-0:4']);
+});
+
+test('Escape lets go of one thing at a time: the lines, the clicked change, then the rest', async () => {
+  const letGo: string[] = [];
+  const isClicked = [true, false];
+
+  const { selected } = prepare({
+    hunk: change(4),
+    leaveChange: () => {
+      letGo.push('change');
+
+      return isClicked.shift() ?? false;
+    },
+    escaped: () => letGo.push('rest'),
+  });
+
+  await press('ArrowDown');
+  await press('Escape', { shiftKey: false });
+
+  expect(selected()).toEqual([]);
+  expect(letGo).toEqual([]);
+
+  await press('Escape', { shiftKey: false });
+
+  expect(letGo).toEqual(['change']);
+
+  await press('Escape', { shiftKey: false });
+
+  expect(letGo).toEqual(['change', 'change', 'rest']);
 });

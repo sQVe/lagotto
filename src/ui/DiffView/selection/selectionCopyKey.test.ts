@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { onMac } from '../../../kit/keyboard/platform.ts';
 import { selection } from './selection.ts';
 import type { Selection } from './selection.ts';
 
 interface Diff {
   readonly node: FakeElement;
-  readonly select: (text: string) => void;
+  readonly select: (text: string) => Promise<void>;
   readonly clear: Selection['clear'];
 }
 
@@ -34,6 +35,8 @@ class FakeElement extends EventTarget {
   querySelectorAll(): readonly FakeElement[] {
     return [];
   }
+
+  focus() {}
 }
 
 class FakeClipboardItem {
@@ -93,7 +96,9 @@ const openDiff = (): Diff => {
   const node = new FakeElement('.diff');
   const element = node as unknown as HTMLElement;
 
-  const { select, clear } = selection(
+  let text = '';
+
+  const { clear } = selection(
     element,
     element,
     async () => '',
@@ -105,14 +110,28 @@ const openDiff = (): Diff => {
     () => undefined,
     () => undefined,
     () => undefined,
-    () => undefined,
+    () => () => Promise.resolve({ kind: 'blocks', blocks: [], text }),
+    () => {},
   );
 
   return {
     node,
     clear,
-    select(text) {
-      select({ kind: 'blocks', blocks: [], text });
+    /** Ctrl+clicks the edge of a change in a document. */
+    async select(next) {
+      clear();
+      text = next;
+
+      node.dispatchEvent(
+        Object.assign(new Event('pointerdown'), {
+          button: 0,
+          ctrlKey: !onMac,
+          metaKey: onMac,
+          composedPath: () => [],
+        }),
+      );
+
+      await new Promise(setImmediate);
     },
   };
 };
@@ -144,7 +163,7 @@ const menu = new FakeElement('[role="menu"]');
 test('Ctrl+C copies what is selected in the diff that has the focus', async () => {
   const { node, select } = openDiff();
 
-  select('const total = 1;');
+  await select('const total = 1;');
 
   expect(press(node)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['const total = 1;']);
@@ -155,7 +174,7 @@ test.each([
   ['an open menu', [new FakeElement('[role="menuitem"]'), menu]],
   ['nothing', []],
 ])('Ctrl+C copies what is selected in the diff while %s has the focus', async (_, around) => {
-  openDiff().select('const total = 1;');
+  await openDiff().select('const total = 1;');
 
   expect(press(...around)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['const total = 1;']);
@@ -164,34 +183,34 @@ test.each([
 test.each([
   ['a text field', [new FakeElement('textarea')]],
   ['a button in a dialog', [button, new FakeElement('dialog')]],
-])('leaves Ctrl+C in %s to the browser', (_, around) => {
-  openDiff().select('const total = 1;');
+])('leaves Ctrl+C in %s to the browser', async (_, around) => {
+  await openDiff().select('const total = 1;');
 
   expect(press(...around)).toBe(true);
   expect(copies).toEqual([]);
 });
 
-test('leaves Ctrl+C in a comment to the browser', () => {
+test('leaves Ctrl+C in a comment to the browser', async () => {
   const { node, select } = openDiff();
 
-  select('const total = 1;');
+  await select('const total = 1;');
 
   expect(press(new FakeElement('textarea', '.comment'), node)).toBe(true);
   expect(copies).toEqual([]);
 });
 
-test('leaves Ctrl+C to the browser when text outside the diff is selected', () => {
-  openDiff().select('const total = 1;');
+test('leaves Ctrl+C to the browser when text outside the diff is selected', async () => {
+  await openDiff().select('const total = 1;');
   elsewhere = { text: 'feature-branch', isCollapsed: false };
 
   expect(press(button)).toBe(true);
   expect(copies).toEqual([]);
 });
 
-test('leaves Ctrl+C in the diff to the browser when text was selected after the code', () => {
+test('leaves Ctrl+C in the diff to the browser when text was selected after the code', async () => {
   const { node, select } = openDiff();
 
-  select('const total = 1;');
+  await select('const total = 1;');
   elsewhere = { text: 'feature-branch', isCollapsed: false };
 
   expect(press(node)).toBe(true);
@@ -200,16 +219,16 @@ test('leaves Ctrl+C in the diff to the browser when text was selected after the 
 
 test('Ctrl+C copies what is selected in the diff after text outside it', async () => {
   elsewhere = { text: 'feature-branch', isCollapsed: false };
-  openDiff().select('const total = 1;');
+  await openDiff().select('const total = 1;');
 
   expect(press(button)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['const total = 1;']);
 });
 
-test('keeps the text that is selected in a field with the focus', () => {
+test('keeps the text that is selected in a field with the focus', async () => {
   elsewhere = { text: 'feature-branch', isCollapsed: false };
   Object.assign(page, { activeElement: new FakeElement('textarea') });
-  openDiff().select('const total = 1;');
+  await openDiff().select('const total = 1;');
 
   expect(elsewhere.text).toBe('feature-branch');
 });
@@ -218,27 +237,27 @@ test.each([
   ['only empty space', { text: '\n', isCollapsed: false }],
   ['text in a field without the focus', { text: 'cart', isCollapsed: true }],
 ])('Ctrl+C copies what is selected in the diff while the browser selected %s', async (_, own) => {
-  openDiff().select('const total = 1;');
+  await openDiff().select('const total = 1;');
   elsewhere = own;
 
   expect(press(button)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['const total = 1;']);
 });
 
-test('leaves Ctrl+C to the browser when nothing is selected in the diff', () => {
+test('leaves Ctrl+C to the browser when nothing is selected in the diff', async () => {
   const { select, clear } = openDiff();
 
   expect(press(button)).toBe(true);
 
-  select('const total = 1;');
+  await select('const total = 1;');
   clear();
 
   expect(press(button)).toBe(true);
   expect(copies).toEqual([]);
 });
 
-test('leaves Ctrl+C to a menu that copies for itself', () => {
-  openDiff().select('const total = 1;');
+test('leaves Ctrl+C to a menu that copies for itself', async () => {
+  await openDiff().select('const total = 1;');
 
   page.addEventListener(
     'keydown',
@@ -257,10 +276,10 @@ test('Ctrl+C outside two diffs copies from the one that was selected in last', a
   const main = openDiff();
   const beside = openDiff();
 
-  main.select('main');
-  beside.select('beside');
+  await main.select('main');
+  await beside.select('beside');
   press(button);
-  main.select('main again');
+  await main.select('main again');
   press(button);
   main.clear();
   press(button);
@@ -272,8 +291,8 @@ test('Ctrl+C in one of two diffs copies what is selected there', async () => {
   const main = openDiff();
   const beside = openDiff();
 
-  main.select('main');
-  beside.select('beside');
+  await main.select('main');
+  await beside.select('beside');
 
   expect(press(main.node)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['main']);
@@ -283,7 +302,7 @@ test('Ctrl+C in a diff with nothing selected copies from the other', async () =>
   const main = openDiff();
   const beside = openDiff();
 
-  main.select('main');
+  await main.select('main');
 
   expect(press(beside.node)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['main']);

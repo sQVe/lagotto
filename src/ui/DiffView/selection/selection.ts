@@ -63,8 +63,6 @@ export interface Selection extends Stretching {
   readonly paint: () => void;
   /** Lights up what a click will select, or nothing. */
   readonly light: (hunk: Hunk | undefined) => void;
-  /** Selects a hunk instead of what was selected. */
-  readonly select: (hunk: Hunk) => void;
   /** Whether a clicked hunk is still being read. */
   readonly isPicking: () => boolean;
   readonly retain: (before: readonly number[], after: readonly number[]) => void;
@@ -201,8 +199,10 @@ export const selection = (
   offering: (available: boolean) => void,
   /** The reader finished a selection, or it is gone. */
   selecting: () => void,
-  /** The hunk whose edge is under the pointer. */
-  hunkAt: (event: MouseEvent) => Promise<Hunk | undefined> | undefined,
+  /** Reads the hunk whose edge is under the pointer. */
+  edgeAt: (event: MouseEvent) => (() => Promise<Hunk | undefined>) | undefined,
+  /** Nothing in the diff is picked any longer, also when nothing was selected. */
+  cleared: () => void,
 ): Selection => {
   let selected: SelectionState | undefined;
   let offered = false;
@@ -283,6 +283,7 @@ export const selection = (
   const clear = () => {
     picking.clear();
     deselect();
+    cleared();
   };
 
   const finishSelecting = () => {
@@ -326,7 +327,7 @@ export const selection = (
     finishSelecting();
   };
 
-  const pickHunk = (reading: Promise<Hunk | undefined>, replaced: readonly Pick[]) => {
+  const pickHunk = (reading: Promise<Hunk | undefined>) => {
     picking.add(reading);
 
     const finish = (hunk?: Hunk) => {
@@ -336,7 +337,7 @@ export const selection = (
 
       const isHere = hunk?.kind === 'blocks' || hunk?.ranges.every(isShown);
 
-      if (!hunk || isHere !== true || isOnlyPick(replaced, hunk, pages())) {
+      if (!hunk || isHere !== true) {
         return;
       }
 
@@ -472,7 +473,7 @@ export const selection = (
     }
 
     if (hunk) {
-      pickHunk(hunk, replaced);
+      pickHunk(hunk);
     } else if (line) {
       pressLine(event, adds, line, before, replaced);
     } else {
@@ -486,9 +487,18 @@ export const selection = (
   };
 
   const pressAt = (event: MouseEvent) => {
-    const line = numberAt(event) ?? besideEmpty(event);
-    const hunk = event.shiftKey ? undefined : hunkAt(event);
+    const edge = event.shiftKey ? undefined : edgeAt(event);
     const adds = onMac ? event.metaKey : event.ctrlKey;
+
+    // The click only goes to that change.
+    if (edge && !adds) {
+      clear();
+
+      return true;
+    }
+
+    const line = numberAt(event) ?? besideEmpty(event);
+    const hunk = edge?.();
     const isMissed = adds && !(line ?? hunk) && selected?.kind === 'whole';
 
     // A click that just misses a number must not cost the reader all the lines picked so far.
@@ -753,12 +763,6 @@ export const selection = (
 
   const isPicking = () => picking.size > 0;
 
-  const select = (hunk: Hunk) => {
-    if (hunk.kind === 'blocks' || hunk.ranges.every(isShown)) {
-      showPicks([hunk]);
-    }
-  };
-
   const lines = stretching({
     node,
     pages,
@@ -773,7 +777,6 @@ export const selection = (
   return {
     paint,
     light,
-    select,
     ...lines,
     selectIn,
     isPicking,

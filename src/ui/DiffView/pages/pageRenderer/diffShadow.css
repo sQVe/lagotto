@@ -146,7 +146,7 @@
   cursor: pointer;
 }
 
-/* What a click on the line number or the colored edge selects. */
+/* What a click on the line number selects, or on the colored edge goes to. */
 [data-lit]:not([data-selected]) {
   --diffs-line-bg: var(--color-surface-inset);
 }

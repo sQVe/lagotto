@@ -1,6 +1,7 @@
 import type { Block } from './layout/reviewLayout.ts';
 import type { CurrentStop } from './partMarks/currentStop.ts';
 import type { PartMarks } from './partMarks/partMarks.ts';
+import type { SelectedButtons } from './partMarks/selectedButtons.ts';
 import type { Scroller } from './scroll/scroller.ts';
 import type { CodeRange } from './selection/codeRange.ts';
 import { watchEscape } from './selection/escapeKey.ts';
@@ -23,6 +24,7 @@ interface Context {
   readonly scroller: Pick<Scroller, 'seek' | 'viewHeight'>;
   readonly reading: Pick<CurrentStop, 'here'>;
   readonly marks: Pick<PartMarks, 'hunkOf'>;
+  readonly buttons: Pick<SelectedButtons, 'leave'>;
   readonly escaped: () => void;
 }
 
