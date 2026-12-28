@@ -31,7 +31,7 @@ const saveComment = (text: string) => SaveComments.make({ comments: [{ ...commen
 const removed = (ids: string[]) =>
   ReviewMessage.SavedComments({ saved: ids.map((id) => ({ id, target: id, text: null })) });
 
-const [{ ctrl = false, meta = false } = {}] = hotkey(commands.undoDelete, undefined);
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.undo, undefined);
 
 const button = (name: string) => HtmlLocator.role('button', { name });
 
@@ -400,8 +400,9 @@ it.effect('offers neither undo key after a refused delete', () =>
     scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
     scene.resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
     scene.expect(button('Undo')).toBeAbsent();
-    scene.fireDocument('keydown', { key: 'u' }).expectIgnored();
-    scene.fireDocument('keydown', { key: 'z', ctrl, meta }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'u' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'z', ctrl, meta }).expectHandled();
+    scene.expect(Locator.text('Nothing to take back')).toExist();
     scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
   }),
 );

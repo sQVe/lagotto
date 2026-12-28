@@ -52,8 +52,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   fileComment: 'whole file, file note, feedback',
   comment:
     'note, annotate, remark, write feedback, add comment, review comment, leave note, message, ask question, reply',
-  undoDelete:
-    'undo delete, restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
+  redo: 'again, repeat, restore',
+  undo: 'undo delete, restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
   load: 'reload, refresh, update, sync, fetch latest, new edits, newer files, read again, out of date, stale',

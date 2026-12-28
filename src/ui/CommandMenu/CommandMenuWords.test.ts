@@ -30,7 +30,8 @@ const props = {
   undoable: false,
   returnable: 1,
   deletable: 3,
-  restorable: true,
+  undo: '1 comment deleted',
+  redo: '',
   movedDiff: false,
   comparable: true,
   files: [{ path: 'src/ui/button.ts', status: 'M' }],
@@ -142,7 +143,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['move to the next changed file', ['Next file']],
   ['remove all my feedback', ['Delete all comments']],
   ['clear the comments', ['Delete all comments']],
-  ['bring back the deleted comment', ['Undo deleting a comment']],
+  ['bring back the deleted comment', ['Undo']],
   ['copy the current branch', ['Copy branch name']],
   ['refresh the review', ['Load changes']],
   ['switch sytax highlighting colors', ['Syntax theme']],
@@ -183,8 +184,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     ['comment', 'Comment on change or selected lines'],
     ['comment on file', 'Comment on file'],
     ['comment on whole review', 'Comment on whole review'],
-    ['undo delete', 'Undo deleting a comment'],
-    ['undo delete comment', 'Undo deleting a comment'],
+    ['undo delete', 'Undo'],
+    ['undo delete comment', 'Undo'],
     ['prefrences', 'Settings'],
     ['preferrences', 'Settings'],
     ['prefarences', 'Settings'],
@@ -248,7 +249,6 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
         'Compare with another branch…',
         'Clear the rest',
         'Syntax theme',
-        'Undo Clear the rest',
       ]);
 
       expect(yield* listFor('to be')).toEqual([]);

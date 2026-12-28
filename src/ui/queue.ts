@@ -153,17 +153,6 @@ export const clearFiles = <M extends Viewing>(
   return withUnsaved({ ...model, cleared }, []);
 };
 
-/** Puts files that were cleared back in Files. */
-export const undoClear = <M extends Viewing>(
-  model: M,
-  indices: readonly number[],
-): { model: M; marks: Turned<M>['marks'] } => {
-  const removed = new Set(indices);
-  const cleared = model.cleared.filter(({ index }) => !removed.has(index));
-
-  return withUnsaved({ ...model, cleared }, []);
-};
-
 /** Where the files of a section in the sidebar are. */
 export const placeOf = (section: string): Place => {
   if (section === 'Queue') {

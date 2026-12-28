@@ -37,7 +37,7 @@ export const markingUpdates = {
     const to = onward(model, index, aside, below ?? index);
     const { moved, searches } = goAfter(model, turned, { act: 'pick', from: index, to });
 
-    const { saving, save } = saveChanges(moved, marks);
+    const { saving, save } = saveChanges(model, moved, marks);
 
     return context.set(saving).run(...searches, save);
   }),
@@ -55,7 +55,7 @@ export const markingUpdates = {
     const to = next ?? index;
     const { moved, searches } = goAfter(model, turned, { act, from: index, to });
 
-    const { saving, save } = saveChanges(moved, marks);
+    const { saving, save } = saveChanges(model, moved, marks);
 
     return context.set(saving).run(...searches, save);
   }),
@@ -88,7 +88,7 @@ export const markingUpdates = {
       if (go && done.length > 0) {
         const held = finishedIn(model).filter((index) => turned.viewed.includes(index));
         const finishing = { files: Array.from(new Set([...held, ...done])), next };
-        const { saving, save } = saveChanges({ ...turned, finishing }, marks, begun);
+        const { saving, save } = saveChanges(model, { ...turned, finishing }, marks, begun);
 
         return context.set(saving).run(save);
       }
@@ -96,7 +96,7 @@ export const markingUpdates = {
       const to = onward(model, from, aside, next);
       const { moved, searches } = goAfter(model, turned, { act, from, to });
 
-      const { saving, save } = saveChanges(moved, marks, begun);
+      const { saving, save } = saveChanges(model, moved, marks, begun);
 
       return context.set(saving).run(...searches, save);
     },

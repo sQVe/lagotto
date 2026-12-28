@@ -285,7 +285,7 @@ it.effect('a comment whose file is gone moves nothing, and can be deleted and br
     story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     expect(story.model).toMatchObject({ comments: [comment] });
 
-    story.send(ReviewMessage.PressedUndoDelete()).resolve(SaveComments, saved);
+    story.send(ReviewMessage.PickedUndo()).resolve(SaveComments, saved);
     expect(story.model).toMatchObject({ comments: [comment, gone] });
   }),
 );

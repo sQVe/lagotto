@@ -23,6 +23,7 @@ import {
   viewAtFirst,
 } from '../opening.ts';
 import { choicesFor } from '../projectChoices.ts';
+import { historyAfter } from './historyAfter.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
   path +
@@ -311,7 +312,8 @@ export const showNewer = (
     updated: findUpdated(model, review, files, marks, same),
     replaced: stillReplaced(model, files, marks, same),
     undoable: [],
-    queueBefore: [],
+    reading: undefined,
+    ...historyAfter(model, same, marks, files),
     unsavedMarks: [],
     unsavedPlaces: [],
     unsavedWaited: [],

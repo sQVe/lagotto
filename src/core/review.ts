@@ -187,7 +187,20 @@ export const Placed = Schema.Struct({
   waited: Schema.optionalKey(Schema.Boolean),
 });
 
+export const PreviousMarks = Schema.Struct({
+  id: Schema.String,
+  files: Schema.Array(Schema.Int),
+  edits: Schema.optionalKey(Schema.Array(Schema.Int)),
+});
+
+/** Old and new numbers of matching changes, negative on the removed side. */
+const Carried = Schema.Array(
+  Schema.Struct({ index: Schema.Int, lines: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])) }),
+);
+
 export const Marks = Schema.Struct({
+  carried: Schema.optionalKey(Carried),
+  fromEdits: Schema.optionalKey(Carried),
   viewed: Schema.Array(Schema.Int),
   parts: Schema.Array(Part),
   /** Files that changed after they were viewed. */
@@ -594,14 +607,18 @@ export class Reviews extends RpcGroup.make(
    * base, it is the one last chosen for the branch.
    */
   Rpc.make('readReview', {
-    payload: { folder: Schema.optionalKey(Schema.String), base: Schema.optionalKey(PickedBase) },
+    payload: {
+      folder: Schema.optionalKey(Schema.String),
+      base: Schema.optionalKey(PickedBase),
+      previous: Schema.optionalKey(PreviousMarks),
+    },
     success: OpenedReview,
     error: Schema.Union([ReviewError, NothingOpen]),
   }),
   Rpc.make('findOpened', { success: OpenedLast }),
   /** Shows a review that another connection has loaded, without loading again. */
   Rpc.make('showLoaded', {
-    payload: { id: Schema.String, view: View },
+    payload: { id: Schema.String, view: View, previous: Schema.optionalKey(PreviousMarks) },
     success: OpenedReview,
     error: ReviewError,
   }),

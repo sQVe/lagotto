@@ -40,6 +40,10 @@ The host adds a mark to what is saved, and says itself when a file is complete, 
 window can have changed the marks since. Each file keeps the time when its review was opened. A
 window opened earlier adds its marks to the later diff instead of replacing it.
 
+Keep one history per open review. Undo and redo change only the marks that a step changed, so
+earlier marks stay. Match those lines across loads as for saved marks. A new step after undo
+replaces the steps that could be redone.
+
 Marks belong to lines, not to changes. A change can split or join with another when lines are added,
 or when the layout or the whitespace shown is different. A rendered document does not show every
 changed line, such as one in a comment. Only a mark on the whole file covers those.

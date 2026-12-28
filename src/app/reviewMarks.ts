@@ -4,10 +4,10 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import type { ChangedLines } from '../core/changedLines.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
-import type { Cleared, Part, Queued } from '../core/review.ts';
+import type { Cleared, Part, Queued, PreviousMarks } from '../core/review.ts';
 import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
 import type { ClearedFile, MarkedFile, RenamedFile } from '../core/viewed/queue.ts';
-import { followRenames, readViewed } from '../core/viewed/viewed.ts';
+import { carryLines, followRenames, readViewed } from '../core/viewed/viewed.ts';
 import type { ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 import type { OpenReview } from './loadedReviews.ts';
 
@@ -131,4 +131,88 @@ export const compareMarks: (
   }
 
   return { marks, isComplete };
+});
+
+/** Only files touched by a step need their earlier diff, while its snapshot is still open. */
+const carryMarks = Effect.fn('carryMarks')(function* (
+  before: OpenReview,
+  after: OpenReview,
+  indices: readonly number[],
+) {
+  const current = new Map(after.files.map((file, index) => [keyOf(markedFile(file)), index]));
+  const renamed = new Map(after.files.map((file, index) => [file.from, index]));
+  const carried = [];
+
+  for (const index of indices) {
+    const file = before.files[index];
+
+    if (!file) {
+      continue;
+    }
+
+    const next = current.get(keyOf(markedFile(file))) ?? renamed.get(file.path);
+
+    if (next === undefined) {
+      continue;
+    }
+
+    if (file.version !== undefined && file.version === after.files[next]?.version) {
+      continue;
+    }
+
+    const pair = yield* Effect.option(
+      Effect.all([before.readChanges(index), after.readChanges(next)]),
+    );
+
+    if (Option.isNone(pair)) {
+      continue;
+    }
+
+    const [old, now] = pair.value;
+
+    const lines = carryLines(old, now).flatMap((place, i) => {
+      const from = place === undefined ? undefined : old.places[place];
+      const to = now.places[i];
+
+      return from === undefined || to === undefined ? [] : [[from, to] as const];
+    });
+
+    carried.push({ index, lines });
+  }
+
+  return carried;
+});
+
+export const matchSteps = Effect.fn('matchSteps')(function* (
+  sessions: Iterable<{
+    readonly loaded: { readonly id: string; readonly review: OpenReview };
+    readonly review: OpenReview;
+    readonly since?: unknown;
+  }>,
+  next: OpenReview,
+  previous: typeof PreviousMarks.Type | undefined,
+  edits: boolean,
+) {
+  if (!previous) {
+    return {};
+  }
+
+  const old = Array.from(sessions).find((session) => {
+    const suitable = previous.edits === undefined || session.since !== undefined;
+
+    return session.loaded.id === previous.id && suitable;
+  });
+
+  if (!old) {
+    return {};
+  }
+
+  if (edits) {
+    return { carried: yield* carryMarks(old.review, next, previous.edits ?? []) };
+  }
+
+  const carried = yield* carryMarks(old.loaded.review, next, previous.files);
+  const fromEdits = yield* carryMarks(old.review, old.loaded.review, previous.edits ?? []);
+
+  return { carried, fromEdits };
 });

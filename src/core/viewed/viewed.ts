@@ -146,7 +146,10 @@ const splitLines = ({ lines, extra = 0 }: DiffLines) => {
  * Finds each line of a later diff in an earlier one, or nothing when that is not certain. The lines
  * of each kind are only looked for among their own, because one kind can come without the other.
  */
-const carryLines = (before: DiffLines, after: DiffLines): readonly (number | undefined)[] => {
+export const carryLines = (
+  before: DiffLines,
+  after: DiffLines,
+): readonly (number | undefined)[] => {
   const from = splitLines(before);
   const to = splitLines(after);
   const others = carryOver(from.others, to.others);

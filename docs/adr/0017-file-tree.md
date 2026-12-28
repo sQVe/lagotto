@@ -61,8 +61,9 @@ as not read, apart from the viewed ones, because a mark on something nobody read
 Clearing leaves files that are viewed in part and files that a filter leaves out, since the reader
 does not see that they would go. It also leaves selected files, because the rest is what the reader
 did not pick. A cleared file that changes goes back to Files and says why, because nobody chose to
-read it. Clearing can be undone until the reader does something else, and after that the button on
-Done puts every file back that nobody read.
+read it. Clearing and moving files are steps in the same history as marks and deleted comments, so a
+second mistake does not cost the reader the chance to undo the first. The button on Done puts every
+file back that nobody read.
 
 The hotkeys act on what has the outline, because a reader looks there first. Arrows in the tree
 therefore go to the file, and on a folder the keys move all its files. A click on a folder gives it

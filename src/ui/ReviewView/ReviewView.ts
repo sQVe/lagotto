@@ -23,7 +23,6 @@ import {
   reloadKey,
   twoLetters,
   searchSlash,
-  undoLetter,
 } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { silenceLetters } from '../DiffView/letterKeys.ts';
@@ -99,6 +98,8 @@ import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping/stepping.ts';
 import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching/switching.ts';
+import { describeStep } from './updates/undoing/steps.ts';
+import { historyKeys, undoingUpdates } from './updates/undoing/undoing.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
 import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
@@ -168,6 +169,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...showingUpdates,
     ...markingUpdates,
     ...sortingUpdates,
+    ...undoingUpdates,
     ...commentingUpdates,
     ...copyingUpdates,
     ...choosingUpdates,
@@ -624,7 +626,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           undoable: model.undoable.length > 0,
           returnable: unread.length,
           deletable: model.comments.length,
-          restorable: model.deletedComments.length > 0,
+          undo: describeStep(model, model.past.at(-1)),
+          redo: describeStep(model, model.future.at(-1)),
           movedDiff: stepBehind(model.beside) !== undefined,
           comparable: hasSince(model),
           files: review.files,
@@ -665,14 +668,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     }
 
     const { open } = model.settings;
-    const canUndo = model.deletedComments.length > 0;
-
-    // A text field undoes its own changes.
-    const undo = canUndo
-      ? [commands.undoDelete, undoLetter].flatMap((command) =>
-          hotkey(command, ReviewMessage.PressedUndoDelete(), { whileTyping: false }),
-        )
-      : [];
 
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
@@ -760,7 +755,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.comment, ReviewMessage.PressedComment()),
           ...hotkey(commands.copyPlace, ReviewMessage.PressedCopyPlace()),
           ...hotkey(commands.copyComments, ReviewMessage.PressedCopyComments()),
-          ...undo,
+          ...historyKeys,
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.queue, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),

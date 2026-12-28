@@ -110,7 +110,7 @@ export const drawAlerts = (
       : h.p.key(told).class('alert', 'calm').attr('role', 'status').children(told);
 
   const deleted = drawDeleted(h, justDeleted, {
-    undo: ReviewMessage.PressedUndoDelete(),
+    undo: ReviewMessage.PickedUndo(),
     close: ReviewMessage.ClosedDeleted(),
   });
 

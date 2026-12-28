@@ -104,8 +104,8 @@ export const CommandMenu = Html.component({
     returnable: Schema.Int,
     /** How many comments there are to delete. */
     deletable: Schema.Int,
-    /** Whether a deleted comment can come back. */
-    restorable: Schema.Boolean,
+    undo: Schema.String,
+    redo: Schema.String,
     /** Whether something beside the diff moved it, which can be undone. */
     movedDiff: Schema.Boolean,
     /** Whether there are edits since an earlier load to show alone. */
@@ -490,7 +490,8 @@ export const CommandMenu = Html.component({
       comment: runHotkey('comment', icons.comment),
       reviewComment: runHotkey('reviewComment', icons.comment, false),
       fileComment: runHotkey('fileComment', icons.comment),
-      undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
+      undo: { ...runHotkey('undo', icons.undo, !h.props.undo), note: h.props.undo },
+      redo: { ...runHotkey('redo', icons.next, !h.props.redo), note: h.props.redo },
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       load: runHotkey('load', icons.reload, false),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
@@ -714,7 +715,7 @@ export const CommandMenu = Html.component({
         return start;
       }
 
-      const idle = [showAll, showOnly, markFile, moveFile, undoClear, putBack].filter(
+      const idle = [showAll, showOnly, markFile, moveFile, putBack].filter(
         ({ disabled }) => disabled,
       );
 
@@ -736,7 +737,7 @@ export const CommandMenu = Html.component({
         changeSidebar,
         ...(hasFile ? [markFile, moveFile, putOffFile] : []),
         clearRest,
-        ...whenUsable(undoClear),
+
         ...whenUsable(putBack),
         ...foldFiles,
         ...foldFolders,

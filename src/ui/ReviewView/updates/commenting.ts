@@ -1,13 +1,14 @@
 import { HtmlCommand } from 'effect/ui/html';
 
 import type { ShownComment } from '../../../core/review.ts';
-import { changeComment, dropComments, failSave, finishSave, undoDelete } from '../../comments.ts';
+import { changeComment, dropComments, failSave, finishSave } from '../../comments.ts';
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { moveTo, goInto, stayPlaced } from '../moving.ts';
 import { saveComments, searchesAfter } from '../sending.ts';
 import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
+import { readingLine, recordStep } from './undoing/steps.ts';
 
 type Shown = typeof ShownComment.Type;
 
@@ -32,8 +33,22 @@ const drop = (before: Ready, comments: readonly Shown[]) => {
   const count = countDeleted(model) - countDeleted(before);
   const notice = count > 0 ? [WaitForDeleted.make({})] : [];
 
+  const deleted = model.deletedComments.at(-1)?.comments.map((comment) => comment.id) ?? [];
+
+  const recorded =
+    count === 0
+      ? model
+      : recordStep(model, {
+          at: before.selected,
+          line: readingLine(before),
+          deleted,
+          files: [],
+          before: [],
+          after: [],
+        });
+
   return {
-    model: { ...model, justDeleted: before.justDeleted + count },
+    model: { ...recorded, justDeleted: before.justDeleted + count },
     run: [...saving, ...notice],
   };
 };
@@ -138,19 +153,6 @@ export const commentingUpdates = {
 
     return context.set(model).run(...run);
   }),
-  PressedUndoDelete: ReviewDefinition.update('PressedUndoDelete', (context) => {
-    if (context.model.state !== 'ready') {
-      return context.model;
-    }
-
-    const { model, saving } = saveComments(undoDelete(context.model));
-    const count = countDeleted(context.model) - countDeleted(model);
-    const justDeleted = Math.max(0, model.justDeleted - count);
-    // The button is gone then.
-    const focus = model.justDeleted > 0 && justDeleted === 0 ? [FocusDiff.make({})] : [];
-
-    return context.set({ ...model, justDeleted }).run(...saving, ...focus);
-  }),
   ClosedDeleted: ReviewDefinition.update('ClosedDeleted', (context) =>
     context.model.state === 'ready'
       ? context.set({ ...context.model, justDeleted: 0 }).run(FocusDiff.make({}))
@@ -168,7 +170,23 @@ export const commentingUpdates = {
 
     const removed = countDeleted(context.model) - countDeleted(model);
     const justDeleted = Math.max(0, model.justDeleted - removed);
-    const next = afterSave({ ...model, justDeleted });
+    const ids = saved.filter((one) => one.refused).map((one) => one.id);
+    const refused = new Set(ids);
+
+    const past =
+      removed === 0
+        ? model.past
+        : model.past.flatMap((step) => {
+            if (step.deleted.length === 0) {
+              return [step];
+            }
+
+            const deleted = step.deleted.filter((id) => !refused.has(id));
+
+            return deleted.length > 0 ? [{ ...step, deleted }] : [];
+          });
+
+    const next = afterSave({ ...model, past, justDeleted });
 
     return context.set(next.model).run(...saving, ...next.run);
   }),

@@ -30,9 +30,16 @@ const start = Effect.gen(function* () {
   story.resolve(ReadReview, loaded);
 
   /** Answers the last load with a review of a worktree. */
-  const answer = (version: number, folder: string, branch: string, leaves?: true) =>
+  const answer = (version: number, folder: string, branch: string, leaves?: true, marked = false) =>
     story
-      .expectExact(ReadAgain.make({ version, folder, ...(leaves && { leaves }) }))
+      .expectExact(
+        ReadAgain.make({
+          version,
+          folder,
+          ...(leaves && { leaves }),
+          ...(marked ? { previous: { id: 'loaded', files: [0] } } : {}),
+        }),
+      )
       .resolve(
         ReadAgain,
         ReviewMessage.LoadedAgain({
@@ -474,7 +481,7 @@ describe('another branch', () => {
       story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'It is gone.' }));
 
       story.send(ReviewMessage.RequestedLoad());
-      answer(3, '/work/topic', 'topic');
+      answer(3, '/work/topic', 'topic', undefined, true);
       expect(story.model).toMatchObject({ baseNotice: undefined });
     }),
   );
@@ -490,7 +497,7 @@ describe('another branch', () => {
       story.resolve(SaveMarks, failed);
       story.send(ReviewMessage.ClosedLoadProblem()).send(ReviewMessage.RequestedLoad());
       story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: marked }));
-      answer(1, '/work/topic', 'topic');
+      answer(1, '/work/topic', 'topic', undefined, true);
     }),
   );
 

@@ -34,7 +34,8 @@ const props = {
   undoable: false,
   returnable: 0,
   deletable: 0,
-  restorable: false,
+  undo: '',
+  redo: '',
   movedDiff: false,
   comparable: true,
   files: [
@@ -710,8 +711,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(12);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(12);
+      yield* play.expect(symbols).toHaveCount(13);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(13);
     }),
   );
 

@@ -7,6 +7,7 @@ import {
   FileLine,
   NameAt,
   pageBatchLimit,
+  PreviousMarks,
   PickedBase,
   NothingOpen,
   ReadingPlace,
@@ -103,7 +104,11 @@ const askSince = Effect.fn('askSince')(function* (client: Client) {
 
 const readNow = Effect.fn('readNow')(function* (
   client: Client,
-  asked: { readonly folder: string; readonly base?: typeof PickedBase.Type },
+  asked: {
+    readonly folder: string;
+    readonly base?: typeof PickedBase.Type;
+    readonly previous?: typeof PreviousMarks.Type;
+  },
 ) {
   const opened = yield* client.readReview(asked);
 
@@ -121,8 +126,12 @@ export const readWithEdits = Effect.fn('readWithEdits')(function* (
   { branch, base }: typeof EditsOf.Type,
   asked: Parameters<typeof readNow>[1],
 ) {
+  const previous = asked.previous?.edits ? { previous: asked.previous } : {};
+
   const openView = (id: string, view: 'since' | 'whole') =>
-    open(version, (client) => Effect.timeout(client.showLoaded({ id, view }), '30 seconds'));
+    open(version, (client) =>
+      Effect.timeout(client.showLoaded({ id, view, ...previous }), '30 seconds'),
+    );
 
   // A connection holds one view, and the review is there for as long as one of them shows it.
   return yield* apart(
@@ -163,6 +172,7 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     version: Schema.Int,
     folder: Schema.String,
     base: Schema.optionalKey(PickedBase),
+    previous: Schema.optionalKey(PreviousMarks),
     /** Whether the reader asked for another review, so that a new comment without text can go. */
     leaves: Schema.optionalKey(Schema.Literal(true)),
     editsOf: Schema.optionalKey(EditsOf),
@@ -258,7 +268,12 @@ export class FindBranches extends Command.Service<FindBranches>()('lagotto/ui/Fi
 
 /** Shows what is loaded in another view, while the one on screen stays in use. */
 export class ShowLoaded extends Command.Service<ShowLoaded>()('lagotto/ui/ShowLoaded', {
-  args: { version: Schema.Int, id: Schema.String, view: Schema.Literals(['since', 'whole']) },
+  args: {
+    version: Schema.Int,
+    id: Schema.String,
+    view: Schema.Literals(['since', 'whole']),
+    previous: Schema.optionalKey(PreviousMarks),
+  },
   success: ReviewMessage,
   mode: 'switch',
 }) {
@@ -266,11 +281,9 @@ export class ShowLoaded extends Command.Service<ShowLoaded>()('lagotto/ui/ShowLo
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return ({ version, id, view }) =>
+      return ({ version, ...asked }) =>
         connections
-          .open(version, (client) =>
-            client.showLoaded({ id, view }).pipe(Effect.timeout('30 seconds')),
-          )
+          .open(version, (client) => client.showLoaded(asked).pipe(Effect.timeout('30 seconds')))
           .pipe(
             Effect.tap(() => waitForComment),
             Effect.match({

@@ -25,6 +25,7 @@ import type {
   FileLine,
   LinesComment,
   Mark,
+  PreviousMarks,
   PickedBase,
   Placed,
   ShownComment,
@@ -39,7 +40,7 @@ import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
 import { openedLast } from './openedLast.ts';
 import { openings } from './openings.ts';
-import { compareMarks, markedFile, readQueue, renamedFiles } from './reviewMarks.ts';
+import { matchSteps, compareMarks, markedFile, readQueue, renamedFiles } from './reviewMarks.ts';
 import { openSinceView } from './since/view.ts';
 import type { SinceView } from './since/view.ts';
 
@@ -544,6 +545,7 @@ export const host = Effect.fn('host')(function* (
     view: 'whole' | 'since',
     /** Only for a review that is read. Another view of a loaded one opens nothing. */
     saveBaseOf?: ReturnType<typeof askFor>['save'],
+    previous?: typeof PreviousMarks.Type,
   ) => {
     const gate = reloads.get(client) ?? Semaphore.makeUnsafe(1);
 
@@ -610,13 +612,24 @@ export const host = Effect.fn('host')(function* (
         ]),
       };
 
+      const history = yield* matchSteps(
+        sessions.values(),
+        session.review,
+        previous,
+        view === 'since',
+      );
+
       const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
       const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
 
       return {
         review,
         // Marks and base share a file, so why it cannot be read says more than why it is not saved.
-        marks: { ...(problem === undefined ? {} : { problem }), ...marks },
+        marks: {
+          ...(problem === undefined ? {} : { problem }),
+          ...marks,
+          ...history,
+        },
         comments: commented,
         ...(place && { place }),
       };
@@ -650,15 +663,16 @@ export const host = Effect.fn('host')(function* (
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
     findOpened: () => openedLast({ opening, visits, home: folders.home }),
-    readReview: ({ folder, base: picked }, { client }) => {
+    readReview: ({ folder, base: picked, previous }, { client }) => {
       const { ask, save } = askFor(picked);
 
       const reading =
         folder === undefined ? opening.openLast(ask) : opening.openFolder(folder, ask);
 
-      return open(client.id, reviews.load(reading), 'whole', save);
+      return open(client.id, reviews.load(reading), 'whole', save, previous);
     },
-    showLoaded: ({ id, view }, { client }) => open(client.id, reviews.share(id), view),
+    showLoaded: ({ id, view, previous }, { client }) =>
+      open(client.id, reviews.share(id), view, undefined, previous),
     findSince: (_, { client }) =>
       Effect.map(sessions.get(client.id)?.loaded.comparison ?? reviewGone, (found) =>
         found

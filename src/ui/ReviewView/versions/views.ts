@@ -8,6 +8,7 @@ import { keyOf, sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
 import { nameKind } from '../opening.ts';
+import { historyAfter, withWholeQueue } from './historyAfter.ts';
 import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
@@ -42,6 +43,9 @@ const leaveWhole = (
   arrived: Struct.pick(next, ['selected', 'selection', 'pinned']),
   ...(now(model.selected) === undefined ? { left: model.selected } : {}),
   ...Struct.pick(model, [
+    'queue',
+    'past',
+    'future',
     'selection',
     'anchor',
     'pinned',
@@ -131,7 +135,7 @@ const compareWhole = (
 };
 
 /** Goes on from the whole review as the reader left it, with what they did since. */
-const returnToWhole = (model: Ready): Ready => {
+const returnToWhole = (model: Ready, fromEdits?: Newer['marks']['fromEdits']): Ready => {
   if (!model.whole) {
     return model;
   }
@@ -140,6 +144,10 @@ const returnToWhole = (model: Ready): Ready => {
   const same = sameFiles(model.review.files, files);
   const before = sameFiles(files, model.review.files);
   const stillUpdated = new Set(model.updated);
+  const matches = fromEdits ? { carried: fromEdits } : {};
+  const mapped = historyAfter(model, same, matches, files);
+  const recent = withWholeQueue(left.queue, mapped);
+  const newSteps = model.past.length > 0 || model.future.length > 0;
 
   const move = (comment: typeof ShownComment.Type) =>
     comment.kind === 'review' ? comment : { ...comment, index: same.now(comment.index) ?? noFile };
@@ -147,6 +155,8 @@ const returnToWhole = (model: Ready): Ready => {
   return {
     ...model,
     ...left,
+    past: [...left.past, ...recent.past],
+    future: newSteps ? recent.future : left.future,
     ...pickInWhole(model, model.whole),
     // What the reader went to among the edits is not news here either.
     updated: updated.filter((index) => {
@@ -237,7 +247,7 @@ const stayAmongEdits = (
   newer: Newer,
   { found, ...shown }: NonNullable<Newer['edits']>,
 ): Ready => {
-  const before = returnToWhole(model);
+  const before = returnToWhole({ ...model, past: [], future: [] });
   const left = fileLeft(model);
   const kinds = kindsInEither(model, newer.review, shown.review);
   const load = { ...model.load, view: 'since' as const };
@@ -285,7 +295,7 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
       return stayAmongEdits(model, newer, newer.edits);
     }
 
-    const before = returnToWhole(model);
+    const before = returnToWhole(model, newer.marks.fromEdits);
     const next = showNewer(before, newer);
 
     return {
@@ -298,8 +308,8 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
     };
   }
 
-  const left = returnToWhole(model);
-  const from = view === 'since' ? { ...left, replaced: [] } : left;
+  const left = returnToWhole(model, newer.marks.fromEdits);
+  const from = view === 'since' ? { ...left, replaced: [], past: [], future: [] } : left;
   const newest = showNewer(from, newer);
   const same = sameFiles(model.review.files, newer.review.files);
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { Cleared, Mark, Part } from '../core/review.ts';
-import { clearFiles, moveFiles, placesOf, putOff, turnReview, undoClear } from './queue.ts';
+import { clearFiles, moveFiles, placesOf, putOff, turnReview } from './queue.ts';
 import { turnViewed } from './viewed.ts';
 
 const waiting = (...indices: number[]) => indices.map((index) => ({ index, off: false }));
@@ -109,7 +109,7 @@ test('cleared files are saved as such, and undo puts them back', () => {
     { index: 4, place: 'files' },
   ]);
 
-  const undone = undoClear(model, [3]).model;
+  const undone = moveFiles(model, [3], { to: 'files' }).model;
 
   expect(placesOf(undone, [3], { otherwise: 'uncleared' })).toEqual([
     { index: 3, place: 'uncleared' },

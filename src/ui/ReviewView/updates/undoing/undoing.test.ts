@@ -1,0 +1,103 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
+
+import { loaded, marks, move, review } from '../../../../../tests/reviewStories.ts';
+import { linesFrom } from '../../../../core/lineRanges.ts';
+import { ReviewMessage } from '../../definition.ts';
+import { ReadAgain, ReadReview, SaveMarks, UseVersion } from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
+
+const undo = ReviewMessage.PickedUndo();
+const redo = ReviewMessage.PickedRedo();
+const used = ReviewMessage.UsedVersion();
+
+const mark = (...numbers: number[]) =>
+  ReviewMessage.MarkedLines({
+    picked: [{ index: 0, lines: linesFrom([], numbers) }],
+    viewed: true,
+    go: false,
+  });
+
+const start = Effect.gen(function* () {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+
+  const files = review.files.map((file) =>
+    Object.assign({}, file, { additions: 5, deletions: 0, version: 'old' }),
+  );
+
+  story.resolve(
+    ReadReview,
+    ReviewMessage.LoadedReview({ ...loaded, review: { ...review, files } }),
+  );
+
+  return story;
+});
+
+it.effect('undo removes just the overlap’s new lines and a new step ends redo', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, mark(1, 2));
+    move(story, mark(2, 3, 4));
+
+    const sent = {
+      marks: [{ index: 0, lines: linesFrom([], [3, 4]), quiet: false, viewed: false }],
+    };
+
+    story
+      .send(undo)
+      .expectExact(SaveMarks.make(sent))
+      .resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+
+    expect(story.model).toMatchObject({ parts: [{ lines: linesFrom([], [1, 2]), left: 3 }] });
+    move(story, ReviewMessage.ToggledReview({ index: 1 }));
+    story.send(redo);
+    expect(story.model).toMatchObject({ future: [], told: 'Nothing to redo', waiting: [1] });
+  }),
+);
+
+it.effect('undo puts a cleared file back in Done after a partial mark', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, ReviewMessage.MovedFiles({ files: [0], to: 'done' }));
+    move(story, mark(2));
+    move(story, undo);
+    expect(story.model).toMatchObject({ cleared: [{ index: 0, changed: false }], parts: [] });
+  }),
+);
+
+it.effect('undo and redo follow surviving lines past a reload and skip a lost step', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    move(story, mark(1, 2, 3));
+    move(story, mark(4));
+
+    const files = review.files
+      .map((file) => Object.assign({}, file, { additions: 5, deletions: 0, version: 'new' }))
+      .toReversed();
+
+    const carried = [{ index: 0, lines: [[1, 2] as const, [3, 5] as const] }];
+    const parts = [{ index: 1, lines: linesFrom([], [1, 2, 5]), left: 2 }];
+
+    const again = ReviewMessage.LoadedAgain({
+      version: 1,
+      review: { ...review, files },
+      marks: { ...marks, carried, parts },
+      comments: { shown: [] },
+    });
+
+    story.send(ReviewMessage.RequestedLoad()).resolve(ReadAgain, again).resolve(UseVersion, used);
+    move(story, undo);
+
+    expect(story.model).toMatchObject({
+      parts: [{ index: 1, lines: linesFrom([], [1]), left: 4 }],
+      past: [],
+      selected: 1,
+      told: 'Undid: 2 of 3 lines viewed in one.ts',
+    });
+
+    move(story, redo);
+    expect(story.model).toMatchObject({ parts });
+  }),
+);

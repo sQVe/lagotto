@@ -706,3 +706,76 @@ it.effect('gives no file the marked lines of another one after the edits', () =>
     story.resolve(SaveMarks, saved);
   }),
 );
+
+it.effect('moves and undoes the same files on both sides of a change of view', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const saved = ReviewMessage.SavedMarks({ marks: [] });
+    story.send(ReviewMessage.ToggledReview({ index: 1 })).resolve(SaveMarks, saved);
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    story.send(ReviewMessage.ToggledReview({ index: 0 })).resolve(SaveMarks, saved);
+
+    const queue = [
+      { index: 1, off: false },
+      { index: 2, off: false },
+    ];
+
+    story
+      .send(pressed)
+      .resolve(ShowLoaded, shown(2, reviewOf(all), { ...marks, queue }))
+      .resolve(UseVersion, used);
+
+    story.send(ReviewMessage.PickedUndo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ waiting: [1] });
+    story.send(ReviewMessage.PickedUndo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ waiting: [] });
+    story.send(ReviewMessage.PickedRedo()).resolve(SaveMarks, saved);
+    story.send(ReviewMessage.PickedRedo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ queue });
+  }),
+);
+
+it.effect('undo restores the queue position before a file with no new edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const saved = ReviewMessage.SavedMarks({ marks: [] });
+
+    const queue = [
+      { index: 2, off: false },
+      { index: 1, off: false },
+    ];
+
+    story.send(ReviewMessage.MovedFiles({ files: [2], to: 'review' })).resolve(SaveMarks, saved);
+    story.send(ReviewMessage.ToggledReview({ index: 1 })).resolve(SaveMarks, saved);
+    const subset = shown(1, reviewOf(['c.ts'], 1), { ...marks, queue: [{ index: 0, off: false }] });
+    story.send(pressed).resolve(ShowLoaded, subset).resolve(UseVersion, used);
+    story.send(ReviewMessage.ToggledReview({ index: 0 })).resolve(SaveMarks, saved);
+    const back = shown(2, reviewOf(all), { ...marks, queue: queue.slice(1) });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+    story.send(ReviewMessage.PickedUndo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ queue });
+  }),
+);
+
+it.effect('a mark on the edits alone follows their lines into the whole branch', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const saved = ReviewMessage.SavedMarks({ marks: [] });
+
+    const files = reviewOf(['c.ts']).files.map((file) =>
+      Object.assign({}, file, { version: 'only', additions: 1 }),
+    );
+
+    const subset = shown(1, { ...reviewOf([], 1), files });
+    story.send(pressed).resolve(ShowLoaded, subset).resolve(UseVersion, used);
+    story.send(ReviewMessage.ToggledViewed({ index: 0 })).resolve(SaveMarks, saved);
+    const parts = [{ index: 2, lines: linesFrom([], [8]), left: 1 }];
+    const fromEdits = [{ index: 0, lines: [[1, 8] as const] }];
+    const back = shown(2, reviewOf(all), { ...marks, parts, fromEdits });
+    story.send(pressed).resolve(ShowLoaded, back).resolve(UseVersion, used);
+    story.send(ReviewMessage.PickedUndo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ parts: [], viewed: [] });
+    story.send(ReviewMessage.PickedRedo()).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ parts, viewed: [] });
+  }),
+);
