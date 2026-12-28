@@ -1337,6 +1337,15 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
     on the page of that project, not the one on screen. Right-click a branch in the list and expect
     no menu. Press Ctrl+K, type `project settings`, press Enter and expect the page of the project
     on screen.
+12. In Electron, type `one src/two.ts three` in the field of Filter files, in Ctrl+F, in Ctrl+K and
+    in a comment. Put the cursor before `three` and press Ctrl+W. Expect the path and the space
+    after it gone, and what the field finds to follow. Press Ctrl+Z and expect them back, then
+    Ctrl+Shift+Z and expect them gone. Press Ctrl+D, Ctrl+U and Ctrl+E, and expect the next letter
+    gone, then all before the cursor, and then the cursor at the end. Type a comment and press
+    Ctrl+U at once. Expect Ctrl+Z to bring it back. In Filter files, type a text wider than the
+    field, press Ctrl+W until its start and expect the cursor always in view. With `XDG_DATA_HOME`
+    in a folder with a space in its name, attach a picture, press Ctrl+W and expect the whole
+    picture gone. Expect the window to stay open.
 
 ## Read the tooltips
 

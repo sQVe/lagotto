@@ -1,4 +1,12 @@
-import { history, redo, standardKeymap, undo } from '@codemirror/commands';
+import {
+  cursorLineEnd,
+  deleteCharForward,
+  history,
+  isolateHistory,
+  redo,
+  standardKeymap,
+  undo,
+} from '@codemirror/commands';
 import {
   deleteMarkupBackward,
   insertNewlineContinueMarkupCommand,
@@ -7,7 +15,9 @@ import { syntaxTree } from '@codemirror/language';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import type { ChangeSet, ChangeSpec, StateCommand } from '@codemirror/state';
 import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
+import type { Command } from '@codemirror/view';
 
+import { startOfWord } from '../../../../kit/keyboard/terminalKeys.ts';
 import type { ReadPicture } from './attachment.ts';
 import { drawMarks } from './drawing.ts';
 import { commentMarkdown } from './language.ts';
@@ -83,6 +93,45 @@ const endQuote: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
+/** Where a deletion starts that would end inside something drawn as one, such as a picture. */
+const beforeDrawn = (view: EditorView, place: number) => {
+  const starts = [place];
+
+  for (const rangesIn of view.state.facet(EditorView.atomicRanges)) {
+    rangesIn(view).between(place, place, (from, to) => {
+      if (from < place && to > place) {
+        starts.push(from);
+      }
+    });
+  }
+
+  return Math.min(...starts);
+};
+
+/**
+ * Deletes back to a place in the line, or joins the line to the one before when the cursor is at its
+ * start. Each time is one step of the history, which would else join what was typed just before it.
+ */
+const deleteBack =
+  (startIn: (before: string) => number): Command =>
+  (view) => {
+    const { main } = view.state.selection;
+    const { from: lineStart, text } = view.state.doc.lineAt(main.from);
+    const before = text.slice(0, main.from - lineStart);
+    const back = before === '' ? Math.max(0, lineStart - 1) : lineStart + startIn(before);
+    const from = main.empty ? beforeDrawn(view, back) : main.from;
+
+    view.dispatch({
+      changes: { from, to: main.to },
+      selection: { anchor: from },
+      scrollIntoView: true,
+      userEvent: 'delete.backward',
+      annotations: isolateHistory.of('full'),
+    });
+
+    return true;
+  };
+
 const enter = [endQuote, newLine].map((run) => ({ key: 'Enter', run, shift: run }));
 
 const keys = keymap.of([
@@ -90,6 +139,10 @@ const keys = keymap.of([
   { key: 'Backspace', run: deleteMarkupBackward },
   { key: 'Mod-z', run: undo, shift: redo, preventDefault: true },
   { key: 'Ctrl-y', run: redo, preventDefault: true },
+  { key: 'Ctrl-w', run: deleteBack(startOfWord), preventDefault: true },
+  { key: 'Ctrl-u', run: deleteBack(() => 0), preventDefault: true },
+  { key: 'Ctrl-d', run: deleteCharForward, preventDefault: true },
+  { key: 'Ctrl-e', run: cursorLineEnd, preventDefault: true },
   ...standardKeymap,
 ]);
 

@@ -117,7 +117,13 @@ imports = []
 
 [modules."app/renderer"]
 path = "src/app/renderer.ts"
-imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connections"]
+imports = [
+  "app/pointing",
+  "app/transport",
+  "kit/keyboard/terminalKeys",
+  "ui/ReviewView",
+  "ui/reload/connections",
+]
 
 [modules."app/reviewMarks"]
 path = "src/app/reviewMarks.ts"
@@ -357,6 +363,10 @@ imports = []
 
 [modules."kit/keyboard/scrollKeys"]
 path = "src/kit/keyboard/scrollKeys.ts"
+imports = []
+
+[modules."kit/keyboard/terminalKeys"]
+path = "src/kit/keyboard/terminalKeys.ts"
 imports = []
 
 [modules."kit/latestCopy"]
@@ -676,6 +686,7 @@ imports = [
   "core/review",
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/terminalKeys",
   "kit/overlays/Tooltip",
   "kit/overlays/enlargedPicture",
   "kit/style/rowHeights",

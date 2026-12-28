@@ -104,6 +104,12 @@ Undo with U as well as Ctrl+Z, because U is what a hand used to Vim presses righ
 The menu shows Ctrl+Z, which other programs taught. Redo with Ctrl+Shift+Z or Ctrl+Y, as in a
 comment field. Ctrl+R still loads changes. W shows only new edits.
 
+In a text field, take the keys of a terminal that nothing else uses, because hands used to a shell
+press them there. Ctrl+W deletes a word, Ctrl+U deletes to the start of the line, Ctrl+D deletes the
+next character and Ctrl+E goes to the end. Only a space ends a word for Ctrl+W, so that it deletes a
+whole path, while Ctrl+Backspace stops at each sign. The other keys of a terminal keep what they do
+in Lagotto or in every other program, such as Ctrl+A, which selects all, and Ctrl+K.
+
 Speech input can press single letters by accident, so a setting turns them off, as WCAG 2.1.4 asks.
 Then / and ? do nothing either, and no hint shows a key that does nothing. The command menu still
 runs every command. Stop the letters in one place, before anything hears them, so that no new hotkey
@@ -153,7 +159,12 @@ selection. The diff handles Space too, which a focused control or text field can
 The Markdown button writes the keys of the command menu itself.
 
 The table leaves out the keys that select files in the tree, such as Ctrl+Space, and lines in the
-diff, because they only work there. The command menu and the picture therefore do not show them.
+diff, because they only work there. The same goes for the keys of a terminal in a text field. The
+command menu and the picture therefore do not show them.
+
+A browser on Linux closes the tab with Ctrl+W before the page hears it, so that key only works in
+the desktop app there. In a field of one line, these keys delete with `execCommand`, which browsers
+advise against and may remove. Nothing else keeps undo and redo right in such a field.
 
 A new reader learns of the command menu and the picture only from tooltips, documentation and each
 other.

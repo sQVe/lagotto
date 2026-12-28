@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { attachmentMarkdown } from '../../../../core/attachments/attachments.ts';
 import { markdownField } from './markdownField.ts';
 
 const doNothing = () => {};
@@ -8,19 +9,32 @@ const doNothing = () => {};
 class FakeElement extends EventTarget {
   readonly ownerDocument: FakePage;
   readonly nodeType: number;
+  readonly nodeValue: string | null;
   readonly childNodes: FakeElement[] = [];
   readonly style = {};
   readonly attributes = [];
+  readonly dataset = {};
   parentNode: FakeElement | null = null;
 
-  constructor(ownerDocument: FakePage, nodeType: number) {
+  constructor(ownerDocument: FakePage, nodeType: number, nodeValue: string | null = null) {
     super();
+    this.nodeValue = nodeValue;
     this.ownerDocument = ownerDocument;
     this.nodeType = nodeType;
   }
 
   get firstChild(): FakeElement | null {
     return this.childNodes[0] ?? null;
+  }
+
+  get nextSibling(): FakeElement | null {
+    const siblings = this.parentNode?.childNodes ?? [];
+
+    return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
+
+  removeChild(child: FakeElement) {
+    this.childNodes.splice(this.childNodes.indexOf(child), 1);
   }
 
   insertBefore(child: FakeElement, next: FakeElement | null) {
@@ -33,6 +47,8 @@ class FakeElement extends EventTarget {
   appendChild(child: FakeElement) {
     this.insertBefore(child, null);
   }
+
+  append() {}
 
   getAttribute() {
     return null;
@@ -57,8 +73,8 @@ class FakePage extends EventTarget {
     return new FakeElement(this, 1);
   }
 
-  createTextNode() {
-    return new FakeElement(this, 3);
+  createTextNode(text: string) {
+    return new FakeElement(this, 3, text);
   }
 
   getSelection() {
@@ -131,6 +147,36 @@ const written = () => {
   return { field, saved, ask };
 };
 
+/** Presses a key in the field with the focus, together with Ctrl, and says whether it was used. */
+const pressCtrl = (key: string) => {
+  const keyCode = key.toUpperCase().codePointAt(0);
+
+  const event = Object.assign(new Event('keydown', { cancelable: true }), {
+    key,
+    keyCode,
+    ctrlKey: true,
+    altKey: false,
+    metaKey: false,
+    shiftKey: false,
+  });
+
+  page.activeElement?.dispatchEvent(event);
+
+  return event.defaultPrevented;
+};
+
+/** A field with a text, and the cursor at a place in it. */
+const openAt = (text: string, cursor: number) => {
+  const { field, ask } = written();
+
+  page.createElement().focus();
+  field.replace(text);
+  field.select(cursor, cursor);
+  field.focus();
+
+  return { field, ask, press: pressCtrl };
+};
+
 test('an undo in the field takes back what was written there, and a redo brings it back', () => {
   const { field, ask } = written();
 
@@ -159,4 +205,55 @@ test('a redo elsewhere in the page changes nothing in the field', () => {
   expect(ask('historyRedo')).toBe(true);
   expect(field.text()).toBe('Keep');
   expect(saved).toEqual(['Keep this ', 'Keep']);
+});
+
+test.each([
+  ['Ctrl+W deletes the word before the cursor', 'w', 'First\none  three'],
+  ['Ctrl+U deletes back to the start of the line', 'u', 'First\n three'],
+  ['Ctrl+D deletes the next character', 'd', 'First\none twothree'],
+])('%s, and an undo brings it back', (_name, key, text) => {
+  const before = 'First\none two three';
+  const { field, ask, press } = openAt(before, 13);
+
+  expect(press(key)).toBe(true);
+  expect(field.text()).toBe(text);
+  ask('historyUndo');
+  expect(field.text()).toBe(before);
+});
+
+test('Ctrl+E goes to the end of the line', () => {
+  const { field, press } = openAt('one two\nthree', 2);
+
+  expect(press('e')).toBe(true);
+  expect(field.selected()).toEqual({ from: 7, to: 7 });
+});
+
+test.each(['w', 'u'])('Ctrl+%s at the start of a line joins it to the one before', (key) => {
+  const { field, press } = openAt('one\ntwo', 4);
+
+  press(key);
+
+  expect(field.text()).toBe('onetwo');
+});
+
+test.each([
+  ['w', 'Keep '],
+  ['u', ''],
+])('an undo after Ctrl+%s keeps what was typed just before it', (key, left) => {
+  const { field, ask } = written();
+
+  expect(pressCtrl(key)).toBe(true);
+  expect(field.text()).toBe(left);
+  ask('historyUndo');
+  expect(field.text()).toBe('Keep this ');
+});
+
+test('Ctrl+W deletes an attached picture whole, also with a space in its path', () => {
+  const path = '/home/me/My files/attachments/' + 'a'.repeat(32) + '/shot.png';
+  const picture = attachmentMarkdown({ path, isPicture: true });
+  const { field, press } = openAt('See ' + picture, 4 + picture.length);
+
+  press('w');
+
+  expect(field.text()).toBe('See ');
 });
