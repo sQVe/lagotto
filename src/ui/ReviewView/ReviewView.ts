@@ -691,16 +691,32 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             { [commands.center.key]: ReviewMessage.PressedCenter() },
             ReviewMessage.MistookLetter(),
           ),
-          ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 })),
-          ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 })),
+          ...hotkey(commands.halfDown, ReviewMessage.PressedHalf({ direction: 1 }), {
+            whileHeld: true,
+          }),
+          ...hotkey(commands.halfUp, ReviewMessage.PressedHalf({ direction: -1 }), {
+            whileHeld: true,
+          }),
           ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
           ...hotkey(commands.filterFiles, ReviewMessage.RequestedFilter()),
-          ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
-          ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
+          ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange(), { whileHeld: true }),
+          ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange(), {
+            whileHeld: true,
+          }),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
+          ...hotkey(commands.nextFile, ReviewMessage.HeldFileKey({ direction: 1 }), {
+            whileHeld: true,
+          }),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
-          ...hotkey(commands.nextPlace, ReviewMessage.PressedPlace({ back: false })),
-          ...hotkey(commands.previousPlace, ReviewMessage.PressedPlace({ back: true })),
+          ...hotkey(commands.previousFile, ReviewMessage.HeldFileKey({ direction: -1 }), {
+            whileHeld: true,
+          }),
+          ...hotkey(commands.nextPlace, ReviewMessage.PressedPlace({ back: false }), {
+            whileHeld: true,
+          }),
+          ...hotkey(commands.previousPlace, ReviewMessage.PressedPlace({ back: true }), {
+            whileHeld: true,
+          }),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
           ...hotkey(commands.reviewComment, ReviewMessage.RequestedReviewComment()),
           ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),

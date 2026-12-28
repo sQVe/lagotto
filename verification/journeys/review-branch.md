@@ -802,7 +802,11 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 6. Select code and press J. Expect the selection gone and one change in a frame. Expect the same
    with K, Shift+J and Shift+K.
 7. Press J twice while a Markdown file still loads. Expect its first change.
-8. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
+8. Hold J, then K, in a review with many changes. Expect one step after another, and no step after
+   you let go. Do the same with Shift+J, Shift+K, Ctrl+D and Ctrl+U, and with N and Shift+N after a
+   search. With files in the queue, hold Shift+J and expect a stop at the end of the queue until you
+   press it again. Hold V and expect one file marked.
+9. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
    where lines are only removed.
 
 ## Mark files as viewed

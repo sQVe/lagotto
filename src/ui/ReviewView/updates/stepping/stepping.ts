@@ -3,6 +3,7 @@ import { sayAgain } from '../../../reload/announce.ts';
 import { nextUnviewed } from '../../../viewed.ts';
 import { WaitForNotice } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
+import type { Ready } from '../../definition.ts';
 import {
   centerChange,
   leaveForEnd,
@@ -12,9 +13,21 @@ import {
   stepChange,
   stepFile,
 } from '../../moving.ts';
-import { pauseBefore } from '../../pausing.ts';
+import { pauseBefore, pauseIn } from '../../pausing.ts';
 import { goAfter, searchesAfter } from '../../sending.ts';
 import { listSteppingUpdates } from './listStepping.ts';
+
+const pressFile = (model: Ready, direction: 1 | -1) => {
+  const paused = pauseBefore(model, direction);
+
+  if (paused) {
+    return { model: paused, run: [WaitForNotice.make({})] };
+  }
+
+  const next = leaveForFile(model, direction);
+
+  return { model: next, run: searchesAfter(model, next) };
+};
 
 /** Goes to the next or previous change or file, or place in a list. */
 export const steppingUpdates = {
@@ -62,38 +75,32 @@ export const steppingUpdates = {
     return context.set(next).run(...searchesAfter(model, next));
   }),
   PressedNextFile: ReviewDefinition.update('PressedNextFile', (context) => {
-    const { model } = context;
-
-    if (model.state !== 'ready') {
-      return model;
+    if (context.model.state !== 'ready') {
+      return context.model;
     }
 
-    const paused = pauseBefore(model, 1);
+    const { model, run } = pressFile(context.model, 1);
 
-    if (paused) {
-      return context.set(paused).run(WaitForNotice.make({}));
-    }
-
-    const next = leaveForFile(model, 1);
-
-    return context.set(next).run(...searchesAfter(model, next));
+    return context.set(model).run(...run);
   }),
   PressedPreviousFile: ReviewDefinition.update('PressedPreviousFile', (context) => {
-    const { model } = context;
-
-    if (model.state !== 'ready') {
-      return model;
+    if (context.model.state !== 'ready') {
+      return context.model;
     }
 
-    const paused = pauseBefore(model, -1);
+    const { model, run } = pressFile(context.model, -1);
 
-    if (paused) {
-      return context.set(paused).run(WaitForNotice.make({}));
+    return context.set(model).run(...run);
+  }),
+  HeldFileKey: ReviewDefinition.update('HeldFileKey', (context, { direction }) => {
+    // Only another press goes on from the end of a list.
+    if (context.model.state !== 'ready' || pauseIn(context.model)?.direction === direction) {
+      return context.model;
     }
 
-    const next = leaveForFile(model, -1);
+    const { model, run } = pressFile(context.model, direction);
 
-    return context.set(next).run(...searchesAfter(model, next));
+    return context.set(model).run(...run);
   }),
   SkippedFile: ReviewDefinition.update('SkippedFile', (context, { index }) => {
     const { model } = context;

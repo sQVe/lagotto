@@ -373,6 +373,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   PressedNextFile: {},
   PressedPreviousFile: {},
+  /** Shift+J or Shift+K repeats, because the reader keeps it down. */
+  HeldFileKey: { direction: Schema.Literals([1, -1]) },
   ToggledFile: { index: Schema.Int },
   TurnedWhole: { index: Schema.Int },
   TurnedView: { index: Schema.Int },
