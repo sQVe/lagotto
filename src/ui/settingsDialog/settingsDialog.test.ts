@@ -108,6 +108,19 @@ it.effect('opens at the setting that the command menu found', () =>
   }),
 );
 
+it.effect('shows the keyboard from the command menu, without letters while they are off', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ letters: false });
+    const picture = HtmlLocator.role('dialog', { name: 'Hotkeys on a keyboard' });
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedHotkey', id: 'keyboard' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(picture).toExist();
+    scene.expect(Locator.text('Half a page down')).toExist();
+    scene.expect(Locator.text('Next change')).toBeAbsent();
+  }),
+);
+
 it.effect('says what is wrong with an editor command, and saves it as it is', () =>
   Effect.gen(function* () {
     const scene = yield* start();

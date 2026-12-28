@@ -34,4 +34,5 @@
 @import '../ui/textSearch/matchList.css' layer(views);
 @import '../ui/settingsDialog/settings.css' layer(views);
 @import '../ui/settingsDialog/codePreview.css' layer(views);
+@import '../ui/keyboardPicture.css' layer(views);
 @import '../ui/logo.css' layer(views);
