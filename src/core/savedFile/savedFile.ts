@@ -19,6 +19,8 @@ export interface SavedFile<A> {
   readonly keptFor?: Duration.Duration;
   /** The reader cannot make the content again, so a file that cannot be read is never replaced. */
   readonly isIrreplaceable?: boolean;
+  /** Whether nobody else on the computer may read it. */
+  readonly isSecret?: boolean;
   readonly words: {
     readonly all: string;
     readonly one: string;
@@ -151,6 +153,8 @@ export const readSaved = <A>(
 
 const abandonedAfter = 5000;
 
+const onlyOwner = 0o600;
+
 // A window holds the lock for a few milliseconds, so an old one is from a crash or a stalled save.
 const removeAbandoned = Effect.fn('removeAbandoned')(
   function* (lock: string) {
@@ -173,13 +177,15 @@ const removeAbandoned = Effect.fn('removeAbandoned')(
  * Takes the lock and returns a file in it that only this save uses. A folder can only replace an
  * empty one, so the lock is held for as long as that file is there.
  */
-const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) {
+const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string, isSecret: boolean) {
   const files = yield* FileSystem.FileSystem;
   const waiting = yield* files.makeTempDirectoryScoped({ directory: folder, prefix: 'saving-' });
   // A name used again could pass for a stalled save's own file.
   const name = '/' + randomUUID();
 
-  yield* files.writeFileString(waiting + name, '');
+  const access = isSecret ? { mode: onlyOwner } : {};
+
+  yield* files.writeFileString(waiting + name, '', access);
 
   const take = Effect.gen(function* () {
     const now = new Date(yield* Clock.currentTimeMillis);
@@ -241,8 +247,10 @@ const replace = Effect.fn('replace')(function* <A>(
     return yield* files.rename(held, path);
   });
 
-  const save = Effect.acquireUseRelease(takeLock(dirname(path), path + '.lock'), merge, (held) =>
-    Effect.ignore(files.remove(held, { force: true })),
+  const save = Effect.acquireUseRelease(
+    takeLock(dirname(path), path + '.lock', file.isSecret === true),
+    merge,
+    (held) => Effect.ignore(files.remove(held, { force: true })),
   ).pipe(Effect.scoped);
 
   return yield* save.pipe(Effect.retry({ while: lostLock, times: 3 }));

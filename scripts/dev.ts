@@ -2,7 +2,8 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Console, Effect, FileSystem, Option } from 'effect';
+import { Config, Console, Effect, FileSystem, Layer, Option } from 'effect';
+import { FetchHttpClient } from 'effect/http';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { serveBrowser } from '../src/app/browserHost.ts';
@@ -10,6 +11,7 @@ import { savedFolders } from '../src/app/dataFolder.ts';
 import { host } from '../src/app/host.ts';
 import { portCount, portFor } from '../src/app/ports.ts';
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
+import { makeT3 } from '../src/core/t3/t3.ts';
 import { compileProcesses } from './compile.ts';
 import { runElectron } from './electron.ts';
 import { claim, runFolder } from './lock.ts';
@@ -40,9 +42,11 @@ const main = Effect.gen(function* () {
   yield* files.makeDirectory(runFolder, { recursive: true });
   yield* claim(runFolder + '/' + mode + '.lock');
 
+  const folders = yield* savedFolders;
+
   const connect = values.desktop
     ? undefined
-    : yield* host(root, yield* savedFolders, root !== undefined);
+    : yield* host(root, folders, root !== undefined, undefined, yield* makeT3(folders.data));
 
   let attempt = 0;
 
@@ -71,7 +75,7 @@ const main = Effect.gen(function* () {
   }
 
   return yield* Effect.never;
-}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+}).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, FetchHttpClient.layer)));
 
 // A closing terminal can send SIGHUP more than once, and `runMain` handles only SIGINT and SIGTERM.
 process.on('SIGHUP', () => {

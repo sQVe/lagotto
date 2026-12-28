@@ -41,10 +41,12 @@ import { Act } from '../DiffView/acts.ts';
 import { FileView, InWhole, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy } from '../hiding.ts';
 import { Answer, Finishing } from '../narrowing.ts';
+import { T3Connection } from '../settingsDialog/drawT3.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 import { NameAnswer } from './names/answers.ts';
+import { t3Messages } from './updates/connectingT3/messages.ts';
 
 const FileState = Schema.Struct({
   viewed: Schema.Boolean,
@@ -310,6 +312,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   RequestedKeyboard: {},
   OpenedKeyboard: {},
   ClosedKeyboard: {},
+  ...t3Messages,
   FocusedFont: {},
   CheckedFont: { lacksFont: Schema.Boolean },
   FoundFonts: { fonts: Schema.Array(Schema.String) },
@@ -710,6 +713,7 @@ const ReviewModel = Schema.Union([
     removed: Schema.UndefinedOr(Removed),
     /** Whether the picture of the keyboard is open. */
     keyboard: Schema.Boolean,
+    t3: T3Connection,
     /** Whether the font that the reader wants cannot draw code. */
     lacksFont: Schema.Boolean,
     /** The fonts to suggest, once the reader goes to the field for one. */
