@@ -1285,18 +1285,19 @@ Use a repository with more files than the tree can show. Repeat in the browser a
 light and dark.
 
 1. Rest the pointer on Filter files. Expect its name and what it shows after a short wait. Move to
-   View and along the tree and expect the same wait each time. Sweep the pointer across the tree
-   without stopping and expect no tooltip.
-2. Rest on files in the tree. Expect the full path and the status of each file, and no stutter.
-   Scroll and expect the tooltip to go. Rest on a closed folder and expect how many files it holds.
-   Read the branch name, a file header, its old name, its line counts and a link in rendered
-   Markdown the same way.
-3. Rest on a file header and on “4 left” or “Viewed” at its right end. Expect both tooltips inside
-   the window.
+   View and along the tree and expect the same wait each time. Move the pointer slowly along one row
+   of the tree for a few seconds and expect no tooltip until it stops.
+2. Rest on files in the tree. Expect the full path and the status of each file beside the row, with
+   the rows below it in sight, and no stutter. Scroll and expect the tooltip to go. Rest on a closed
+   folder and expect how many files it holds. Read the branch name, a file header, its old name, its
+   line counts and a link in rendered Markdown the same way.
+3. Rest on a file header and on “4 left” at its right end. Expect both tooltips inside the window.
+   Rest on “Viewed” and expect none, because it would say the same. Rest on an old name in a header,
+   first in full and then cut off by a narrow window. Expect a tooltip only when it is cut off.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
-   each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
-   expect the same tooltips. Click a file, move the pointer to the diff and press Page Down. Expect
-   the list to scroll and no tooltip.
+   each control and file after the same wait, and none for those you pass. Expect it gone after
+   Escape. Go back with Shift+Tab, letting go of Shift first, and expect the same tooltips. Click a
+   file, move the pointer to the diff and press Page Down. Expect the list to scroll and no tooltip.
 5. Press Filter files. Expect the tooltip to go and stay away while the menu is open.
 
 ## Follow the system theme

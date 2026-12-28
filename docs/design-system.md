@@ -20,7 +20,8 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
   [ADR 0031](./adr/0031-lucide-icons.md) and [ADR 0032](./adr/0032-icon-controls.md) say why.
 - Give a control a tooltip with `tip` in views and `setTip` in code that builds DOM nodes. Both are
   in [Tooltip.ts](../src/kit/overlays/Tooltip.ts). Name the control first, then add at most one line
-  about its state. Add one when an icon stands alone, or when text can be cut off. Keep the
+  about its state. Add one when an icon stands alone, or when text can be cut off. It shows only
+  when it says more than the element does, so do not check for cut-off text yourself. Keep the
   accessible name, because screen readers do not get the tooltip.
 - Take a hotkey from [commands.ts](../src/ui/commands.ts), never from a literal. Use `commandTip`
   for the tooltip of a control that has one, and `keyHints` to draw the keys anywhere else. It draws
