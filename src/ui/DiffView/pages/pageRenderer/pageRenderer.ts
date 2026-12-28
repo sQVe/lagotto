@@ -31,6 +31,7 @@ export interface DiffSlot {
 export interface Drawing extends CodeStyle {
   readonly layout: Layout;
   readonly wrap: boolean;
+  readonly columns: number;
 }
 
 interface CachedSlot {
@@ -89,7 +90,7 @@ const areSame = (some: readonly Note[], others: readonly Note[]) =>
 
 export const pageRenderer = (initial: Drawing): PageRenderer => {
   let drawing = initial;
-  const session = ++nextSession;
+  let session = ++nextSession;
   const workerPool = diffWorkerPool();
   const parsed = new Map<number, FileDiffMetadata | null>();
   const rendered = new Map<number, CachedSlot>();
@@ -111,7 +112,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return cached;
     }
 
-    const result = parseDiff(block, text, session);
+    const result = parseDiff(block, text, session, drawing);
 
     parsed.set(block.page, result);
 
@@ -392,6 +393,8 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
 
   const arrange = (next: Drawing) => {
     discard();
+    parsed.clear();
+    session = ++nextSession;
     drawing = next;
   };
 

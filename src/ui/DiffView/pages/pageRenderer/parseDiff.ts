@@ -2,6 +2,8 @@ import { parsePatchFiles } from '@pierre/diffs';
 import type { FileDiffMetadata } from '@pierre/diffs';
 
 import type { Block } from '../../layout/reviewLayout.ts';
+import { pairLines } from './linePairs.ts';
+import type { Drawing } from './pageRenderer.ts';
 
 const continues = ({ file, page }: Pick<Block, 'file' | 'page'>) => {
   const layout = file.unified && page >= file.unified.first ? file.unified : file;
@@ -48,6 +50,7 @@ export const parseDiff = (
   block: Pick<Block, 'file' | 'page'>,
   text: string,
   session: number,
+  drawing: Pick<Drawing, 'layout' | 'columns' | 'tabWidth'>,
 ): FileDiffMetadata | null => {
   const patch = text.startsWith('@@ ')
     ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text
@@ -61,6 +64,11 @@ export const parseDiff = (
   }
 
   endLines(fileDiff, block);
+
+  if (drawing.layout === 'split') {
+    pairLines(fileDiff, drawing);
+  }
+
   fileDiff.name = block.file.path;
   fileDiff.cacheKey = session + ':' + block.page;
 

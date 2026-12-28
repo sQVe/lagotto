@@ -101,7 +101,7 @@ export const viewport = (
 
   node.append(ruler.card, track);
 
-  const look = codeLook(initial, ruler.fits);
+  const look = codeLook(initial, ruler.capacity);
 
   dress(node, look.drawing);
 

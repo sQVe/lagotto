@@ -4,11 +4,13 @@ import { test } from 'vitest';
 
 import { parseDiff } from './parseDiff.ts';
 
+const split = { layout: 'split', columns: 80, tabWidth: 4 } as const;
+
 const note = '\\ No newline at end of file\n';
 const file = { path: 'a.ts', label: 'a.ts', kind: 'edited', additions: 0, deletions: 0, first: 0 };
 
 const parse = (hunk: string) =>
-  parseDiff({ file: { ...file, pages: [] }, page: 0 }, `@@ -1,9 +1,9 @@\n${hunk}`, 0);
+  parseDiff({ file: { ...file, pages: [] }, page: 0 }, `@@ -1,9 +1,9 @@\n${hunk}`, 0, split);
 
 test.for([
   ['removed lines after it', ` a\n b\n${note}-c\n-d\n`, ['a\n', 'b\n', 'c\n', 'd\n']],
@@ -38,7 +40,7 @@ test.for([
 
 test('keeps the old newline when removed lines follow on the next page', () => {
   const block = { file: { ...file, pages: [97, 1] }, page: 0 };
-  const diff = parseDiff(block, '@@ -1,96 +1,96 @@\n' + ' a\n'.repeat(96) + note, 0);
+  const diff = parseDiff(block, '@@ -1,96 +1,96 @@\n' + ' a\n'.repeat(96) + note, 0, split);
 
   expect(diff?.hunks[0]).toMatchObject({ noEOFCRDeletions: false, noEOFCRAdditions: true });
   expect(diff?.deletionLines.at(-1)).toBe('a\n');
@@ -88,4 +90,80 @@ test('keeps each character of a line in its place when HTML would drop the empty
 
   expect(drawn).not.toContain('\0');
   expect(drawn.indexOf('words')).toBe(source.indexOf('words'));
+});
+
+const pairs = (
+  removed: string[],
+  added: string[],
+  layout: 'split' | 'unified' = 'split',
+  columns = 80,
+) => {
+  const patch = [
+    `@@ -1,${removed.length} +1,${added.length} @@`,
+    ...removed.map((text) => '-' + text),
+    ...added.map((text) => '+' + text),
+    '',
+  ].join('\n');
+
+  const block = { file: { ...file, pages: [] }, page: 0 };
+  const diff = parseDiff(block, patch, 0, { layout, columns, tabWidth: 4 });
+
+  return diff?.hunks[0]?.hunkContent.map((part) =>
+    part.type === 'change' ? [part.deletions, part.additions] : [],
+  );
+};
+
+const oldLines = ['const subtotal = cart.total()', 'const tax = cart.tax()'];
+
+const newLines = [
+  'const subtotal = cart.total(items)',
+  'applyDiscount()',
+  'const tax = cart.tax(region)',
+];
+
+test('leaves room for an insertion between two edits in either direction', () => {
+  expect(pairs(oldLines, newLines)).toEqual([
+    [1, 1],
+    [0, 1],
+    [1, 1],
+  ]);
+
+  expect(pairs(newLines, oldLines)).toEqual([
+    [1, 1],
+    [1, 0],
+    [1, 1],
+  ]);
+
+  expect(pairs(oldLines, newLines, 'unified')).toEqual([[2, 3]]);
+});
+
+test.for([
+  ['two equally good partners', ['load red box'], ['box red one', 'box red two']],
+  ['only punctuation in common', ['call(a, b);'], ['other();', 'read(c, d);']],
+  ['too few shared words', ['one two three'], ['extra', 'three two four five']],
+  [
+    'a match that needs another row',
+    ['one two three', 'four five six'],
+    ['extra', 'more', 'three two one'],
+  ],
+  [
+    'a match that would reverse the lines',
+    ['one two three', 'four five six'],
+    ['extra', 'six five four', 'three two one'],
+  ],
+] as const)('keeps the original rows for %s', ([, old, next]) => {
+  expect(pairs([...old], [...next])).toEqual([[old.length, next.length]]);
+});
+
+test('counts repeated words up to their occurrences on both sides at the six in ten boundary', () => {
+  expect(pairs(['röd röd blå gul grön'], ['other', 'blå röd röd vit svart'])).toEqual([
+    [0, 1],
+    [1, 1],
+  ]);
+
+  expect(pairs(['röd röd blå gul grön'], ['other', 'blå röd vit vit svart'])).toEqual([[1, 2]]);
+});
+
+test('keeps lines that could wrap together in the same row', () => {
+  expect(pairs(oldLines, newLines, 'split', 12)).toEqual([[2, 3]]);
 });

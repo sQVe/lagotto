@@ -4,8 +4,13 @@ import type { CodeStyle } from '../../../kit/style/codeStyle.ts';
 export interface ColumnRuler {
   readonly card: HTMLElement;
   readonly columns: HTMLElement;
-  readonly fits: (style: CodeStyle) => boolean;
+  readonly capacity: (style: CodeStyle) => number;
 }
+
+// The two columns of the ruler include both gutters and their dividers.
+const rulerCharacters = 178;
+const dividerPixels = 5;
+const gutter = 9;
 
 /** Gives an element the look of code. */
 export const dress = (element: HTMLElement, style: CodeStyle): void => {
@@ -25,11 +30,13 @@ export const columnRuler = (): ColumnRuler => {
   return {
     card,
     columns,
-    fits: (style: CodeStyle) => {
+    capacity: (style: CodeStyle) => {
       // The card has a style of its own, so that asking does not move the code on screen.
       dress(card, style);
 
-      return columns.getBoundingClientRect().width <= card.clientWidth;
+      const character = (columns.getBoundingClientRect().width - dividerPixels) / rulerCharacters;
+
+      return Math.floor((card.clientWidth - dividerPixels) / (2 * character)) - gutter;
     },
   };
 };
