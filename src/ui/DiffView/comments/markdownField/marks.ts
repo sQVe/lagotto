@@ -70,9 +70,16 @@ const markInline = (node: SyntaxNode, name: string, isOpen: boolean): readonly M
   return [{ kind: 'style', name, from, to }, ...hidden];
 };
 
+/** Where a link goes. An address between its brackets is only text. */
+const addressOf = (node: SyntaxNode) => {
+  const [, end] = node.getChildren('LinkMark');
+
+  return end && node.getChildren('URL').find(({ from }) => from >= end.to);
+};
+
 /** A link to an attached file. Its address says nothing to the reader, so it never shows. */
 const markAttachment = (state: EditorState, node: SyntaxNode): readonly Mark[] => {
-  const address = node.getChild('URL');
+  const address = addressOf(node);
   const written = address ? state.sliceDoc(address.from, address.to) : '';
   const path = written.replace(/^<(?<path>.*)>$/u, '$<path>');
   const name = attachmentName(path);
@@ -88,7 +95,7 @@ const markLink = (state: EditorState, node: SyntaxNode, isOpen: boolean): readon
   const [start, end] = node.getChildren('LinkMark');
 
   // Code such as rows[0] reads as a link without an address.
-  if (!start || !end || !node.getChild('URL')) {
+  if (!start || !end || !addressOf(node)) {
     return [];
   }
 
