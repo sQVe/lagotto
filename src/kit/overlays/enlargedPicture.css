@@ -1,0 +1,18 @@
+.enlargedPicture {
+  max-width: 96vw;
+  max-height: 96vh;
+  margin: auto;
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 0;
+  overflow: auto;
+  background: var(--color-surface);
+  outline: none;
+  cursor: zoom-out;
+
+  > img,
+  > canvas {
+    display: block;
+    max-width: 100%;
+  }
+}

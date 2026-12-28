@@ -2,24 +2,6 @@
  * CodeMirror adds its styles outside every layer, where they win from a layer. So this file has none
  * either, and names one class more than CodeMirror does.
  */
-.enlargedPicture {
-  max-width: 96vw;
-  max-height: 96vh;
-  margin: auto;
-  border: 0;
-  border-radius: var(--radius-control);
-  padding: 0;
-  overflow: auto;
-  background: var(--color-surface);
-  outline: none;
-  cursor: zoom-out;
-
-  > img {
-    display: block;
-    max-width: 100%;
-  }
-}
-
 .comment .markdownField.cm-editor {
   flex: 1;
   min-width: 0;

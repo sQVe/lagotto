@@ -176,6 +176,8 @@ class FakeElement {
     this.children.push(...children);
   }
 
+  addEventListener(): void {}
+
   setAttribute(): void {}
 
   removeAttribute(name: string): void {

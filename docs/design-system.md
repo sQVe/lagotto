@@ -29,7 +29,9 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
   nodes. Both are in [contextMenu.ts](../src/kit/overlays/contextMenu.ts). Put its actions in
   [ActionMenu.ts](../src/ui/ActionMenu.ts). Offer nothing that cannot be reached another way. Name
   the groups of a long menu, and set groups apart with space.
-- Open what the reader needs next to the code in the area beside the diff, not in a dialog.
+- Open what the reader needs next to the code in the area beside the diff, not in a dialog. Only a
+  picture opens over the page, with `enlarge` in
+  [enlargedPicture.ts](../src/kit/overlays/enlargedPicture.ts).
   [ADR 0041](./adr/0041-area-beside-the-diff.md) says how it works.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.

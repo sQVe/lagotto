@@ -22,6 +22,10 @@ its arrow.
 The diff stays still until the reader picks something in the area. Backspace then takes the diff
 back, also after the area was closed. The arrow never moves the diff, so that it has one meaning.
 
+A picture is the exception. A click shows it over the whole page, because the reader wants to see
+its details, and the area is too narrow for that. Escape or another click closes it, and the diff
+stays where it was.
+
 Keep comments about the whole review first in the list. Edit them there because they have no place
 in a file. A copy of the code beside the diff says nothing new.
 
