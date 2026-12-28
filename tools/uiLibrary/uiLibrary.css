@@ -210,3 +210,23 @@
   font-size: var(--text-code);
   list-style: none;
 }
+
+/* As wide as its box, like a part that fills the diff. */
+.libraryWhole {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.libraryTarget {
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-inset);
+}
+
+.libraryDialog {
+  --dialog-width: 480px;
+}
+
+.libraryDialogText {
+  padding: var(--space-6) var(--space-5);
+}

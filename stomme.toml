@@ -411,9 +411,17 @@ imports = [
 path = "src/kit/overlays/contextMenu.ts"
 imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup", "kit/overlays/menuTyping"]
 
+[modules."kit/overlays/contextMenu.cases"]
+path = "src/kit/overlays/contextMenu.cases.ts"
+imports = ["kit/example", "kit/overlays/contextMenu"]
+
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
 imports = ["kit/keyboard/keyHints"]
+
+[modules."kit/overlays/dialog.cases"]
+path = "src/kit/overlays/dialog.cases.ts"
+imports = ["kit/controls/button", "kit/example", "kit/overlays/dialog"]
 
 [modules."kit/overlays/enlargedPicture"]
 path = "src/kit/overlays/enlargedPicture.ts"
@@ -445,9 +453,17 @@ imports = [
   "kit/overlays/menuGroup",
 ]
 
+[modules."kit/overlays/optionMenu.cases"]
+path = "src/kit/overlays/optionMenu.cases.ts"
+imports = ["kit/example", "kit/icons", "kit/overlays/optionMenu"]
+
 [modules."kit/overlays/restingPointer"]
 path = "src/kit/overlays/restingPointer.ts"
 imports = []
+
+[modules."kit/overlays/tooltip.cases"]
+path = "src/kit/overlays/tooltip.cases.ts"
+imports = ["kit/controls/button", "kit/example", "kit/overlays/Tooltip"]
 
 [modules."kit/plural"]
 path = "src/kit/plural.ts"
@@ -699,6 +715,7 @@ imports = [
   "core/picturePath",
   "core/review",
   "kit/controls/button",
+  "kit/example",
   "kit/icons",
   "kit/overlays/Tooltip",
   "kit/overlays/enlargedPicture",
@@ -722,6 +739,7 @@ path = "src/ui/DiffView/fileHeader"
 public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeader/headers.ts"]
 imports = [
   "kit/controls/button",
+  "kit/example",
   "kit/icons",
   "kit/oneLine",
   "kit/overlays/Tooltip",
