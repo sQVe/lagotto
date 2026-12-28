@@ -95,6 +95,7 @@ let opened: ReturnType<typeof diffComments>[] = [];
 /** The comments of one diff, and what it told the review about them. */
 const open = (aside: boolean, version = files) => {
   const told: DiffComment[] = [];
+  const starts: (string | undefined)[] = [];
 
   const comments = diffComments({
     files: version,
@@ -106,7 +107,8 @@ const open = (aside: boolean, version = files) => {
       readPicture: () => Promise.resolve(''),
     },
     report: {
-      changed: (comment) => {
+      changed: (comment, before) => {
+        starts.push(before);
         told.push(comment);
       },
       dropped: () => {},
@@ -120,7 +122,7 @@ const open = (aside: boolean, version = files) => {
 
   opened.push(comments);
 
-  return { comments, told };
+  return { comments, told, starts };
 };
 
 const given = (text: string): Comment => ({ kind: 'lines', id: 'one', index: 1, text, ...covered });
@@ -260,4 +262,14 @@ test('a new comment goes to no file of a newer review, where the numbers are oth
   await finish(link);
 
   expect(newer.told.map(({ index, text }) => [index, text])).toEqual([[noFile, link]]);
+});
+
+test('a late attachment leaves the starting text to the review that confirmed it', async () => {
+  const { main, beside, finish } = attachBeside();
+
+  beside.comments.close();
+  await finish(link);
+
+  expect(main.told).toEqual([given('see ' + link)]);
+  expect(main.starts).toEqual([undefined]);
 });

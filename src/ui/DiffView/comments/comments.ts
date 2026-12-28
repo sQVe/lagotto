@@ -24,7 +24,7 @@ interface Context extends Drawn {
   readonly saveKey: () => typeof CommentKey.Type;
   readonly attachments: Attachments;
   readonly report: {
-    readonly changed: (comment: Comment, before: string) => void;
+    readonly changed: (comment: Comment, before?: string) => void;
     /** A comment went away, with the text to bring back. */
     readonly dropped: (comment: Comment, before: string) => void;
   };
@@ -477,9 +477,7 @@ export const diffComments = ({
     aside,
     find: (id) => entries.get(id),
     start,
-    changed: (comment) => {
-      report.changed(comment, comment.text);
-    },
+    changed: report.changed,
   });
 
   const close = () => {

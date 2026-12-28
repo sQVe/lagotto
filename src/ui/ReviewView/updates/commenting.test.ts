@@ -482,3 +482,33 @@ it.effect.each(['changed', 'deleted'])(
       }
     }),
 );
+
+it.effect('keeps the notice from a save that the load waited for until the next load', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const mine = { ...comment, text: 'Mine' };
+    const saved = [{ id: comment.id, target: 'b', text: mine.text }];
+    const comments = { shown: [comment, { ...mine, id: 'b' }] };
+
+    const again = ReviewMessage.LoadedAgain({
+      version: 1,
+      review: loaded.review,
+      marks: loaded.marks,
+      comments,
+    });
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.ChangedComment({ comment: mine }));
+    story.keepPending(SaveComments).send(ReviewMessage.RequestedLoad());
+    story.resolve(SaveComments, ReviewMessage.SavedComments({ saved }));
+    story.resolve(ReadAgain, again).resolve(UseVersion, ReviewMessage.UsedVersion());
+
+    expect(story.model).toMatchObject({
+      commentNotice: 'This comment changed in another window. Both texts are kept.',
+    });
+
+    story.send(ReviewMessage.RequestedLoad());
+    expect(story.model).toMatchObject({ commentNotice: undefined });
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'Unavailable' }));
+  }),
+);

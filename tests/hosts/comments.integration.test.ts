@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Effect, Exit, FileSystem } from 'effect';
 import { expect } from 'vitest';
 
 import { createFixture } from '../../scripts/fixture.ts';
@@ -100,5 +100,65 @@ it.live.each(['undo', 'restart'])('keeps the other text after %s', (action) =>
         }),
       );
     }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('uses the saved target when a split comment has left the diff', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const folders = yield* makeFolders;
+    const first = windowsOf(yield* host(root, folders));
+    const lines = { old: [], new: [[2, 2]] } as const;
+
+    yield* first((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        const original = {
+          kind: 'lines' as const,
+          id: 'a',
+          index,
+          lines,
+          under: 'new' as const,
+          text: 'First',
+        };
+
+        const split = { ...original, before: 'Old', split: 'b', text: 'Second' };
+
+        yield* client.saveComments({ comments: [original] });
+        yield* client.saveComments({ comments: [split] });
+        yield* client.saveComments({ comments: [{ ...original, before: 'First', text: '' }] });
+      }),
+    );
+
+    yield* files.remove(root + '/long.txt');
+    const second = windowsOf(yield* host(root, folders));
+
+    yield* second((client) =>
+      Effect.gen(function* () {
+        const { comments } = yield* client.readReview({});
+        const target = comments.shown[0] ?? expect.fail('Missing split comment');
+        expect(target).toMatchObject({ id: 'b', index: -1, text: 'Second' });
+
+        const edit = {
+          ...target,
+          id: 'a',
+          target: target.id,
+          before: target.text,
+          text: 'Second!',
+        };
+
+        const result = yield* Effect.exit(client.saveComments({ comments: [edit] }));
+
+        expect((yield* client.readReview({})).comments.shown).toEqual([
+          { ...target, text: 'Second!' },
+        ]);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+      }),
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

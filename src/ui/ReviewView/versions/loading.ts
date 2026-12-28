@@ -135,7 +135,15 @@ const beginLoad = (model: Ready, view: View) => {
   const load = { ...model.load, view };
   // Another worktree has its own branches to compare with.
   const listed = load.folder === undefined ? {} : { bases: undefined, basesProblem: undefined };
-  const started = { ...model, ...listed, load, loadProblem: undefined, reached };
+
+  const started = {
+    ...model,
+    ...listed,
+    load,
+    loadProblem: undefined,
+    commentNotice: undefined,
+    reached,
+  };
 
   return continueLoad(started, skipsUnsaved);
 };

@@ -351,8 +351,8 @@ const reportTo = (send: Send, version: number, putOff: (index?: number) => void)
   pressedComment: () => {
     send(Messages.PressedComment());
   },
-  commented: (comment: typeof ShownComment.Type, before: string) => {
-    send(Messages.ChangedComment({ comment, before }));
+  commented: (comment: typeof ShownComment.Type, before?: string) => {
+    send(Messages.ChangedComment({ comment, ...(before !== undefined && { before }) }));
   },
   uncommented: (comment: typeof ShownComment.Type, before: string) => {
     send(Messages.DroppedComment({ comment, before }));

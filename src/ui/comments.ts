@@ -225,7 +225,6 @@ export const loadComments = <M extends Commented>(
         .map(({ id, text }) => ({ id: editors.get(id) ?? id, target: id, text })),
       ...model.confirmedComments.filter(({ id }) => texts.has(id) || !known.has(id)),
     ],
-    commentNotice: undefined,
     comments: all.filter((comment) => comment.text !== ''),
     unsavedComments: left.map(toSave),
     commentsProblem: left.length > 0 ? model.commentsProblem : problem,

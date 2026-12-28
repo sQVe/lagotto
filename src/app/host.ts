@@ -390,7 +390,11 @@ export const host = Effect.fn('host')(function* (
     changes: readonly (typeof Comment.Type)[],
   ) {
     const quoted = quotedIn(review.place);
-    const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
+
+    const quoteOf = ({ id, target = id }: typeof Comment.Type) =>
+      quoted.get(target) ?? quoted.get(id);
+
+    const unknown = changes.filter((change) => !quoteOf(change) && change.text.trim() !== '');
     const onLines = unknown.filter((comment) => comment.kind === 'lines');
     const byFile = Map.groupBy(onLines, ({ index }) => index);
 
@@ -415,8 +419,9 @@ export const host = Effect.fn('host')(function* (
       isComplete &&= isQuoted;
     }
 
-    const known = changes.flatMap(({ id, target = id, text, before, split, prior }) => {
-      const comment = quoted.get(target) ?? quoted.get(id);
+    const known = changes.flatMap((change) => {
+      const { id, target = id, text, before, split, prior } = change;
+      const comment = quoteOf(change);
 
       return comment ? [{ ...comment, id: target, editor: id, text, before, split, prior }] : [];
     });
