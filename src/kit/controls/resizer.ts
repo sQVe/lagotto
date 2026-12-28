@@ -41,22 +41,28 @@ const attach = (
     return;
   }
 
+  let chosen = saved;
+
+  const chosenWidth = () => limitWidth(chosen ?? panel.offsetWidth, container.clientWidth);
+
   const describe = () => {
     handle.setAttribute('aria-valuemin', String(minimum));
     handle.setAttribute('aria-valuemax', String(limitWidth(Infinity, container.clientWidth)));
-    handle.setAttribute('aria-valuenow', String(panel.offsetWidth));
+    handle.setAttribute('aria-valuenow', String(chosenWidth()));
+  };
+
+  const save = (width: number) => {
+    chosen = width;
+    describe();
+    changed({ width });
   };
 
   const resize = (width: number) => {
-    const limited = limitWidth(width, container.clientWidth);
-
-    container.style.setProperty('--files-width', pixels(limited));
-
-    return limited;
+    container.style.setProperty('--files-width', pixels(width));
   };
 
   if (saved !== undefined) {
-    container.style.setProperty('--files-width', pixels(saved));
+    resize(saved);
   }
 
   const observer = new ResizeObserver(describe);
@@ -68,7 +74,9 @@ const attach = (
     observer.disconnect();
   });
 
-  let grab: { offset: number; width: number; property: string; shut: boolean } | undefined;
+  let grab:
+    | { offset: number; start: number; width: number; property: string; shut: boolean }
+    | undefined;
 
   handle.addEventListener(
     'pointerdown',
@@ -77,7 +85,7 @@ const attach = (
         const width = panel.offsetWidth;
         const property = container.style.getPropertyValue('--files-width');
 
-        grab = { offset: event.clientX - width, width, property, shut: false };
+        grab = { offset: event.clientX - width, start: width, width, property, shut: false };
         handle.setPointerCapture(event.pointerId);
       }
     },
@@ -91,7 +99,8 @@ const attach = (
         const width = event.clientX - grab.offset;
         const shut = isDraggedShut(width);
 
-        resize(width);
+        grab.width = limitWidth(width, container.clientWidth);
+        resize(grab.width);
 
         if (shut !== grab.shut) {
           grab.shut = shut;
@@ -105,10 +114,14 @@ const attach = (
   handle.addEventListener(
     'lostpointercapture',
     () => {
-      if (grab?.shut === true) {
+      if (!grab) {
+        return;
+      }
+
+      if (grab.shut || grab.width === grab.start) {
         container.style.setProperty('--files-width', grab.property);
-      } else if (grab && grab.width !== panel.offsetWidth) {
-        changed({ width: panel.offsetWidth });
+      } else {
+        save(grab.width);
       }
 
       grab = undefined;
@@ -119,7 +132,8 @@ const attach = (
   handle.addEventListener(
     'keydown',
     (event) => {
-      const before = panel.offsetWidth;
+      // Beside another area, the panel can be narrower than the width that was chosen for it.
+      const before = event.key === 'ArrowLeft' ? panel.offsetWidth : chosenWidth();
       const width = widthAfterKey(event.key, before);
 
       if (width === undefined) {
@@ -127,10 +141,11 @@ const attach = (
       }
 
       event.preventDefault();
-      const limited = resize(width);
+      const limited = limitWidth(width, container.clientWidth);
 
       if (limited !== before) {
-        changed({ width: limited });
+        resize(limited);
+        save(limited);
       }
     },
     { signal },

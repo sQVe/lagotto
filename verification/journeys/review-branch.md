@@ -438,7 +438,13 @@ Use the same fixture, with a word that is in several files, on added, removed an
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
     where each line matches. In Electron, expect the lines to reach the edge of the window, with
     room for the window buttons only in the header. Open the comments, then the search, and expect
-    “Back to comments”.
+    “Back to comments”. Drag the file list as wide as it goes. Narrow the window to 660 pixels and
+    pick a match. Expect to read the matching line in the diff. Widen the window again and expect
+    the file list back at the width you chose. Narrow the window again, drag the edge of the file
+    list to the right and widen the window. Expect the new width to stay after a reload. Repeat with
+    the arrow keys. From a width of 300 pixels, press Right twice with the window at 660 pixels.
+    Widen the window and expect 332 pixels. Drag away and back to the starting point and expect the
+    old width.
 13. With a screen reader, press Ctrl+F. Expect it to say what the field searches, then the number of
     matches.
 14. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
