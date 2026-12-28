@@ -292,6 +292,7 @@ path = "src/kit/FileTree"
 public = ["src/kit/FileTree/FileTree.ts", "src/kit/FileTree/model.ts"]
 imports = [
   "kit/icons",
+  "kit/keyboard/scrollKeys",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -338,6 +339,10 @@ imports = ["kit/keyboard/platform"]
 
 [modules."kit/keyboard/rowKeys"]
 path = "src/kit/keyboard/rowKeys.ts"
+imports = []
+
+[modules."kit/keyboard/scrollKeys"]
+path = "src/kit/keyboard/scrollKeys.ts"
 imports = []
 
 [modules."kit/latestCopy"]
@@ -1332,6 +1337,7 @@ imports = [
   "kit/controls/button",
   "kit/icons",
   "kit/keyboard/rowKeys",
+  "kit/keyboard/scrollKeys",
   "kit/overlays/Tooltip",
   "ui/DiffView/DiffView",
   "ui/DiffView/comments",

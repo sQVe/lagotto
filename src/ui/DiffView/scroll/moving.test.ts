@@ -52,7 +52,7 @@ const loadAgain = (
   const node = { scrollTop: startOf(0) + 7 * rowHeight, clientHeight: 400 };
 
   /** The file that the page was told of last, and the lines that a screen reader said. */
-  const told: { file?: number; lines: number[] } = { lines: [] };
+  const told: { file?: number; lines: number[]; followed?: number } = { lines: [] };
 
   // SAFETY: Moving only sets what is chosen, and nobody scrolls here.
   const spot = { chosen: undefined, current: 0, checkChosen: () => undefined } as ReadingSpot;
@@ -102,6 +102,9 @@ const loadAgain = (
     laid: { plan },
     spot,
     scroller: {
+      maximum: () => plan.top - node.clientHeight,
+      scrollPosition: () => node.scrollTop,
+      viewHeight: () => node.clientHeight,
       seek(top) {
         node.scrollTop = top;
       },
@@ -113,6 +116,9 @@ const loadAgain = (
       draw() {
         spot.current = node.scrollTop >= startOf(1) ? 1 : 0;
         announce.tellChange();
+      },
+      followEnd() {
+        told.followed = (told.followed ?? 0) + 1;
       },
       forget: () => undefined,
     },
@@ -272,4 +278,46 @@ test('a load takes back neither where the reader went since nor a file that is l
 
   shorter.move.pickAgain();
   expect(shorter.spot.chosen).toBeUndefined();
+});
+
+test('half a page keeps the current change until it leaves the screen', () => {
+  const { move, node, spot, startOf } = scrollTo(3);
+
+  node.clientHeight = 10 * rowHeight;
+  move.toChange(0, 1, false);
+
+  move.half(1);
+  expect(node.scrollTop).toBe(startOf(0) + 8 * rowHeight);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 1 });
+});
+
+test('half a page past the current change goes on from the first one on screen', () => {
+  const { move, node, reading, spot, startOf } = scrollTo(3);
+
+  node.clientHeight = 14 * rowHeight;
+  move.toChange(0, 0, false);
+
+  move.half(1);
+  expect(node.scrollTop).toBe(startOf(0) + 10 * rowHeight);
+  expect(spot.chosen).toBeUndefined();
+  expect(reading.now()?.line).toBe(11);
+});
+
+test('half a page and the ends stay within the review', () => {
+  const { move, node, told } = scrollTo(1);
+
+  move.half(-1);
+  expect(node.scrollTop).toBe(0);
+
+  move.toEnd(1);
+  expect(told.followed).toBe(1);
+
+  const end = node.scrollTop;
+
+  expect(end).toBeGreaterThan(400);
+  move.half(1);
+  expect(node.scrollTop).toBe(end);
+  move.toEnd(-1);
+  expect(node.scrollTop).toBe(0);
+  expect(told.followed).toBe(1);
 });

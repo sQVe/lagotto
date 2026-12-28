@@ -54,6 +54,13 @@ next file. A letter with Shift is another key, and does nothing when the table d
 Backspace takes back each step to another file, because reading goes on from the place that was
 left. N and P do nothing, because a hand used to Vim expects the next match from N.
 
+Scroll half a page with Ctrl+D and Ctrl+U, and go to the start with G G and to the end with Shift+G,
+because hands used to Vim press them while they read. They keep Ctrl on macOS, as in Vim there. Half
+a page keeps the current change while a part of it is on screen, so that Space marks what the reader
+was reading. G G is the only command of two letters. After one G, every other letter does nothing,
+except D, so that a slip marks nothing. With the keyboard in a list, these keys move through the
+list. After a click on a file in the tree they are for the diff, where the reader looks.
+
 Give a letter to what a reader does many times in a review. Changing the width of the diff and the
 branch to compare with have none, because they are picked about once. Both are in the command menu.
 
@@ -76,15 +83,16 @@ change. Match the letters with a small function of our own, because the rules fo
 
 ## Consequences
 
-A new command shows up in the list by itself. Three hotkeys are also written outside the table, so a
-change there has to be made in both places. The diff handles the keys that copy, because only it
-knows the selection. They work wherever the focus is, because a click on a button takes the focus
-but leaves the selection on screen. The browser keeps them in a text field or dialog, and for text
-that it selected itself. Selecting code clears that text, so the latest selection is the one to
-copy. With two diffs on screen, each keeps its own selection and shows it. The one with the focus
-copies if something is selected in it, or else the one with the latest selection. The diff handles
-Space too, which a focused control or text field can need for itself. The Markdown button writes the
-keys of the command menu itself.
+A new command shows up in the list by itself. Four hotkeys are also written outside the table, so a
+change there has to be made in both places. The file tree and the lists beside the diff read the
+keys that scroll themselves, because the focus is in them. The diff handles the keys that copy,
+because only it knows the selection. They work wherever the focus is, because a click on a button
+takes the focus but leaves the selection on screen. The browser keeps them in a text field or
+dialog, and for text that it selected itself. Selecting code clears that text, so the latest
+selection is the one to copy. With two diffs on screen, each keeps its own selection and shows it.
+The one with the focus copies if something is selected in it, or else the one with the latest
+selection. The diff handles Space too, which a focused control or text field can need for itself.
+The Markdown button writes the keys of the command menu itself.
 
 The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
 work there. The command menu therefore does not show them.

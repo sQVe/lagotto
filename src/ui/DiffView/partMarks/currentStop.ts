@@ -79,6 +79,8 @@ export interface CurrentStop {
   /** The place of the first change below the top of the screen, or of the last one above it. */
   readonly fromScreen: (direction: number) => number;
   readonly isBelowScreen: (stop: Stop) => boolean;
+  /** Whether some of a change is on screen, below the file header at the top. */
+  readonly isPartlyShown: (stop: Stop) => boolean;
   readonly matchPlace: () => ReturnType<typeof placeOf>;
   /** Whether all of a change is drawn and on screen, with some lines below it. */
   readonly isWhole: (picked: Pick<Chosen, 'index' | 'change'>) => boolean;
@@ -296,6 +298,12 @@ export const currentStop = ({
 
   const isShown = (stop: Stop) => topOf(stop) - scrollPosition() >= -1 && !isBelowScreen(stop);
 
+  const isPartlyShown = (stop: Stop) => {
+    const end = bottomOf(endOf(stop) ?? stop);
+
+    return !isBelowScreen(stop) && end > scrollPosition();
+  };
+
   const isWhole = ({ index, change }: Pick<Chosen, 'index' | 'change'>) => {
     const stop = typeof change === 'number' ? stopAt(index, change) : undefined;
     const end = stop && endOf(stop);
@@ -348,6 +356,7 @@ export const currentStop = ({
     now,
     fromScreen,
     isBelowScreen,
+    isPartlyShown,
     matchPlace,
     isWhole,
     topFor,

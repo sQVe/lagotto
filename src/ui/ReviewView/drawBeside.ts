@@ -184,7 +184,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       aside: true,
       ...(named && { named, line: named }),
       act: beside.act,
-      target: 0,
+      target: beside.target,
       sequence: beside.sequence,
     },
     fallback: () => h.p.class('notice').children('Cannot display this file.'),
@@ -335,7 +335,8 @@ export const drawBeside = (
   const listing = place.kind === 'comments' ? '' : undefined;
   const hasBack = backName === undefined ? undefined : '';
   // The key undoes a step in the diff first.
-  const backKeys = stepBehind(model.beside) ? undefined : ['Backspace'];
+  const isStep = stepBehind(model.beside) !== undefined || model.beside.ends > 0;
+  const backKeys = isStep ? undefined : ['Backspace'];
 
   const keys = PaneKeys({}).pipe(
     Mount.map((pressed) => {
@@ -348,6 +349,10 @@ export const drawBeside = (
         named: ReviewMessage.PressedNameBeside(),
         next: ReviewMessage.SteppedBeside({ direction: 1 }),
         previous: ReviewMessage.SteppedBeside({ direction: -1 }),
+        halfDown: ReviewMessage.PressedHalfBeside({ direction: 1 }),
+        halfUp: ReviewMessage.PressedHalfBeside({ direction: -1 }),
+        start: ReviewMessage.WentToEndBeside({ direction: -1 }),
+        end: ReviewMessage.WentToEndBeside({ direction: 1 }),
       };
 
       return messages[pressed];

@@ -97,6 +97,10 @@ export interface ReviewPane {
   /** Does what Space does. */
   readonly part: () => void;
   readonly step: (direction: 1 | -1) => void;
+  /** Scrolls half a page. The current change stays the same while a part of it is on screen. */
+  readonly half: (direction: 1 | -1) => void;
+  /** Goes to the end of the review (1) or its start (-1). */
+  readonly toEnd: (direction: 1 | -1) => void;
   /** Goes to the first change of a file, or to its start when it has none. */
   readonly first: (index: number) => void;
   readonly last: (index: number) => void;

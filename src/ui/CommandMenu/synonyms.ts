@@ -34,6 +34,10 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   nextFile: 'following file, move forward, skip file, down file, next document, advance, next path',
   previousFile:
     'last file, go back, move up, prior file, previous document, backward, previous path',
+  halfDown: 'scroll down, page down, screen down, move down, further',
+  halfUp: 'scroll up, page up, screen up, move up',
+  start: 'top, beginning, first line, home, scroll to top, jump to top',
+  end: 'bottom, last line, finish, scroll to bottom, jump to bottom',
   viewed: 'reviewed, read, done, finished, checked, seen, complete',
   queue: 'read first, prioritize, priority, important, start with, put on top, move up list',
   putOff: 'put off, later, postpone, defer, snooze, delay, not now, come back',

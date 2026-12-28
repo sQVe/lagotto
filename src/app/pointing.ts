@@ -1,7 +1,7 @@
 const treeKeys = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 // Caps Lock changes the letter that a key types.
-const listKeys = new Set([...treeKeys, 'j', 'k', 'J', 'K']);
+const listKeys = new Set([...treeKeys, 'j', 'k', 'J', 'K', 'g', 'G']);
 
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
@@ -10,8 +10,12 @@ const isIn = (event: Event, selector: string) =>
 const movesInList = (event: KeyboardEvent) => {
   const { key } = event;
   const inTree = treeKeys.has(key) && isIn(event, '[role="treeitem"]');
-  const isOther = event.shiftKey && key.length === 1;
-  const inList = listKeys.has(key) && !isOther && isIn(event, '.matchList, .besideList');
+  const isShifted = event.shiftKey && key.length === 1;
+  const isOther = isShifted && key.toLowerCase() !== 'g';
+  const isHalf = event.ctrlKey && ['d', 'u'].includes(key.toLowerCase());
+  const isWalking = listKeys.has(key) && !isOther;
+  const isMoving = isWalking || isHalf;
+  const inList = isMoving && isIn(event, '.matchList, .besideList');
   const entersList = key === 'ArrowDown' && isIn(event, '.textQuery');
 
   return inTree || inList || entersList;

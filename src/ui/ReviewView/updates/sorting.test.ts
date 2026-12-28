@@ -81,6 +81,32 @@ it.effect('Q adds a file to the queue, Shift+Q moves it to the end, and L does n
   }),
 );
 
+it.effect('after one G, Q does nothing, also with Shift, unless it comes a second later', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const type = (key: string, timeStamp: number) => {
+      const shift = key === 'Shift' || key !== key.toLowerCase();
+
+      return scene.fireDocument('keydown', { key, shift, timeStamp });
+    };
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    type('g', 0).expectHandled();
+    type('q', 900).expectHandled();
+    type('g', 2000).expectHandled();
+    type('Shift', 2300).expectIgnored();
+    type('Q', 2400).expectHandled();
+
+    // Nothing was saved until here.
+    const sent = { marks: [], places: [place(0)] };
+
+    type('g', 4000).expectHandled();
+    type('q', 5100);
+    scene.expectExact(SaveMarks.make(sent)).resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+  }),
+);
+
 it.effect('a click on a checkbox goes on to the file that takes its place, not to the queue', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');

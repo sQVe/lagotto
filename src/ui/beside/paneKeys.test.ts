@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { scrollKeys } from '../../kit/keyboard/scrollKeys.ts';
 import { press } from './paneKeys.ts';
 
 /** An element that only knows which selector it matches. */
 class FakeElement {
   readonly #selector: string;
 
-  constructor(selector: string) {
+  readonly #top: number;
+  readonly clientHeight = 200;
+
+  constructor(selector: string, top = 0) {
     this.#selector = selector;
+    this.#top = top;
+  }
+
+  getBoundingClientRect(): { readonly top: number } {
+    return { top: this.#top };
   }
 
   matches(selector: string): boolean {
@@ -32,7 +41,7 @@ class FakeElement {
 }
 
 const list = new FakeElement('.matchList');
-const rows = ['one', 'two', 'three'].map(() => new FakeElement('.matchLine'));
+const rows = [0, 100, 200].map((top) => new FakeElement('.matchLine', top));
 const page = { activeElement: list };
 
 beforeEach(() => {
@@ -45,22 +54,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const plain = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
+
+type Held = typeof plain;
+
 /** Presses a key on the second of three rows. Says which one has the focus then, and what else it did. */
-const pressInList = (key: string, shiftKey = false) => {
+const pressInList = (
+  key: string,
+  held: Partial<Held> = {},
+  readScroll = scrollKeys(),
+  isTaken = false,
+) => {
   const asked: string[] = [];
-  const keys = { key, shiftKey, ctrlKey: false, metaKey: false, altKey: false, isComposing: false };
+  const keys = { key, ...plain, ...held, isComposing: false };
   const composedPath = () => [page.activeElement, list];
-  const event = Object.assign(new Event('keydown'), { ...keys, composedPath });
+
+  const event = Object.assign(new Event('keydown', { cancelable: true }), {
+    ...keys,
+    composedPath,
+  });
+
   const area = new FakeElement('.beside');
+
+  if (isTaken) {
+    event.preventDefault();
+  }
 
   const stopped = vi.spyOn(event, 'stopPropagation');
 
   rows[1]?.focus();
 
   // SAFETY: a press only reads these properties, and looks for elements by selector.
-  press(area as unknown as HTMLElement, event as unknown as KeyboardEvent, (pressed) => {
-    asked.push(pressed);
-  });
+  press(
+    area as unknown as HTMLElement,
+    event as unknown as KeyboardEvent,
+    (pressed) => {
+      asked.push(pressed);
+    },
+    readScroll,
+  );
 
   return {
     row: rows.indexOf(page.activeElement),
@@ -88,5 +120,28 @@ test.each([
 });
 
 test.each(['J', 'K', 'R', 'C'])('Shift and %s do nothing in the area', (key) => {
-  expect(pressInList(key, true)).toEqual({ row: 1, asked: [], reachesReview: false });
+  expect(pressInList(key, { shiftKey: true })).toEqual({ row: 1, asked: [], reachesReview: false });
+});
+
+test.each([
+  ['d', { ctrlKey: true }, 2],
+  ['u', { ctrlKey: true }, 0],
+  ['G', { shiftKey: true }, 2],
+])('%s with %o goes through a list', (key, held, row) => {
+  expect(pressInList(key, held)).toEqual({ row, asked: [], reachesReview: false });
+});
+
+test('G has to be pressed twice in a list', () => {
+  const readScroll = scrollKeys();
+
+  expect(pressInList('g', {}, readScroll)).toMatchObject({ row: 1, reachesReview: false });
+  expect(pressInList('g', {}, readScroll)).toMatchObject({ row: 0, reachesReview: false });
+});
+
+test('a key that the list of matches took comes between two presses of G', () => {
+  const readScroll = scrollKeys();
+
+  pressInList('g', {}, readScroll);
+  pressInList('ArrowDown', {}, readScroll, true);
+  expect(pressInList('g', {}, readScroll)).toMatchObject({ row: 1 });
 });

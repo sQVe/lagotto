@@ -362,6 +362,8 @@ const startsAtLine = ({ aside, act, line }: Given) =>
 
 const samePlace = (index: number) => index;
 
+const wayOf = (direction: number) => (direction > 0 ? 1 : -1);
+
 /** Draws one version of the review in a pane of its own. */
 const drawReview = (
   node: HTMLElement,
@@ -421,9 +423,7 @@ const drawReview = (
     file: view.turnFile,
     part: view.part,
     step: (direction: number) => {
-      const next = direction > 0 ? 1 : -1;
-
-      view.step(next);
+      view.step(wayOf(direction));
       view.names.forget();
     },
     first: view.first,
@@ -445,6 +445,16 @@ const drawReview = (
     leaveForFile: (index: number) => {
       view.remember();
       view.visit(index);
+    },
+    half: (direction: number) => {
+      view.half(wayOf(direction));
+    },
+    end: (direction: number) => {
+      view.toEnd(wayOf(direction));
+    },
+    leaveForEnd: (direction: number) => {
+      view.remember();
+      perform.end(direction);
     },
     return: view.goBack,
     toggle: view.toggle,
