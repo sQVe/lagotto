@@ -765,12 +765,14 @@ Use a branch with rendered Markdown, a changed picture, a renamed file, a closed
 file longer than 100 lines with several changes. Repeat in both layouts.
 
 1. Press J until it stops. Expect each change near the top with three lines above it, or the start
-   of its file when that is closer. Expect bold line numbers on a slightly deeper shade, and nothing
-   else to change. Expect J to pass the closed and the renamed file, to visit each changed part of
-   the Markdown, and to stop once at the picture. Press K back to the first change and expect the
-   same stops.
+   of its file when that is closer. Expect a thin gray frame around all of the change, across both
+   columns, bold line numbers, and nothing else to change or move. Expect J to pass the closed and
+   the renamed file, to visit each changed part of the Markdown, and to stop once at the picture.
+   Press K back to the first change and expect the same stops.
 2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
-   40 lines in a row and expect a single stop.
+   40 lines in a row and expect a single stop. Rewrite 150 lines in a row and scroll through them.
+   Expect the sides of the frame all the way, and its top and bottom only at the ends of the change.
+   Go to a new file at the start of the review and to one at its end. Expect all four sides.
 3. Scroll on by hand. Expect the mark on the first change that starts on the screen. Press J and
    expect the change after the marked one. Scroll again, press K and expect the change before the
    marked one. Scroll into the middle of a long change, press K and expect its start. Show the whole
@@ -778,12 +780,13 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    that change. Press Space at the first of three changes that fit on the screen, then scroll up
    until all three show. Expect the mark on the second one, and J to go to the third.
 4. Stop at a change, then switch layout, wrap long lines and resize the window. Expect the same
-   change to stay at its place, still marked. Close its file and open it again. Expect the first
-   change of the file marked, and J to go to its second.
+   change to stay at its place, still marked, with the frame at its first and last line. Write a
+   comment on it and expect the frame to end above the comment. Close its file and open it again.
+   Expect the first change of the file marked, and J to go to its second.
 5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
    ten changes further on, and scrolling by hand on the way to win over the jump.
-6. Select code and press J. Expect the selection gone and one change marked with bold numbers.
-   Expect the same with K, Shift+J and Shift+K.
+6. Select code and press J. Expect the selection gone and one change in a frame. Expect the same
+   with K, Shift+J and Shift+K.
 7. Press J twice while a Markdown file still loads. Expect its first change.
 8. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
    where lines are only removed.
@@ -858,13 +861,13 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    layout, and expect the current change on screen. The file header and the tree say how many lines
    are left. Hold Space and expect one change marked. Press Shift+J to a file of which the first
    change is viewed, then Space. Expect that mark to stay. Press K to a viewed change. Expect its
-   numbers bold on a gray shade and its bar faded, also while you point at its edge, in light and
-   dark. Press Space. Expect its colors back and its mark gone, and both undone after another press.
-   Click a viewed Markdown file, a picture and a binary file under Done. Expect the current block,
-   picture or text gray, but easy to find. Expect Shift+Space to mark nothing. Press Space at the
-   end, with every file viewed, and expect nothing to change. Take one mark back with V, reload at a
-   viewed file and press Space. Expect the review to go to the file that is left, and no mark gone.
-   Do the same after Shift+K and after a scroll.
+   code and numbers gray in the same frame and its bar faded, also while you point at its edge, in
+   light and dark. Press Space. Expect its colors back and its mark gone, and both undone after
+   another press. Click a viewed Markdown file, a picture and a binary file under Done. Expect the
+   current block, picture or text gray, but easy to find. Expect Shift+Space to mark nothing. Press
+   Space at the end, with every file viewed, and expect nothing to change. Take one mark back with
+   V, reload at a viewed file and press Space. Expect the review to go to the file that is left, and
+   no mark gone. Do the same after Shift+K and after a scroll.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
    solid box at the right edge, over the code of a long line that reaches it, in light and dark.
    Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,
@@ -1311,10 +1314,10 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 2. Read the computed text and background colors on a changed word in both themes. Expect the
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
    4.5:1 between them.
-3. Expect a faint fill behind the code of each changed line, but behind its number only at the
-   current change, and a slightly stronger one on the words that changed. Expect no fill behind the
-   code of a new or a removed file. Do it in one column and side by side. Mark the lines as viewed
-   and expect both fills gone. Scroll far away and back, and expect the marks on the same words.
+3. Expect a faint fill behind the code of each changed line, but not behind its number, and a
+   slightly stronger one on the words that changed. Expect no fill behind the code of a new or a
+   removed file. Do it in one column and side by side. Mark the lines as viewed and expect both
+   fills gone. Scroll far away and back, and expect the marks on the same words.
 4. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
 5. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
 6. In Electron, resize the window after the switch. The edge should not flash the old background.

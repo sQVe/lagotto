@@ -254,8 +254,8 @@ export const rowDepths = (
   return depths;
 };
 
-/** Where a row of a drawn page is in the window, or undefined when the page lacks it. */
-export const rowTop = (root: ShadowRoot, layout: Layout, row: number): number | undefined =>
+/** The place of a row of a drawn page in the window, or undefined when the page lacks it. */
+export const rowBox = (root: ShadowRoot, layout: Layout, row: number): DOMRect | undefined =>
   rowsOf(root, '[data-line]', layout)
     .find((line) => line.row === row)
-    ?.element.getBoundingClientRect().top;
+    ?.element.getBoundingClientRect();

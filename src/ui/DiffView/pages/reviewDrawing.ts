@@ -21,8 +21,10 @@ import type { StageSwap } from './stageSwap.ts';
 interface Context {
   readonly root: HTMLElement;
   readonly node: HTMLElement;
+  /** Holds the header of the file at the top of the screen. */
+  readonly dock: HTMLElement;
   readonly signal: AbortSignal;
-  readonly laid: Pick<LaidOut, 'plan'>;
+  readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
   readonly scroller: Scroller;
   readonly spot: Pick<ReadingSpot, 'checkChosen' | 'chosen' | 'current' | 'held'>;
@@ -33,7 +35,7 @@ interface Context {
   readonly prune: BlockDrawing['prune'];
   readonly announcing: Omit<Announcing, 'passOver' | 'release'>;
   readonly reading: Pick<CurrentStop, 'now'>;
-  readonly changes: Pick<ChangeMarks, 'show' | 'takeUnmeasured'>;
+  readonly changes: Pick<ChangeMarks, 'placeFrame' | 'show' | 'takeUnmeasured'>;
   readonly depths: Pick<StopDepths, 'measure'>;
   readonly buttons: Pick<SelectedButtons, 'place'>;
   readonly comments: Pick<CommentPainting, 'focus' | 'mark' | 'place'>;
@@ -67,6 +69,7 @@ export interface ReviewDrawing {
 export const reviewDrawing = ({
   root,
   node,
+  dock,
   signal,
   laid,
   mounted,
@@ -112,6 +115,7 @@ export const reviewDrawing = ({
       announcing.tellChange();
     }
 
+    changes.placeFrame(reading.now());
     buttons.place();
   };
 
@@ -169,6 +173,9 @@ export const reviewDrawing = ({
         commentedPlan = laid.plan;
         comments.place();
       }
+
+      // Nothing has scrolled under the header yet.
+      dock.toggleAttribute('data-at-start', top <= laid.startOf(visible.index) + 1);
 
       spot.current = visible.index;
       announcing.tellChange();

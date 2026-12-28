@@ -5,14 +5,8 @@
   background: var(--color-surface);
   font-family: var(--font-sans);
 
-  /* The change last jumped to. */
-  &[data-current] {
-    box-shadow: inset 3px 0 var(--color-attention);
-  }
-
   &[data-current][data-viewed] {
     background: var(--color-surface-inset);
-    box-shadow: inset 3px 0 var(--color-border);
   }
 }
 

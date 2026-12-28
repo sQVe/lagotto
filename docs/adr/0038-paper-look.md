@@ -23,8 +23,14 @@ because all of it changed and a fill would say nothing. In a rendered document, 
 blocks a faint fill too. Orange marks where the reader is and what needs attention.
 
 Let color say that a change is not viewed yet. A viewed change turns gray, also when it is the
-current one or pointed at. The current one keeps a bold number on a gray shade, so the reader can
-still find it. When it kept its red or green number, it was hard to see that it was viewed.
+current one or pointed at. When the current one kept its red or green number, it was hard to see
+that it was viewed.
+
+Put a thin gray frame with a slight shadow around the current change, and make its numbers bold. The
+frame goes around everything that Space marks, across both columns, with the comments and unchanged
+lines in between. It is the one place where a line sets code apart, because the reader has to find
+the change at a glance, also a single added line in a wide window. It adds no color to the code and
+stays the same on viewed and selected lines. Do the same in rendered documents and at pictures.
 
 ## Consequences
 
@@ -33,6 +39,9 @@ of the window in a large change, so they must stay faint. Marks for viewed, sele
 pointed-at code go on top of them and must stay easy to tell apart. New parts have to be set apart
 by space or tone, which takes more care than drawing a border.
 
+The frame has to be measured again when code wraps, loads or makes room for a comment. In the middle
+of a change taller than the window, only its sides show.
+
 ## Alternatives considered
 
 A darker file list beside a white page is what most tools do. It splits the window in two and makes
@@ -40,6 +49,14 @@ the list compete with the code.
 
 A fill behind only the changed words is the calmest. But a reader then has to put the lines of a
 change together from the bar and the numbers, which is hard in one column.
+
+A deeper shade behind the numbers of the current change is calmer than a frame, but hard to find
+beside larger changes. The same shade behind its code is what pointing at a change shows.
+
+An orange bar at the left edge marks the current item in lists. In two columns it is far from an
+added line on the right, and with one in each column there are two marks for one change.
+
+Only the current change with a fill makes the others hard to tell from viewed ones.
 
 Square, gray panels with thin lines between them save as much space, but every line is one more
 thing to look past.
