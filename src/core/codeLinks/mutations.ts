@@ -9,7 +9,7 @@ export interface Slot {
 }
 
 export interface Argument {
-  call: Name;
+  callee: Name;
   index: number;
   field?: string;
   member?: string;
@@ -31,7 +31,16 @@ const properties = (value: Extract<Expression, { fields: unknown }>, use: Argume
   });
 };
 
-const record = (argument: Expression, location: Argument) => {
+const sources = (binding: Binding, mutable: ReadonlyMap<Binding, Expression[]>) => [
+  binding.source,
+  ...(mutable.get(binding) ?? []),
+];
+
+export const recordArgument = (
+  argument: Expression,
+  location: Argument,
+  mutable: ReadonlyMap<Binding, Expression[]>,
+): void => {
   const pending = [{ value: argument, use: location }];
   const seen = new Set<Binding>();
 
@@ -56,19 +65,41 @@ const record = (argument: Expression, location: Argument) => {
 
       if (!seen.has(binding)) {
         seen.add(binding);
-        pending.push({ value: binding.source, use });
+        const inputs = sources(binding, mutable).map((source) => ({ value: source, use }));
+
+        pending.push(...inputs);
       }
     }
   }
 };
 
-export const recordArguments = (name: Name): void => {
-  if (!name.arguments) {
-    return;
-  }
+export const invalidate = (
+  changed: Set<Binding>,
+  mutable: ReadonlyMap<Binding, Expression[]>,
+): void => {
+  const pending: Expression[] = [];
 
-  for (const [index, value] of name.arguments.entries()) {
-    record(value, { call: name, index });
+  for (const binding of changed) {
+    binding.propertiesChanged = true;
+    pending.push(...sources(binding, mutable));
+
+    while (pending.length > 0) {
+      const value = pending.pop();
+
+      if (!value) {
+        continue;
+      }
+
+      if ('object' in value) {
+        pending.push(value.object);
+      } else if ('link' in value && 'binding' in value.link) {
+        changed.add(value.link.binding);
+      } else if ('fields' in value) {
+        pending.push(
+          ...value.fields.map((field) => ('value' in field ? field.value : field.spread)),
+        );
+      }
+    }
   }
 };
 

@@ -15,7 +15,7 @@ import { EnterBeside, FocusDiff, ShowRow, WaitForNotice } from '../../browser.ts
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { goToMatch } from '../../matches.ts';
-import type { FoundName } from '../../names/answers.ts';
+import { groupsOf } from '../../names/answers.ts';
 import { searchesAfter, tell } from '../../sending.ts';
 import { openAtFile, showComment } from '../besiding.ts';
 import { goToNamed } from '../naming.ts';
@@ -53,12 +53,6 @@ const stepInSearch = (model: Ready, step: Step): Went => {
   return inDiff(goToMatch(model, at + change));
 };
 
-const countRows = ({ found: { definitions, passedIn, uses, unknown }, listsUnknown }: FoundName) =>
-  definitions.places.length +
-  (passedIn?.places.length ?? 0) +
-  uses.places.length +
-  (listsUnknown ? unknown.places.length : 0);
-
 const stepInNames = (model: Ready, by: string, step: Step): Went => {
   const answer = model.names.find((one) => one.by === by);
 
@@ -66,7 +60,7 @@ const stepInNames = (model: Ready, by: string, step: Step): Went => {
     return answer?.state === 'asked' ? 'waits' : 'none';
   }
 
-  const total = countRows(answer);
+  const total = groupsOf(answer).visible;
 
   if (total === 0) {
     return 'none';

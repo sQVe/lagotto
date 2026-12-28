@@ -9,6 +9,7 @@ import { ReviewMessage } from '../definition.ts';
 import type { Message, Ready } from '../definition.ts';
 import { drawPlaces } from '../drawPlaces.ts';
 import { shownName } from '../updates/naming.ts';
+import { groupsOf, placesOf } from './answers.ts';
 import type { FoundName, NameAnswer } from './answers.ts';
 
 type H = Html.H<Message>;
@@ -29,6 +30,8 @@ const describeStop = ({ stopped }: FoundName['found']) => {
   switch (stopped) {
     case undefined:
       return '';
+    case 'forwarded':
+      return 'Lagotto cannot tell which call supplied the value to the forwarding function.';
     case 'parameter':
       return 'Lagotto cannot follow this name past the function parameter.';
     case 'caller':
@@ -75,13 +78,18 @@ const nameDefinitions = ({ definitions, from }: FoundName['found']) => {
 
 const drawFound = (h: H, answer: FoundName) => {
   const { found, row: at, listsUnknown } = answer;
-  const { definitions, passedIn = { places: [], total: 0 }, uses, unknown } = found;
-  const firstUse = definitions.places.length + passedIn.places.length;
+  const { definitions, unknown, uses } = found;
+  const { groups, unknownAt } = groupsOf(answer);
+
+  const titles = {
+    definitions: nameDefinitions(found),
+    passedIn: 'Passed in',
+    uses: plural(uses.total, 'use'),
+  };
+
   const inReview = new Set<string>();
 
-  for (const { file, path } of [definitions, passedIn, uses, unknown].flatMap(
-    ({ places }) => places,
-  )) {
+  for (const { file, path } of placesOf(answer)) {
     if (file !== undefined) {
       inReview.add(path);
     }
@@ -123,7 +131,7 @@ const drawFound = (h: H, answer: FoundName) => {
         : plural(unknown.total, 'place') + ' with this name';
 
     const expanded = listsUnknown ? 'true' : 'false';
-    const from = firstUse + uses.places.length;
+    const from = unknownAt;
 
     // The keyboard goes into the list at the button when no row takes it.
     const isAtUnknown = at !== undefined && at >= from;
@@ -147,9 +155,7 @@ const drawFound = (h: H, answer: FoundName) => {
     .class('matchList')
     .attr('aria-label', 'Definition and uses')
     .children(
-      drawGroup(nameDefinitions(found), definitions, 0),
-      drawGroup('Passed in', passedIn, definitions.places.length),
-      drawGroup(plural(uses.total, 'use'), uses, firstUse),
+      ...groups.map(({ kind, group, from }) => drawGroup(titles[kind], group, from)),
       drawUnknown(),
     );
 };

@@ -27,6 +27,7 @@ export interface Binding {
   source?: Expression;
   result?: Expression;
   reassigned?: boolean;
+  propertiesChanged?: boolean;
   slots?: Slot[];
   supplied?: Argument[];
   /** Where the parts of a namespace or an enum find each other's names. */

@@ -398,7 +398,7 @@ export const NamePlaces = Schema.Struct({
   definitions: NamedPlaces,
   passedIn: Schema.optionalKey(NamedPlaces),
   stopped: Schema.optionalKey(
-    Schema.Union([Schema.Int, Schema.Literals(['value', 'parameter', 'caller'])]),
+    Schema.Union([Schema.Int, Schema.Literals(['value', 'parameter', 'caller', 'forwarded'])]),
   ),
   uses: NamedPlaces,
   /** Places with the same name that can lead somewhere else. */

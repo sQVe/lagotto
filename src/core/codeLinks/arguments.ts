@@ -1,8 +1,8 @@
 import type { Node } from '@vscode/tree-sitter-wasm';
 
-import { recordArguments } from './mutations.ts';
+import { invalidate, recordArgument } from './mutations.ts';
 import type { Name } from './names.ts';
-import { childrenOf, isSame, positionOf } from './reading.ts';
+import { childrenOf, isSame, positionOf, wrappers } from './reading.ts';
 import type { Link, Reading } from './reading.ts';
 import type { Binding, Position } from './scopes.ts';
 
@@ -156,16 +156,31 @@ const writesTo = (target: Node, use: Node, member: boolean) => {
     return true;
   }
 
-  return (
-    use.type.endsWith('assignment_expression') && isSame(target, use.childForFieldName('left'))
-  );
+  const writesLeft = [
+    'assignment_expression',
+    'augmented_assignment_expression',
+    'for_in_statement',
+  ].includes(use.type);
+
+  return writesLeft && isSame(target, use.childForFieldName('left'));
 };
 
 const changesProperty = (node: Node) => {
   let target = node;
   let use = node.parent;
 
-  while (use && ['member_expression', 'subscript_expression'].includes(use.type)) {
+  while (use) {
+    if (wrappers.has(use.type)) {
+      target = use;
+      use = target.parent;
+
+      continue;
+    }
+
+    if (!['member_expression', 'subscript_expression'].includes(use.type)) {
+      break;
+    }
+
     if (!isSame(target, use.childForFieldName('object'))) {
       return false;
     }
@@ -204,6 +219,28 @@ const patternPart = (node: Node) => {
   return { group: part.parent, key: defaulted ? undefined : key };
 };
 
+const atDefinition = (at: Position, name: Name) => at.line === name.line && at.start === name.start;
+
+const passThrough = new Set([
+  'import_specifier',
+  'export_specifier',
+  'import_clause',
+  'namespace_import',
+  'export_statement',
+]);
+
+const argumentsOf = (node: Node, parent: Node) => {
+  const member =
+    parent.type === 'member_expression' && isSame(node, parent.childForFieldName('property'));
+
+  const callee = member ? parent : node;
+  const call = callee.parent;
+
+  return call?.type === 'call_expression' && isSame(callee, call.childForFieldName('function'))
+    ? call.childForFieldName('arguments')
+    : null;
+};
+
 /** Keep only the expressions needed after the parser releases the tree. */
 export const readArguments = (references: Reading['references'], names: Name[]): void => {
   const links = new Map(references.map(({ node }, index) => [node.id, names[index]?.link]));
@@ -220,7 +257,7 @@ export const readArguments = (references: Reading['references'], names: Name[]):
       return undefined;
     }
 
-    if (node.type === 'parenthesized_expression') {
+    if (wrappers.has(node.type)) {
       return expression(parts(node)[0], depth + 1);
     }
 
@@ -292,42 +329,51 @@ export const readArguments = (references: Reading['references'], names: Name[]):
     }
 
     const { parameter, list } = place;
-    const direct = group.id === parameter.id || group.parent?.id === parameter.id;
+    const direct = isSame(group, parameter.childForFieldName('pattern') ?? parameter);
 
     binding.parameter = direct && key !== undefined ? parameterOf(parameter, list, key) : 'unknown';
   };
 
+  const mutable = new Map<Binding, Expression[]>();
+
+  const rememberAlias = (binding: Binding, source: Node | null) => {
+    const value = expression(source);
+
+    if (value) {
+      const values = mutable.get(binding) ?? [];
+
+      values.push(value);
+      mutable.set(binding, values);
+    }
+  };
+
   const noteCall = (name: Name, node: Node, parent: Node) => {
-    const callee =
-      parent.type === 'member_expression' && isSame(node, parent.childForFieldName('property'))
-        ? parent
-        : node;
+    if (name.meaning === 'type') {
+      return;
+    }
 
-    const call = callee.parent;
+    const args = argumentsOf(node, parent);
 
-    if (call?.type === 'call_expression' && isSame(callee, call.childForFieldName('function'))) {
-      const args = call.childForFieldName('arguments');
+    if (args?.type === 'arguments') {
+      const values = parts(args);
+      const spread = values.findIndex((item) => item.type === 'spread_element');
+      const positional = spread === -1 ? values : values.slice(0, spread);
 
-      if (args?.type === 'arguments') {
-        const values = parts(args);
-        const spread = values.findIndex((item) => item.type === 'spread_element');
+      // An unresolved call may change an object it receives. Keep only the mutation links.
+      const supplied: Expression[] | undefined = name.link ? [] : undefined;
 
-        name.arguments = (spread === -1 ? values : values.slice(0, spread)).map((item) =>
-          expression(item),
-        );
-      } else {
-        name.indirect = true;
+      for (const [index, item] of positional.entries()) {
+        const value = expression(item);
+
+        supplied?.push(value);
+        recordArgument(value, { callee: name, index }, mutable);
       }
-    } else if (
-      ![
-        'import_specifier',
-        'export_specifier',
-        'import_clause',
-        'namespace_import',
-        'export_statement',
-      ].includes(parent.type)
-    ) {
-      name.indirect = true;
+
+      if (supplied) {
+        name.call = supplied;
+      }
+    } else if (name.link && !passThrough.has(parent.type)) {
+      name.call = 'indirect';
     }
   };
 
@@ -367,7 +413,7 @@ export const readArguments = (references: Reading['references'], names: Name[]):
 
     const [at] = binding.definitions;
 
-    if (at?.line !== name.line || at.start !== name.start) {
+    if (!at || !atDefinition(at, name)) {
       return;
     }
 
@@ -383,6 +429,10 @@ export const readArguments = (references: Reading['references'], names: Name[]):
     } else if (value) {
       binding.source = expression(value);
     } else {
+      if (parent.type === 'variable_declarator') {
+        rememberAlias(binding, parent.childForFieldName('value'));
+      }
+
       rememberParameter(binding, node);
       pattern(node, binding);
     }
@@ -398,28 +448,31 @@ export const readArguments = (references: Reading['references'], names: Name[]):
       continue;
     }
 
-    noteCall(name, node, parent);
     const binding = bindingOf(node);
 
     if (binding && changesProperty(node)) {
       aliases.add(binding);
     }
 
+    if (
+      binding &&
+      parent.type === 'assignment_expression' &&
+      isSame(node, parent.childForFieldName('left'))
+    ) {
+      rememberAlias(binding, parent.childForFieldName('right'));
+    }
+
     noteDefinition(binding, node, name, parent);
   }
 
-  names.forEach(recordArguments);
+  for (const [index, { node }] of references.entries()) {
+    const name = names[index];
+    const parent = node.parent;
 
-  for (const binding of aliases) {
-    binding.reassigned = true;
-    let source = binding.source;
-
-    while (source && 'object' in source) {
-      source = source.object;
-    }
-
-    if (source && 'link' in source && 'binding' in source.link) {
-      aliases.add(source.link.binding);
+    if (name && parent) {
+      noteCall(name, node, parent);
     }
   }
+
+  invalidate(aliases, mutable);
 };

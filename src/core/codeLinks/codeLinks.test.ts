@@ -814,6 +814,7 @@ it.effect('keeps the parameter and says where an uncertain route ends', () =>
       ['run', '', 0],
       ['run', 'show({run}); show({run});', 2],
       ['run', 'show({run}); register(show);', 'caller'],
+      ['run', 'show({run(){}});', 'value'],
       ['run', 'show({run, ...other});', 'value'],
       ['run', 'const options = {run}; options.run = other; show(options);', 'value'],
       ['run', 'const options = {...options}; show(options);', 'value'],
@@ -850,6 +851,14 @@ it.effect('stops at nested parameters and writes through aliases or nested prope
         'run',
         'const box={cfg:a}; function change(item){item.run=two;} change(box.cfg); show(box.cfg);',
       ],
+      ['run', 'let b=a; b.run=two; show(a);'],
+      ['run', 'let b; b=a; b.run=two; show(a);'],
+      ['run', 'const b={...{nested:a}}; b.nested.run=two; show(a);'],
+      ['run', '(a as any).run=two; show(a);'],
+      ['run', 'a!.run=two; show(a);'],
+      ['run', '(a).run=two; show(a);'],
+      ['run', 'const b={nested:a}; b.nested.run=two; show(a);'],
+      ['run', 'for(a.run of [two]){} show(a);'],
       ['run', 'Object.assign(a,{run:two}); show(a);'],
       ['run', 'const b = {nested:{run:one}}; b.nested.run=two; show(b.nested);'],
       ['run', "delete a['run']; show(a);"],
@@ -858,7 +867,9 @@ it.effect('stops at nested parameters and writes through aliases or nested prope
         'a.ts': `const one=1,two=2,a={run:one};\nfunction show({${pattern}}) { ‸run(); }\n${code}`,
       });
 
-      expect(found?.stopped, code).toBeDefined();
+      const reason = pattern === 'run' ? 'value' : 'parameter';
+
+      expect(found?.stopped, code).toBe(reason);
       expect(found?.passedIn).toBeUndefined();
     }
   }),
@@ -895,6 +906,7 @@ it.effect('stops when another call can change the supplied object', () =>
       'const box={cfg:config}; function change({cfg}){cfg.run=two;} change(box);',
       'const box={cfg:config}; function change(item){item.run=two;} change(box.cfg);',
       'const alias = config; register(alias);',
+      'let alias = config; register(alias);',
       'registry.register(config);',
       'function change({cfg}) { cfg.run = two; } change({cfg:config});',
       'function change(item = {}) { item.run = two; } change(config);',
@@ -923,5 +935,61 @@ it.effect('keeps the incoming value through a read-only helper and the imported 
     });
 
     expect(found?.defined).toEqual(['app.js:2:6']);
+  }),
+);
+
+it.effect('stops at JavaScript rest and array patterns', () =>
+  Effect.gen(function* () {
+    for (const pattern of ['...{run}', '[{run}]']) {
+      const found = yield* follow({
+        'a.js': `const one=1; function show(${pattern}){return ‸run;} show({run:one});`,
+      });
+
+      expect(found?.stopped, pattern).toBe('parameter');
+    }
+  }),
+);
+
+it.effect('marks the supplied key inside a nested object', () =>
+  Effect.gen(function* () {
+    for (const call of [
+      'show(bag.nested);',
+      'function outer({nested}) { show(nested); } outer(bag);',
+    ]) {
+      const found = yield* follow({
+        'a.js': `const one=1; function show({run}){return ‸run;}\nconst bag={nested:{\nrun:one}}; ${call}`,
+      });
+
+      expect(found?.passedIn).toMatchObject({ line: 3, start: 0 });
+    }
+  }),
+);
+
+it.effect('distinguishes an earlier caller from a reassigned parameter', () =>
+  Effect.gen(function* () {
+    for (const calls of ['', 'outer({});outer({});']) {
+      const found = yield* follow({
+        'a.js': `function show({run}){return ‸run;} function outer({run}){show({run})} ${calls}`,
+      });
+
+      expect(found?.stopped).toBe('forwarded');
+    }
+
+    const changed = yield* follow({
+      'a.js': 'function show({run}){run=two; return ‸run;} show({run:one});',
+    });
+
+    expect(changed?.stopped).toBe('parameter');
+  }),
+);
+
+it.effect('changing another object does not reassign the function it held', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.js':
+        'const dispatch=()=>1; const bag={nested:{run:dispatch}}; function show({run}) {return ‸run()} show(bag.nested); const options={verify:dispatch}; let alias=options; alias.verify=retry;',
+    });
+
+    expect(found?.defined).toEqual(['a.js:1:6']);
   }),
 );

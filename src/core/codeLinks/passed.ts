@@ -6,7 +6,7 @@ import { receives } from './mutations.ts';
 import type { Link } from './reading.ts';
 import type { Binding, Position } from './scopes.ts';
 
-export type Stop = number | 'value' | 'caller' | 'parameter';
+export type Stop = number | 'value' | 'forwarded' | 'caller' | 'parameter';
 
 export interface Target {
   readonly path: string;
@@ -44,18 +44,18 @@ export const passedName = <E, R>(
       use: Argument,
       keys: readonly string[],
     ): Effect.fn.Return<boolean, E, R> {
-      const { call } = use;
+      const { callee } = use;
       const [key] = keys;
 
-      if (call.arguments && followed.has(call.arguments)) {
+      if (Array.isArray(callee.call) && followed.has(callee.call)) {
         return false;
       }
 
-      if (!call.link || --remaining < 0) {
+      if (!callee.link || --remaining < 0) {
         return true;
       }
 
-      const owner = yield* follow(path, call.link);
+      const owner = yield* follow(path, callee.link);
       const slots = owner?.binding.slots;
 
       if (!owner || !slots || uncertain(owner.binding)) {
@@ -86,6 +86,10 @@ export const passedName = <E, R>(
         return false;
       }
 
+      if (binding.propertiesChanged === true) {
+        return true;
+      }
+
       for (const use of binding.supplied ?? []) {
         // Passing obj.run can change properties of run, but cannot replace obj.run.
         const readsInside = keys.length > 1 && use.member === key;
@@ -114,11 +118,17 @@ export const passedName = <E, R>(
         return undefined;
       }
 
+      if (uncertain(part.owner)) {
+        reason.stopped = 'caller';
+
+        return undefined;
+      }
+
       const calls = yield* callers({ path: file, binding: part.owner });
       const [call] = calls ?? [];
 
       if (!call || calls?.length !== 1) {
-        reason.stopped = calls?.length ?? 'caller';
+        reason.stopped = hops > 0 ? 'forwarded' : (calls?.length ?? 'caller');
 
         return undefined;
       }
@@ -156,7 +166,9 @@ export const passedName = <E, R>(
             return undefined;
           }
 
-          return { definition: result.definition, passedIn: { path, ...field.at } };
+          return rest.length > 0
+            ? result
+            : { definition: result.definition, passedIn: { path, ...field.at } };
         }
       }
 
@@ -233,9 +245,22 @@ export const passedName = <E, R>(
       return yield* linked(path, value, keys, hops);
     });
 
+    if (uncertain(target.binding)) {
+      return { stopped: 'parameter' } as const;
+    }
+
     const result = yield* resolve(target.path, { link: { binding: target.binding } }, [], 0);
 
-    return result !== undefined && result !== 'missing' && result.passedIn
-      ? { definition: result.definition, passedIn: result.passedIn }
-      : reason;
+    if (result === undefined || result === 'missing' || !result.passedIn) {
+      return reason;
+    }
+
+    const { definition, passedIn } = result;
+
+    const same =
+      definition.path === passedIn.path &&
+      definition.line === passedIn.line &&
+      definition.start === passedIn.start;
+
+    return same ? reason : { definition, passedIn };
   });
