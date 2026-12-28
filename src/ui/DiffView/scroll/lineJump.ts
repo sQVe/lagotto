@@ -244,7 +244,7 @@ export const lineJump = ({
     // A reader who went on, or selected something else, must not be brought back.
     const isHere = () => {
       const isLatest = !signal.aborted && jump === jumps;
-      const isInFile = (spot.chosen?.index ?? spot.current) === index;
+      const isInFile = spot.active() === index;
 
       return isLatest && isInFile && nameSelection(selected()) === selection;
     };

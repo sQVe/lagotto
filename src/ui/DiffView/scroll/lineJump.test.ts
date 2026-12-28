@@ -126,7 +126,7 @@ const startFile = ({ added = 50, hasEnd = true } = {}) => {
         blocks.push(page(2, 30));
       },
     },
-    spot: { seekLine: nothing, current: 0, chosen: undefined, returnTo: nothing },
+    spot: { seekLine: nothing, active: () => 0, returnTo: nothing },
     screen: { draw: nothing, forget: nothing },
     move: { pick: () => gone.push(0), visit: nothing },
     list: { placeAtTop: () => ({ anchor: undefined, delta: 0, order: [0] }) },

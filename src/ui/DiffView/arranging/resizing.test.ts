@@ -68,9 +68,7 @@ const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number
     ...pane,
     laid,
     moved() {
-      if (spot.chosen) {
-        spot.chosen.scroll = scrolling.physicalScrollTop();
-      }
+      spot.moveAlong();
     },
   });
 

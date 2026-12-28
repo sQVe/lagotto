@@ -128,7 +128,7 @@ export const folding = ({
       spot.checkChosen();
 
       const turned = listed().filter((index) => collapsed.has(index) !== closed);
-      const index = spot.chosen?.index ?? spot.current;
+      const index = spot.active();
       const isTurned = turned.includes(index);
       const keepsLines = index === spot.current && !isTurned;
       const isAway = index !== spot.current && !spot.isBelow(index);

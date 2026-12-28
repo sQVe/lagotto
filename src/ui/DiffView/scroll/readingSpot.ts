@@ -47,7 +47,10 @@ interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
-  readonly scroller: Pick<Scroller, 'physicalScrollTop' | 'read' | 'scrollPosition' | 'seek'>;
+  readonly scroller: Pick<
+    Scroller,
+    'movedFrom' | 'physicalScrollTop' | 'read' | 'scrollPosition' | 'seek' | 'viewHeight'
+  >;
   readonly rowHeight: () => number;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
@@ -57,6 +60,15 @@ interface Context {
 export interface ReadingSpot {
   /** The file at the top of the screen, or -1 when there is none. */
   current: number;
+  /**
+   * The file that the reader has scrolled to, or -1. It is the one at the top, except near the end,
+   * where files cannot reach the top.
+   */
+  reached: number;
+  /** How far below the top of the screen the header of that file was then. */
+  reachedDepth: number;
+  /** The file that is marked in the list and that keys act on: the chosen one, or the one reached. */
+  readonly active: () => number;
   held: Held | undefined;
   /** A block that stays at its place on screen until the reader scrolls. */
   pinned:
@@ -79,7 +91,11 @@ export interface ReadingSpot {
   readonly alone: Map<number, LostPlace>;
   /** Lets go of what was chosen once the reader has scrolled away from it. */
   readonly checkChosen: () => void;
-  /** Makes the file at the top the chosen one, unless there is one already. */
+  /** Keeps what was chosen or lost when the place changes by itself. */
+  readonly moveAlong: () => void;
+  /** Forgets the chosen file and the one reached, because the reader goes to an end or on from it. */
+  readonly letGo: () => void;
+  /** Makes the file that the reader has scrolled to the chosen one, unless there is one already. */
   readonly keepCurrent: () => void;
   /** Once the reader works inside a file, content that loads later must not move it. */
   readonly stopSettling: () => void;
@@ -118,7 +134,7 @@ export const readingSpot = ({
   node,
   laid,
   mounted,
-  scroller: { physicalScrollTop, read, scrollPosition, seek },
+  scroller: { movedFrom, physicalScrollTop, read, scrollPosition, seek, viewHeight },
   rowHeight,
   topFor,
 }: Context): ReadingSpot => {
@@ -178,6 +194,9 @@ export const readingSpot = ({
 
   const spot: ReadingSpot = {
     current: -1,
+    reached: -1,
+    reachedDepth: 0,
+    active: () => spot.chosen?.index ?? spot.reached,
     held: undefined,
     pinned: undefined,
     returned: undefined,
@@ -199,11 +218,28 @@ export const readingSpot = ({
         spot.chosen = undefined;
       }
     },
+    moveAlong(): void {
+      const scroll = physicalScrollTop();
+
+      if (spot.chosen) {
+        spot.chosen.scroll = scroll;
+        spot.chosen.viewport = viewHeight();
+      }
+
+      if (spot.lost?.scroll === movedFrom()) {
+        spot.lost.scroll = scroll;
+      }
+    },
+    letGo(): void {
+      spot.lost = undefined;
+      spot.chosen = undefined;
+      spot.reached = -1;
+    },
     keepCurrent(): void {
       spot.checkChosen();
 
       spot.chosen ??= {
-        index: spot.current,
+        index: spot.reached,
         settling: false,
         scroll: node.scrollTop,
         viewport: node.clientHeight,

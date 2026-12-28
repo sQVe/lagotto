@@ -3,7 +3,7 @@ import { Struct } from 'effect';
 import type { ReadingPlace } from '../../../core/review.ts';
 import { sameFiles, stillListed } from '../../reload/sameFiles.ts';
 import { moveKept, nothingKept } from './kept.ts';
-import type { KeptReview } from './kept.ts';
+import type { KeptReview, SeenReview } from './kept.ts';
 
 type PlacedFile = ReadingPlace['files'][number];
 
@@ -17,7 +17,7 @@ const longestRow = 2000;
 
 /** Says where the reader is, small enough to save each time they stop scrolling. */
 export const placeToSave = (
-  { place, picked }: Pick<KeptReview, 'place' | 'picked'>,
+  { place, reached, picked = reached }: Pick<SeenReview, 'place' | 'picked' | 'reached'>,
   files: readonly PlacedFile[],
 ): ReadingPlace | undefined => {
   if (!place) {

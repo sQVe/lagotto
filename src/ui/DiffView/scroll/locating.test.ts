@@ -96,7 +96,7 @@ const opened = (
 
     const locate = locating({
       signal: new AbortController().signal,
-      spot: { checkChosen: () => undefined, chosen: undefined, current: 0 },
+      spot: { checkChosen: () => undefined, active: () => 0 },
       draw: () => undefined,
       reading: { matchPlace: () => placeOf(search, blocks, arrangement), now: () => stops[0] },
       places,

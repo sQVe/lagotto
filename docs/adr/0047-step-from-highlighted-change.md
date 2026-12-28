@@ -28,6 +28,13 @@ bringing it to the top of the screen.
 When the end of a file is at the top of the screen, its last change is highlighted above the screen.
 J then goes to the first change of the next file, also when that one is viewed.
 
+The highlighted change is in the file that is marked in the list. That is the file at the top of the
+screen, except in the last screen of the review, where files cannot reach the top. There the place
+that decides moves down from the top of the screen to the bottom, so that each file gets its turn
+and the last one is marked at the end. Lines that open or close there move the end of the review,
+but the file stays marked while its header stays at its place on the screen. At the very end, the
+last file is marked.
+
 ## Alternatives considered
 
 Counting from the top of the screen brings the first change there to the top, but ignores the

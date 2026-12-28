@@ -61,6 +61,12 @@ export interface VersionedFile {
   readonly version?: string;
 }
 
+/** What the reader sees now, before it is moved to another version. */
+export interface SeenReview extends Omit<KeptReview, 'sameBase'> {
+  /** The file that they scrolled to, when they picked none and it starts below the top. */
+  readonly reached?: number | undefined;
+}
+
 /** For a review that replaces no other. */
 export const nothingKept: KeptReview = {
   place: undefined,
@@ -87,7 +93,7 @@ const moveKeys = <V>(
 
 /** Moves what was kept to where the files are now. Lines stay open only over the same old version. */
 export const moveKept = (
-  { place, picked, change, rendered, opened, openedRows }: Omit<KeptReview, 'sameBase'>,
+  { place, picked, reached, change, rendered, opened, openedRows }: SeenReview,
   before: readonly VersionedFile[],
   after: readonly VersionedFile[],
   { now, near }: Record<'now' | 'near', (index: number) => number | undefined>,
@@ -122,6 +128,7 @@ export const moveKept = (
   });
 
   const next = place && near(place.index);
+  const current = picked ?? reached;
   const stays = place !== undefined && next !== undefined && next === now(place.index);
   const start = { isInside: false, past: 0, page: 0, lines: [], rows: [], below: [] };
   const elsewhere = next === undefined ? undefined : { ...start, index: next };
@@ -129,7 +136,7 @@ export const moveKept = (
   return {
     place: stays ? { ...place, index: next, below } : elsewhere,
     // Near the end of the review, a short file cannot reach the top, even if it was there before.
-    picked: picked === undefined ? next : near(picked),
+    picked: current === undefined ? next : near(current),
     rendered: moveKeys(rendered, now),
     // In another diff, the same number can be another change.
     change: picked !== undefined && hasSameDiff(picked) ? change : undefined,

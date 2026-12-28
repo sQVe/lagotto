@@ -566,7 +566,7 @@ const drawReview = (
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
       const seen = view.keep(next.holdsCurrent === true);
-      const current = files[seen.picked ?? seen.place?.index ?? -1];
+      const current = files[seen.picked ?? seen.reached ?? seen.place?.index ?? -1];
       const isOtherDiff = current !== undefined && sameDiff(current, next.files) === undefined;
       const findsChange = next.takesClosest === true && isOtherDiff;
 

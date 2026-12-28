@@ -76,9 +76,10 @@ did not change it says so, because marking a change nearby would surprise the re
 Scroll half a page with Ctrl+D and Ctrl+U, and go to the start with G G and to the end with Shift+G,
 because hands used to Vim press them while they read. They keep Ctrl on macOS, as in Vim there. Half
 a page keeps the current change while a part of it is on screen, so that Space marks what the reader
-was reading. G G is the only command of two letters. After one G, every other letter does nothing,
-except D, so that a slip marks nothing. With the keyboard in a list, these keys move through the
-list. After a click on a file in the tree they are for the diff, where the reader looks.
+was reading. At the end of the review the last file becomes the current one instead, as after any
+other scroll to the end. G G is the only command of two letters. After one G, every other letter
+does nothing, except D, so that a slip marks nothing. With the keyboard in a list, these keys move
+through the list. After a click on a file in the tree they are for the diff, where the reader looks.
 
 Select lines with Shift and the up or down arrow, because editors do. The first press takes the
 first line of the current change, so that a reader who came there with J starts where they look.

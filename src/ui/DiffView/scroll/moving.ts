@@ -279,7 +279,7 @@ export const moving = ({
         choose({ index, change });
         settle();
       } else {
-        report.passed(spot.chosen?.index ?? spot.current, direction);
+        report.passed(spot.active(), direction);
       }
     },
     half(direction): void {
@@ -288,12 +288,16 @@ export const moving = ({
 
       const stop = reading.now();
       const top = scrollPosition() + (direction * viewHeight()) / 2;
+      const canScroll = maximum() > 0;
+      const reachesEnd = canScroll && direction > 0 && top >= maximum();
 
-      spot.lost = undefined;
-      spot.chosen = undefined;
+      spot.letGo();
+      forget();
       seek(Math.min(maximum(), Math.max(0, top)));
 
-      if (stop && !isPending(stop) && reading.isPartlyShown(stop)) {
+      const isSeen = stop !== undefined && !isPending(stop) && reading.isPartlyShown(stop);
+
+      if (isSeen && !reachesEnd) {
         const { index } = stop.block;
 
         spot.chosen = { index, change: stops.numberOf(stop), settling: false, ...here() };
@@ -304,8 +308,8 @@ export const moving = ({
     toEnd(direction): void {
       clearSelection();
       cancelSwap();
-      spot.lost = undefined;
-      spot.chosen = undefined;
+      spot.letGo();
+      forget();
 
       const end = direction > 0 ? maximum() : 0;
 
@@ -326,7 +330,7 @@ export const moving = ({
       // A scroll just before it can have made another file the current one.
       draw();
 
-      const index = spot.chosen?.index ?? spot.current;
+      const index = spot.active();
 
       if (index === spot.current || spot.isBelow(index)) {
         report.turned(index);

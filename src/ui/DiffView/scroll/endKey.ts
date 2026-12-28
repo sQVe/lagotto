@@ -5,7 +5,9 @@ interface Context {
   /** Holds the review, and the header at its top, which passes End on. */
   readonly root: HTMLElement;
   readonly signal: AbortSignal;
-  readonly scroller: Pick<Scroller, 'maximum' | 'seek'>;
+  readonly scroller: Pick<Scroller, 'maximum' | 'scrollPosition' | 'seek'>;
+  /** The reader pressed End while already there, so nothing scrolls. */
+  readonly stayed: () => void;
 }
 
 interface EndKey {
@@ -29,7 +31,8 @@ const scrollsToEnd = (event: KeyboardEvent) => {
  * Makes End go to the real end of the review. The last pages are only as high as guessed until they
  * are drawn, which moves the end away.
  */
-export const endKey = ({ root, signal, scroller: { maximum, seek } }: Context): EndKey => {
+export const endKey = ({ root, signal, scroller, stayed }: Context): EndKey => {
+  const { maximum, scrollPosition, seek } = scroller;
   /** The end that the reader went to, until they do something else. */
   let end: number | undefined;
 
@@ -46,6 +49,10 @@ export const endKey = ({ root, signal, scroller: { maximum, seek } }: Context): 
     (event) => {
       if (scrollsToEnd(event)) {
         end = maximum();
+
+        if (end > 0 && scrollPosition() >= end - 1) {
+          stayed();
+        }
       }
     },
     { signal },

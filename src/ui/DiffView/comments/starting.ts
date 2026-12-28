@@ -34,7 +34,7 @@ interface Actions extends Context {
   readonly files: readonly FileEntry[];
   readonly starts: () => ReadonlyMap<number, number>;
   readonly spot: {
-    readonly current: number;
+    readonly active: () => number;
     readonly chosen: { readonly index: number } | undefined;
     readonly stopSettling: () => void;
   };
@@ -139,7 +139,7 @@ export const startComments = (
   const { once, subjects, report } = context;
 
   const fallbackFile = () => {
-    const index = spot.chosen?.index ?? spot.current;
+    const index = spot.active();
     const available = starts().has(index) && files[index]?.unchanged !== true;
 
     return selected().length === 0 && available ? index : undefined;

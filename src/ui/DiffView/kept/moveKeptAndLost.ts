@@ -1,9 +1,9 @@
 import { moveKept } from './kept.ts';
-import type { KeptLost, KeptReview, VersionedFile } from './kept.ts';
+import type { KeptLost, KeptReview, SeenReview, VersionedFile } from './kept.ts';
 
 /** Moves what was kept to where the files are now, and what a filter left out as well. */
 export const moveKeptAndLost = (
-  kept: Omit<KeptReview, 'sameBase'>,
+  kept: SeenReview,
   before: readonly VersionedFile[],
   after: readonly VersionedFile[],
   {
@@ -23,7 +23,13 @@ export const moveKeptAndLost = (
 
   const moveLost = (left: KeptLost): KeptLost => {
     const own = { now, near: (index: number) => nearIn(left.order, index) };
-    const { place, picked } = moveKept({ ...kept, ...left }, before, after, own);
+
+    const { place, picked } = moveKept(
+      { ...kept, ...left, reached: undefined },
+      before,
+      after,
+      own,
+    );
 
     return { place, picked, order: left.order.flatMap((index) => now(index) ?? []) };
   };
