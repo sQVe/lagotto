@@ -72,7 +72,10 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
     viewHeight: () => node.clientHeight,
     isStopViewed: () => false,
     endOf: () => undefined,
+    bottomOf: ({ row }) => (row + 1) * rowHeight,
     isDrawn: () => true,
+    spot: { isInLastScreen: false, isAtNewFile: false },
+    isDrawing: () => false,
   });
 
   const announce = announcing({

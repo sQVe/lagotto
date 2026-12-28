@@ -67,6 +67,10 @@ export interface ReadingSpot {
   reached: number;
   /** How far below the top of the screen the header of that file was then. */
   reachedDepth: number;
+  /** Whether how far the reader scrolled there says which file they reached, not what they see. */
+  isInLastScreen: boolean;
+  /** Whether the last scroll there got to another file. */
+  isAtNewFile: boolean;
   /** The file that is marked in the list and that keys act on: the chosen one, or the one reached. */
   readonly active: () => number;
   held: Held | undefined;
@@ -196,6 +200,8 @@ export const readingSpot = ({
     current: -1,
     reached: -1,
     reachedDepth: 0,
+    isInLastScreen: false,
+    isAtNewFile: false,
     active: () => spot.chosen?.index ?? spot.reached,
     held: undefined,
     pinned: undefined,

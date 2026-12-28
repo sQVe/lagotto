@@ -21,6 +21,7 @@ interface Context {
   readonly reading: Pick<
     CurrentStop,
     | 'chosen'
+    | 'forget'
     | 'fromScreen'
     | 'isBelowScreen'
     | 'isPartlyShown'
@@ -309,6 +310,7 @@ export const moving = ({
       clearSelection();
       cancelSwap();
       spot.letGo();
+      reading.forget();
       forget();
 
       const end = direction > 0 ? maximum() : 0;
