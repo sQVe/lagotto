@@ -1,12 +1,14 @@
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
+import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
 import { gapStep } from './gaps.ts';
-import type { From } from './gaps.ts';
+import type { Edge, From } from './gaps.ts';
 
 interface GapRow {
+  readonly edge?: Edge | undefined;
   /** The first hidden line, in the new version. */
   readonly next: number;
   readonly lines: number;
@@ -34,12 +36,45 @@ const arrow = (from: From, action: string, open: (from: From) => void) => {
   return button;
 };
 
+const mainButton = (
+  element: HTMLElement,
+  { lines, inBlocks = false, edge }: GapRow,
+  open: (from: From, size?: number) => void,
+) => {
+  const all = buttonElement('small', 'Show ' + plural(lines, 'line'), () => {
+    if (edge) {
+      open(edge.from, edge.lines);
+    } else {
+      open('all');
+    }
+  });
+
+  if (!inBlocks) {
+    setMenu(element, 'gap', lines, () => {
+      open('all');
+    });
+  }
+
+  if (edge) {
+    const name = document.createElement('code');
+    const direction = edge.from === 'below' ? 'start' : 'end';
+    const count = edge.lines.toLocaleString('en-US') + (edge.lines === 1 ? ' line' : ' lines');
+
+    name.textContent = edge.name;
+    all.replaceChildren('Show to ' + direction + ' of ', name, ' (' + count + ')');
+    setTip(name, edge.name);
+  }
+
+  return all;
+};
+
 /** Fills a row that stands for hidden lines. It keeps the focus on the button that had it. */
 export const drawGap = (
   element: HTMLElement,
-  { next, lines, above, below, heading, inBlocks = false }: GapRow,
-  open: (from: From) => void,
+  row: GapRow,
+  open: (from: From, size?: number) => void,
 ): void => {
+  const { next, lines, above, below, heading, inBlocks = false } = row;
   const focused = element.querySelector<HTMLButtonElement>('button:focus')?.value;
   const arrows = document.createElement('span');
   const isLong = lines > gapStep;
@@ -55,9 +90,7 @@ export const drawGap = (
     arrows.append(arrow('below', `Show ${some} before line ${next + lines}`, open));
   }
 
-  const all = buttonElement('small', 'Show ' + plural(lines, 'line'), () => {
-    open('all');
-  });
+  const all = mainButton(element, row, open);
 
   all.value = 'all';
   element.replaceChildren(arrows, all);

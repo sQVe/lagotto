@@ -26,7 +26,7 @@ interface Context {
   readonly renderer: Pick<PageRenderer, 'hasRendered' | 'mount' | 'release'>;
   readonly prefetcher: Pick<PagePrefetch, 'takeDoc'>;
   readonly foreground: Foreground;
-  readonly gaps: Pick<Gaps, 'headingOf' | 'partsOf'>;
+  readonly gaps: Pick<Gaps, 'edgeOf' | 'headingOf' | 'partsOf'>;
   readonly documents: Pick<Documents, 'loaded'>;
   readonly matches: Pick<MatchMarks, 'drop' | 'show'>;
   /** The row that each drawn row of a document shows. */
@@ -46,7 +46,7 @@ interface Context {
     readonly unreadable: (index: number) => void;
     readonly noteLine: () => void;
     readonly openRows: (block: Block, row: Row, from: From) => void;
-    readonly openGap: (index: number, gap: number, from: From) => void;
+    readonly openGap: (index: number, gap: number, from: From, size?: number) => void;
   };
 }
 
@@ -187,12 +187,30 @@ export const blockDrawing = ({
     matches.show(item);
   };
 
-  const fillGap = ({ block, element }: Mounted) => {
+  const fillGap = (item: Mounted): void => {
+    const { block, element } = item;
+
+    // The old file can arrive between pointerdown and click. Keep the action the reader pressed.
+    const pressed = element.querySelector('button:active');
+
+    if (pressed) {
+      requestAnimationFrame(() => {
+        if (pressed.isConnected) {
+          fillGap(item);
+        }
+      });
+
+      return;
+    }
+
     const { hidden } = gaps.partsOf(block.index, block.gap ?? 0);
 
     if (hidden) {
-      drawGap(element, { ...hidden, heading: gaps.headingOf(hidden) }, (from) => {
-        actions.openGap(block.index, hidden.gap, from);
+      const edge = gaps.edgeOf(hidden);
+      const heading = edge ? undefined : gaps.headingOf(hidden);
+
+      drawGap(element, { ...hidden, heading, edge }, (from, size) => {
+        actions.openGap(block.index, hidden.gap, from, size);
       });
     }
   };

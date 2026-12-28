@@ -729,8 +729,8 @@ export const host = Effect.fn('host')(function* (
     },
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ?? reviewGone,
-    readOldFile: ({ index }, { client }) =>
-      sessions.get(client.id)?.review.readOldFile(index) ?? reviewGone,
+    readOldFile: ({ index, withScopes }, { client }) =>
+      sessions.get(client.id)?.review.readOldFile(index, withScopes) ?? reviewGone,
     readHidden: (lines, { client }) =>
       sessions.get(client.id)?.review.readHidden(lines) ?? reviewGone,
     readPicture: ({ index, side }, { client }) =>

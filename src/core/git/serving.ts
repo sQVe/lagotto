@@ -4,6 +4,8 @@ import { Effect, FileSystem, Predicate, Semaphore, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { changedLines, withQuiet } from '../changedLines.ts';
+import { boundariesIn } from '../codeLinks/boundaries.ts';
+import { hasRules, longestText } from '../codeLinks/languages.ts';
 import { gitEnvironment } from '../gitEnvironment.ts';
 import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
@@ -325,12 +327,33 @@ export const serve = Effect.fn('serve')(function* (captured: Captured) {
     return oldFiles.get(id) ?? (yield* copyOnce(id));
   });
 
+  const readScopes = Effect.fn('readScopes')(function* (id: number, size: number) {
+    const file = files[id];
+    const path = file?.from ?? file?.path;
+
+    if (path === undefined || !hasRules(path) || size > longestText) {
+      return undefined;
+    }
+
+    return yield* fs.readFileString(oldCopy(id)).pipe(
+      Effect.flatMap((text) => boundariesIn(path, text)),
+      Effect.orElseSucceed(() => undefined),
+    );
+  });
+
   const readOldFile = Effect.fn('readOldFile')(
-    function* (id: number) {
+    function* (id: number, withScopes?: boolean) {
       const { starts, headings, quietHeadings } = yield* openOldFile(id);
       const lines = starts.length - 1;
 
-      return { lines, headings, ...(quietHeadings ? { quietHeadings } : {}) };
+      const scopes = withScopes === true ? yield* readScopes(id, starts.at(-1) ?? 0) : undefined;
+
+      return {
+        lines,
+        headings,
+        ...(scopes ? { scopes } : {}),
+        ...(quietHeadings ? { quietHeadings } : {}),
+      };
     },
     Effect.mapError((error) => new ReviewError({ message: error.message })),
   );

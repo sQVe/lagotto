@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { watch } from './contextMenu.ts';
+import { setMenu, watch } from './contextMenu.ts';
 
 /** An element that opens the menu of a file and can have the focus. */
 class FakeElement extends EventTarget {
@@ -83,5 +83,23 @@ test.each([
 
   expect(send).toHaveBeenCalledTimes(opened);
   expect(press.defaultPrevented).toBe(!isField);
+  mount.abort();
+});
+
+test('only a picked action runs on the row that opened the menu', () => {
+  const row = new FakeElement();
+  const mount = new AbortController();
+  const show = watch(() => undefined, mount.signal);
+  const picked = vi.fn<() => void>();
+
+  setMenu(row, 'gap', 40, picked);
+  rightClick(row);
+  show(true);
+  show(false);
+  expect(picked).not.toHaveBeenCalled();
+  rightClick(row);
+  show(true);
+  show(false, true);
+  expect(picked).toHaveBeenCalledTimes(1);
   mount.abort();
 });

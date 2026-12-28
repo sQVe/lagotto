@@ -171,7 +171,7 @@ imports = ["core/pathPatterns", "core/review", "core/savedFile"]
 
 [modules."core/codeLinks"]
 path = "src/core/codeLinks"
-public = ["src/core/codeLinks/languages.ts"]
+public = ["src/core/codeLinks/boundaries.ts", "src/core/codeLinks/languages.ts"]
 imports = []
 
 [modules."core/comments"]
@@ -703,6 +703,7 @@ imports = [
   "kit/controls/button",
   "kit/icons",
   "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
   "kit/plural",
   "ui/DiffView/layout/place",
   "ui/DiffView/selection",
@@ -865,6 +866,7 @@ imports = ["ui/DiffView/mounted", "ui/DiffView/pages/pagePrefetch"]
 [modules."ui/DiffView/pages/neededPages"]
 path = "src/ui/DiffView/pages/neededPages.ts"
 imports = [
+  "core/codeLinks",
   "ui/DiffView/gaps",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/reviewLayout",

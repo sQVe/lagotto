@@ -654,8 +654,8 @@ const pages = Layer.effect(
 
             return requests[content]();
           }).pipe(Effect.timeout('30 seconds')),
-        readOldFile: (index) =>
-          Effect.flatMap(client, ({ readOldFile }) => readOldFile({ index })).pipe(
+        readOldFile: (index, withScopes) =>
+          Effect.flatMap(client, ({ readOldFile }) => readOldFile({ index, withScopes })).pipe(
             Effect.timeout('30 seconds'),
           ),
         readHidden: (lines) =>

@@ -9,7 +9,7 @@ type Key = ReturnType<typeof blockKey>;
 
 interface Context {
   readonly laid: Pick<LaidOut, 'plan'>;
-  readonly needs: Pick<NeededPages, 'unreadIn'>;
+  readonly needs: Pick<NeededPages, 'cancelIdle' | 'unreadIn'>;
   readonly stage: Pick<Stage, 'place' | 'sync'>;
   /** Takes away all blocks except these. */
   readonly prune: (needed: ReadonlySet<Key>) => void;
@@ -139,9 +139,14 @@ export const stageSwap = ({
     },
     isWaiting: () => swap !== undefined,
     putOff(): boolean {
-      isBehind ||= swap !== undefined;
+      if (!swap) {
+        return false;
+      }
 
-      return swap !== undefined;
+      isBehind = true;
+      needs.cancelIdle();
+
+      return true;
     },
     whileScrolling(action): void {
       isScrolling = true;

@@ -39,7 +39,7 @@ interface Context {
 /** Opens the unchanged code that the diff hides, and keeps the code around it in place. */
 export interface HiddenCode {
   readonly openRows: (block: Block, row: Row, from: From) => void;
-  readonly openGap: (index: number, gap: number, from: From) => void;
+  readonly openGap: (index: number, gap: number, from: From, size?: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   readonly turnWhole: (index: number) => void;
   readonly drawGaps: (index: number) => void;
@@ -188,7 +188,7 @@ export const hiddenCode = ({
     refreshHeader(index);
   };
 
-  const openGap = (index: number, gap: number, from: From) => {
+  const openGap = (index: number, gap: number, from: From, size?: number) => {
     const block = laid.plan.blocks.find(
       (other) => other.index === index && other.gap === gap && isGap(other),
     );
@@ -200,24 +200,45 @@ export const hiddenCode = ({
     spot.checkChosen();
     spot.stopSettling();
 
-    const { above } = gaps.partsOf(index, gap);
+    const { above, below } = gaps.partsOf(index, gap);
     const opened = () => gaps.partsOf(index, gap).above[above.length]?.page;
     const isUpward = opensUpward(from, gap === 0);
-    const hold = holdBeside(block, isUpward, opened);
+    const beside = holdBeside(block, isUpward, opened);
+    const distance = block.top - scrollPosition();
+
+    const hold = () => {
+      const pinned = size !== undefined && spot.pin(blockKey(block), distance);
+
+      return pinned || beside();
+    };
+
     const hadFocus = mounted.get(blockKey(block))?.element.contains(document.activeElement);
 
-    gaps.open(index, gap, from);
+    gaps.open(index, gap, from, size);
     redrawGaps(index, hold);
 
-    // The end of what opened is beside the code that stayed, and the rest can be far above.
-    const page = isUpward ? gaps.partsOf(index, gap).above.at(-1)?.page : opened();
+    if (hadFocus !== true) {
+      return;
+    }
+
+    const parts = gaps.partsOf(index, gap);
+
+    if (parts.hidden) {
+      const button = size === undefined ? from : 'all';
+
+      keepFocus(blockKey(block), button);
+
+      return;
+    }
+
+    // The last new page is just before any pages already opened from below.
+    const last = from === 'below' ? parts.below.at(-1 - below.length) : parts.above.at(-1);
+    const page = isUpward ? last?.page : opened();
     const code = page === undefined ? undefined : mounted.get(page)?.element;
 
-    if (hadFocus === true && !gaps.partsOf(index, gap).hidden && code) {
+    if (code) {
       code.tabIndex = -1;
       code.focus({ preventScroll: true });
-    } else if (hadFocus === true) {
-      keepFocus(blockKey(block), from);
     }
   };
 
