@@ -1,5 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
+import { HttpServerResponse } from 'effect/http';
 import { expect } from 'vitest';
 
 import { openedHere } from '../../src/app/t3/openedHere.ts';
@@ -45,7 +46,7 @@ const start = Effect.gen(function* () {
     };
   };
 
-  return { t3, files, repository, allowed, added, find, open, connectOther };
+  return { t3, server, files, repository, allowed, added, find, open, connectOther };
 });
 
 it.live('finds the thread that was opened last, once it has its worktree', () =>
@@ -228,6 +229,36 @@ it.live('follows this computer while the other one does not answer', () =>
     // Longer than Lagotto may wait, but not than a test does to stop the server.
     other.waits.set('/api/orchestration/shell', Effect.sleep('4 seconds'));
     expect(yield* find).toMatchObject({ opened: { folder: repository } });
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('forgets what was open on a computer that ended the sign-in', () =>
+  Effect.gen(function* () {
+    const { find, open, openThere, server, repository } = yield* startBoth;
+
+    open([{ openedAt: 5 }]);
+    openThere();
+    expect(yield* find).toMatchObject({ opened: { folder: repository } });
+
+    server.tokens.clear();
+    expect((yield* find).opened).not.toHaveProperty('folder');
+
+    server.instead.set('/api/orchestration/shell', HttpServerResponse.empty({ status: 503 }));
+    expect((yield* find).opened).not.toHaveProperty('folder');
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('does not start to follow after a disconnect that came first', () =>
+  Effect.gen(function* () {
+    const { t3, server, connect } = yield* startLagotto;
+
+    yield* connect(t3);
+    yield* Effect.exit(t3.disconnect);
+    yield* t3.follow(true);
+    yield* connect(t3);
+
+    expect(server.tokens.size).toBeGreaterThan(0);
+    expect(yield* t3.find).toMatchObject({ state: 'on', isFollowing: false });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

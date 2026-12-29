@@ -52,6 +52,13 @@ const stillThere = new ReviewError({
     'Disconnected. T3 still lists a sign-in for Lagotto on each computer that was connected, under Settings, Sharing & access. Revoke it there, or it ends by itself within 30 days.',
 });
 
+/** Another window can have disconnected meanwhile. A later connection must not follow by itself. */
+const withFollowing = (saved: typeof Saved.Type, isFollowing: boolean): typeof Saved.Type => {
+  const isConnected = saved.token !== undefined || saved.others !== undefined;
+
+  return { ...saved, isFollowing: isFollowing && isConnected };
+};
+
 /** Adds the sign-in of a computer, in place of the one before. Nothing stands for this one. */
 const withComputer = (
   saved: typeof Saved.Type,
@@ -196,7 +203,7 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     disconnect: Effect.provideContext(finish(disconnect), services),
     follow: (isFollowing) =>
       Effect.provideContext(
-        finish(Effect.asVoid(change((saved) => ({ ...saved, isFollowing })))),
+        finish(Effect.asVoid(change((saved) => withFollowing(saved, isFollowing)))),
         services,
       ),
   };

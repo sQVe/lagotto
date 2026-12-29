@@ -79,7 +79,9 @@ export const watchComputers = (
       const isKept = isAway && found.state === 'stopped';
       const { threads } = isKept ? known.found : found;
 
-      known.found = { ...known.found, state: found.state, threads };
+      // What was open before a sign-in ended says nothing about now.
+      known.found =
+        found.state === 'ended' ? found : { ...known.found, state: found.state, threads };
 
       return;
     }
