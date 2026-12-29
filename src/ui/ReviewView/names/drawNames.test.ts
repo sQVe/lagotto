@@ -106,3 +106,30 @@ it.effect('draws one passing row below the definition', () =>
     'Not used anywhere else.',
   ),
 );
+
+it.effect('the area is marked as loading until the answer comes, also when it has no places', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const loading = Locator.attr('data-loading', '');
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    scene.childEmit(DiffView, {
+      _tag: 'AskedName',
+      at: { index: 0, side: 'right', line: 3, character: 9 },
+      wentOn: false,
+    });
+
+    scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 2 }));
+    scene.resolve(EnterBeside, moved);
+    scene.expect(loading).toHaveCount(1);
+
+    scene.resolve(
+      FindName,
+      ReviewMessage.FoundName({ version: 0, by: 'name 0', found: undefined }),
+    );
+
+    scene.resolve(EnterDrawn, moved);
+    scene.expect(loading).toBeAbsent();
+  }),
+);

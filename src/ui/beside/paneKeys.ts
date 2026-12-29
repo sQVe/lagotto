@@ -43,6 +43,26 @@ const sharedShifted = new Set<string>([commands.copyComments.key, commands.previ
 const lists = '.besideList, .matchList';
 const rows = '.besideComment, .matchFile, .matchLine';
 
+/** The keys that go through something, whatever that is. */
+const going = new Set<string>([
+  commands.nextChange.key,
+  commands.previousChange.key,
+  commands.start.key,
+  'ArrowDown',
+  'ArrowUp',
+  'PageDown',
+  'PageUp',
+  'Home',
+  'End',
+]);
+
+const isGoing = ({ altKey, ctrlKey, key, metaKey }: KeyboardEvent) => {
+  const typed = key.length === 1 ? key.toLowerCase() : key;
+  const isHalf = typed === commands.halfDown.key || typed === commands.halfUp.key;
+
+  return !altKey && !metaKey && (ctrlKey ? isHalf : going.has(typed));
+};
+
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
@@ -79,13 +99,17 @@ const walk = (list: Element, key: string) => {
   const active = document.activeElement;
   // The button to delete a comment stands beside the row itself.
   const own = active?.closest('.besideRow')?.querySelector('.besideComment') ?? active;
-  const row = own instanceof HTMLButtonElement ? buttons.indexOf(own) : -1;
+  const focused = own instanceof HTMLButtonElement ? buttons.indexOf(own) : -1;
+  const current = buttons.findIndex((button) => button.matches('[aria-current]'));
+  const row = focused === -1 ? current : focused;
   const next = rowFor(list, buttons, row, key);
 
   if (next === undefined) {
     return false;
   }
 
+  // After a click beside the list, the page still hides where the keyboard is.
+  delete document.documentElement.dataset['pointing'];
   buttons[Math.max(0, next)]?.focus();
 
   return true;
@@ -131,6 +155,26 @@ const passShifted = (event: KeyboardEvent, typed: string) => {
   }
 };
 
+/** The list that the keys go through. A click beside its rows leaves the focus on the area itself. */
+const listFor = (area: HTMLElement, event: Event) =>
+  isIn(event, '.diff') ? null : area.querySelector(lists);
+
+/** Whether the key was not for the area, because it has nothing to go through, or not yet. */
+const passGoing = (area: HTMLElement, event: KeyboardEvent) => {
+  if (!isGoing(event) || area.querySelector(`.diff, ${rows}`)) {
+    return false;
+  }
+
+  if (area.matches('[data-loading]')) {
+    stop(event);
+  } else {
+    // The key goes on to the diff, and the browser scrolls what has the focus.
+    document.querySelector<HTMLElement>('.detail .diff')?.focus({ preventScroll: true });
+  }
+
+  return true;
+};
+
 const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
   const typed = event.key.toLowerCase();
 
@@ -140,7 +184,7 @@ const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Press
     return;
   }
 
-  const list = isIn(event, lists) ? area.querySelector(lists) : null;
+  const list = listFor(area, event);
   const key = isLetter(typed) ? typed : event.key;
   const hasWalked = list !== null && walk(list, key);
   const pressed = hasWalked ? undefined : meaningOf(key, event);
@@ -170,7 +214,11 @@ export const press = (
     return;
   }
 
-  const list = isIn(event, lists) ? area.querySelector(lists) : null;
+  if (passGoing(area, event)) {
+    return;
+  }
+
+  const list = listFor(area, event);
 
   if (scrolled !== undefined) {
     stop(event);
@@ -191,7 +239,7 @@ export const press = (
   pressKey(area, event, send);
 };
 
-/** Handles the keys inside the area, so that none of them acts on the diff beside it. */
+/** Handles the keys inside the area, so that none acts on the diff unless nothing here can use it. */
 export const PaneKeys = Mount.makeStream('PaneKeys', { args: {} }, (area: HTMLElement) =>
   Stream.callback<Pressed>(
     Effect.fnUntraced(function* (queue) {

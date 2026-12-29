@@ -319,6 +319,12 @@ Use a review with several files and comments in more than one of them.
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
    code of the area and expect none.
+8. Delete every comment and open the comments with Ctrl+B or their button. Press V and expect
+   nothing. Press J and expect the next change, and the area still open. Press V and expect the file
+   marked. Click in the empty area and press the down arrow. Expect the code to scroll. Do the same
+   with Shift+J, Ctrl+D and G G. Write two comments, click below them and press J and K. Expect an
+   outline on a comment, and the diff to stay. Reload, press D on a name and J while the area says
+   “Looking…”. Expect the diff to stay and the first row to get the outline.
 
 ## Compare with another branch
 

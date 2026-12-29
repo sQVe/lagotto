@@ -2,7 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import type { View } from 'effect/ui';
 import { HtmlScene } from 'effect/ui/html/testing';
-import { Story } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
@@ -231,5 +231,23 @@ it.effect('going to other lines of the file beside the diff moves it again', () 
 
     story.resolve(OpenUnchanged, ReviewMessage.OpenedUnchanged({ version: 0, path }));
     story.resolve(EnterDrawn, moved);
+  }),
+);
+
+it.effect.each([
+  ['its code', opened],
+  ['why it cannot be read', ReviewMessage.OpenedUnchanged({ version: 0, path, problem: 'Gone.' })],
+] as const)('the area is marked as loading until it shows %s', ([, answer]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const loading = Locator.attr('data-loading', '');
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedUnchanged', path });
+    scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 1 }));
+    scene.resolve(EnterBeside, moved);
+    scene.expect(loading).toHaveCount(1);
+    scene.resolve(OpenUnchanged, answer).resolve(EnterDrawn, moved);
+    scene.expect(loading).toBeAbsent();
   }),
 );
