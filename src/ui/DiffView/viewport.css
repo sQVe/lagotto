@@ -308,17 +308,50 @@
   font-weight: 400;
 }
 
-/* Around the current change, on both sides. It lies on the code, so nothing moves when it does. The
-   line is inside the change, because there is no room outside it at the start and end of the page. */
-.changeFrame {
+/* Holds the frame, and has the place of its page. It also needs the same `contain`, so that the
+   browser puts both at the same pixel. */
+.framedPage {
   position: absolute;
   z-index: 1;
   left: var(--card-start, var(--space-4));
   right: var(--card-end);
-  border: 1px solid var(--color-control-edge);
-  border-radius: var(--radius-control);
-  box-shadow: 0 1px 3px var(--color-shadow);
+  contain: layout style;
   pointer-events: none;
+}
+
+/* Around the current change, on both sides. It lies on the code, so nothing moves when it does. The
+   line is inside the change, because there is no room outside it at the start and end of the page. */
+.changeFrame {
+  position: absolute;
+  inset-inline: 0;
+
+  /* The colored lines have square ends, so cover what is outside the round corners. It goes a pixel
+     further out, because at some screen scales the browser draws a corner a pixel short. */
+  &::before {
+    --bend: calc(var(--radius-small) + 1px);
+    --outside:
+      transparent calc(var(--radius-small) - 0.5px), var(--color-surface) var(--radius-small);
+
+    content: '';
+    position: absolute;
+    inset: -1px;
+    background:
+      radial-gradient(circle at 100% 100%, var(--outside)) top left,
+      radial-gradient(circle at 0 100%, var(--outside)) top right,
+      radial-gradient(circle at 100% 0, var(--outside)) bottom left,
+      radial-gradient(circle at 0 0, var(--outside)) bottom right;
+    background-size: var(--bend) var(--bend);
+    background-repeat: no-repeat;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--color-control-edge);
+    border-radius: var(--radius-small);
+    box-shadow: 0 2px 8px -2px var(--color-shadow);
+  }
 
   &[hidden] {
     display: none;
