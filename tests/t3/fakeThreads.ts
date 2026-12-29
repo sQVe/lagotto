@@ -7,6 +7,7 @@ export interface FakeThread {
   readonly branch: string | null;
   readonly folder?: string;
   readonly waitingForInput?: boolean;
+  readonly run?: string;
   readonly relationship?: 'fork' | 'subagent';
   readonly delegatedFrom?: object;
   readonly settled?: boolean;
@@ -91,6 +92,7 @@ export const threadTools = (
           status,
           // T3 leaves it out when it does not know.
           waitingForInput,
+          latestRunId: others.run ?? null,
           relationshipToParent: others.relationship ?? null,
           delegatedFrom: others.delegatedFrom ?? null,
         }));

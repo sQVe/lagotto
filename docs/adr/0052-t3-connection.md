@@ -44,9 +44,9 @@ Find a thread on this computer by its folder. Find one on another computer by th
 repository and the branch, because folders there mean nothing here, and name that computer.
 
 Ask every three seconds while the window is visible, because T3 tells other programs nothing by
-itself. Its list of threads lacks the branch, so read a thread once for each state it is in. Leave
-out threads that are settled, which the reader is done with, and those of subagents: reading one
-tells T3 that its answer arrived.
+itself. Its list of threads lacks the branch, so read a thread once for each state it is in and each
+run of its agent. Leave out threads that are settled, which the reader is done with, and those of
+subagents: reading one tells T3 that its answer arrived.
 
 List the branches that T3 works on elsewhere and that have no worktree here after those that do,
 because the reader wants to review those too. Enter must not get one by chance, so the list never

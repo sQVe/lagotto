@@ -172,6 +172,33 @@ it.live('starts with the thread whose state changed last, on any computer', () =
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
+it.live('starts with a thread whose agent started and stopped between two looks', () =>
+  Effect.gen(function* () {
+    const { server, find, here } = yield* start;
+
+    const show = (run: string, folder: string) => {
+      server.computers = [
+        here([
+          { title: 'one', run, folder, ...at(1) },
+          { title: 'two', folder: '/work/two', ...at(2) },
+        ]),
+      ];
+    };
+
+    const titles = Effect.map(find, ({ work }) => work.map(({ title }) => title));
+
+    show('first', '/work/one');
+    expect(yield* titles).toEqual(['two', 'one']);
+    show('second', '/work/new');
+    // The agent can have gone to another branch too.
+
+    expect((yield* find).work).toMatchObject([
+      { title: 'one', folder: '/work/new' },
+      { title: 'two' },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
 it.live('goes by the clock here when that of another computer is ahead', () =>
   Effect.gen(function* () {
     const { server, find, here } = yield* start;

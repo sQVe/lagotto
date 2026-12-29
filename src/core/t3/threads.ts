@@ -41,7 +41,10 @@ interface Known {
   threads: readonly (typeof Listed.Type)[];
   readonly places: Map<string, Place>;
   /** What each thread does, and since when, in milliseconds by the clock here. */
-  states: ReadonlyMap<string, { readonly state: WorkState; readonly since: number }>;
+  states: ReadonlyMap<
+    string,
+    { readonly state: WorkState; readonly run: string | undefined; readonly since: number }
+  >;
   /** The new threads, and those that changed status. One can go to another branch as it works. */
   readonly unread: Set<string>;
   /** When the last look began, and when the last one that worked did, in milliseconds. */
@@ -77,6 +80,7 @@ const Listed = Schema.Struct({
   projectId: Schema.String,
   status: Schema.String,
   waitingForInput: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  latestRunId: Schema.optional(Schema.NullOr(Schema.String)),
   relationshipToParent: Schema.optional(Schema.NullOr(Schema.String)),
   /** Set for a thread that an agent on another computer started. */
   delegatedFrom: Schema.optional(Schema.Unknown),
@@ -156,11 +160,11 @@ const threadsOf = ({ threads, places, states }: Known) =>
     const place = places.get(threadId);
     const known = states.get(threadId);
 
-    return place && known ? [{ ...known, title, place }] : [];
+    return place && known ? [{ state: known.state, since: known.since, title, place }] : [];
   });
 
 /**
- * Finds since when each thread does what it does. The clocks of two computers can differ, so a change
+ * Finds since when each thread does what it does, or last did something. The clocks of two computers can differ, so a change
  * counts from when Lagotto saw it. One from before that has only the time that T3 gives.
  */
 const statesOf = (
@@ -176,7 +180,11 @@ const statesOf = (
       const before = states.get(thread.threadId);
       const since = wasLooking ? now : Math.min(now, Date.parse(thread.updatedAt));
 
-      return [thread.threadId, before?.state === state ? before : { state, since }];
+      const run = thread.latestRunId ?? undefined;
+      // An agent can start and stop between two looks.
+      const isSame = before?.state === state && before.run === run;
+
+      return [thread.threadId, isSame ? before : { state, run, since }];
     }),
   );
 };
@@ -290,12 +298,16 @@ export const followThreads = (
       }).pipe(Effect.map((page) => ({ items: page.threads, next: page.nextCursor }))),
     );
 
-    const before = new Map(known.threads.map(({ threadId, status }) => [threadId, status]));
+    const before = new Map(known.threads.map((thread) => [thread.threadId, thread]));
 
     known.threads = listed.filter((thread) => !isDelegated(thread));
 
     known.threads
-      .filter(({ threadId, status }) => before.get(threadId) !== status)
+      .filter(({ threadId, status, latestRunId }) => {
+        const last = before.get(threadId);
+
+        return last?.status !== status || last.latestRunId !== latestRunId;
+      })
       .forEach(({ threadId }) => known.unread.add(threadId));
 
     const now = yield* Clock.currentTimeMillis;
