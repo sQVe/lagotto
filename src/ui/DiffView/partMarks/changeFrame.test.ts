@@ -8,7 +8,17 @@ const rowHeight = 20;
 
 beforeEach(() => {
   vi.stubGlobal('document', {
-    createElement: () => ({ style: {}, hidden: false, setAttribute: () => {} }),
+    createElement: () => {
+      const element = {
+        style: {},
+        hidden: false,
+        children: [] as unknown[],
+        append: (child: unknown) => element.children.push(child),
+        setAttribute: () => {},
+      };
+
+      return element;
+    },
   });
 });
 
@@ -31,7 +41,7 @@ const framed = (
   drawn: readonly number[],
   next?: Stop,
 ) => {
-  let frame: HTMLElement | undefined;
+  let place: HTMLElement | undefined;
 
   const items = pages
     .filter(({ page }) => drawn.includes(page))
@@ -42,7 +52,7 @@ const framed = (
   changeFrame({
     canvas: {
       append: (added: HTMLElement) => {
-        frame = added;
+        place = added;
       },
     } as unknown as HTMLElement,
     mounted,
@@ -54,24 +64,32 @@ const framed = (
     },
   }).place(stop);
 
-  return frame?.hidden === false ? [frame.style.top, frame.style.height] : undefined;
+  const [frame] = Array.from(place?.children ?? []) as HTMLElement[];
+
+  return frame?.hidden === false
+    ? [place?.style.top, frame.style.top, frame.style.height]
+    : undefined;
 };
 
 test('goes around a change from its first line to its last one', () => {
-  expect(framed(stopAt(0, 2), stopAt(0, 4), [0, 1, 2])).toEqual(['140px', '60px']);
+  expect(framed(stopAt(0, 2), stopAt(0, 4), [0, 1, 2])).toEqual(['100px', '40px', '60px']);
 });
 
 test('goes on over the pages of a long change', () => {
-  expect(framed(stopAt(0, 8), stopAt(2, 0), [0, 1, 2])).toEqual(['260px', '260px']);
+  expect(framed(stopAt(0, 8), stopAt(2, 0), [0, 1, 2])).toEqual(['100px', '160px', '260px']);
 });
 
 test('goes no further than what is drawn of a change', () => {
-  expect(framed(stopAt(0, 8), stopAt(2, 0), [1])).toEqual(['300px', '200px']);
-  expect(framed(stopAt(0, 8), undefined, [0, 1])).toEqual(['260px', '240px']);
+  expect(framed(stopAt(0, 8), stopAt(2, 0), [1])).toEqual(['500px', '-200px', '200px']);
+  expect(framed(stopAt(0, 8), undefined, [0, 1])).toEqual(['100px', '160px', '240px']);
 });
 
 test('stops before the next change while its own end is not read', () => {
-  expect(framed(stopAt(0, 8), undefined, [0, 1], stopAt(1, 3))).toEqual(['260px', '100px']);
+  expect(framed(stopAt(0, 8), undefined, [0, 1], stopAt(1, 3))).toEqual([
+    '100px',
+    '160px',
+    '100px',
+  ]);
 });
 
 test('is gone when the change is not drawn, or there is none', () => {

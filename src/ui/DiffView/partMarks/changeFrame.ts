@@ -21,12 +21,17 @@ export interface ChangeFrame {
 }
 
 export const changeFrame = ({ canvas, mounted, marks, stops, depths }: Context): ChangeFrame => {
+  // Placed as the page is, because the browser puts each page at a whole pixel of the screen, and the
+  // lines in it follow. Placed by itself, the frame would be a pixel off at some scroll positions.
+  const page = document.createElement('div');
   const frame = document.createElement('div');
 
+  page.className = 'framedPage';
   frame.className = 'changeFrame';
   frame.hidden = true;
   frame.setAttribute('aria-hidden', 'true');
-  canvas.append(frame);
+  page.append(frame);
+  canvas.append(page);
 
   const topOf = (stop: Stop) => stop.block.top + depths.depthOf(stop);
 
@@ -36,12 +41,12 @@ export const changeFrame = ({ canvas, mounted, marks, stops, depths }: Context):
     const end = marks.endOf(stop) ?? (block.rows === undefined ? stop : undefined);
 
     if (end) {
-      return { top: topOf(stop), bottom: end.block.top + depths.bottomOf(end) };
+      return { top: topOf(stop), bottom: end.block.top + depths.bottomOf(end), end };
     }
 
     const next = stops.after(stop);
 
-    return { top: topOf(stop), bottom: next ? topOf(next) : Infinity };
+    return { top: topOf(stop), bottom: next ? topOf(next) : Infinity, end: next };
   };
 
   /** What is drawn of a file, and how far the canvas is moved against the review. */
@@ -78,7 +83,11 @@ export const changeFrame = ({ canvas, mounted, marks, stops, depths }: Context):
       frame.hidden = top >= bottom;
 
       if (!frame.hidden) {
-        frame.style.top = pixels(top - drawn.shift);
+        // Of a change on several pages, the end can be on screen without the start.
+        const start = top === span.top ? stop.block.top : (span.end ?? stop).block.top;
+
+        page.style.top = pixels(start - drawn.shift);
+        frame.style.top = pixels(top - start);
         frame.style.height = pixels(bottom - top);
       }
     },

@@ -4,7 +4,9 @@ import type { Mounted } from '../mounted.ts';
 import { changeMarks } from './changeMarks.ts';
 
 beforeEach(() => {
-  vi.stubGlobal('document', { createElement: () => ({ setAttribute: () => {} }) });
+  vi.stubGlobal('document', {
+    createElement: () => ({ append: () => {}, setAttribute: () => {} }),
+  });
 });
 
 afterEach(() => {
