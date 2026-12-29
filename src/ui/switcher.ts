@@ -11,9 +11,10 @@ import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
-import { activeBranches, mostActive } from './branchWork/activeBranches.ts';
-import { awayBranches, CheckingOut } from './branchWork/awayBranches.ts';
-import { threadsOn, workOn } from './branchWork/branchWork.ts';
+import { activeAway, activeBranches, mostActive } from './branchWork/activeBranches.ts';
+import type { ActiveAway } from './branchWork/activeBranches.ts';
+import { CheckingOut } from './branchWork/awayBranches.ts';
+import { workOn } from './branchWork/branchWork.ts';
 import { commands, openProjectName } from './commands.ts';
 
 type Project = typeof Repository.Type;
@@ -70,8 +71,8 @@ interface BranchGroup {
   /** The folder of the project that the name is about. */
   readonly about?: string;
   readonly items: readonly BranchRow[];
-  /** Whether those that only other computers have come after these. */
-  readonly isInT3?: boolean;
+  /** Those that only other computers have, which come after these. */
+  readonly away?: readonly ActiveAway[];
 }
 
 /** What T3 calls the thread on a branch that was opened last. */
@@ -357,7 +358,7 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
     projects.filter((other) => other.name === name).length > 1 ? name + ' · ' + path : name;
 
   const active = activeBranches(work, listed);
-  const titles = new Map(active.map(({ branch, title }) => [branch.folder, title]));
+  const titles = new Map(active.map(({ branch, last }) => [branch.folder, last.title]));
 
   return {
     listed,
@@ -370,6 +371,7 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
     now,
     work,
     active,
+    away: activeAway(work, listed),
     titleOf: ({ folder }: ListedBranch) => titles.get(folder),
   };
 };
@@ -441,8 +443,8 @@ const searchGroups = (
 
 const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly BranchGroup[] => {
   const { listed, headingOf, current, visited, opened, everything, work } = prepared;
-
-  const active = mostActive(prepared.active.filter(({ branch }) => branch.folder !== current));
+  const others = prepared.active.filter(({ branch }) => branch.folder !== current);
+  const { here: active, away } = mostActive(work, others, prepared.away);
   const isActive = new Set(active.map(({ branch }) => branch));
   const isRelevant = new Set(listed.flatMap(({ relevant }) => relevant));
 
@@ -488,21 +490,31 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
 
   const last = { name: 'Recent', items: recent.map(describeRecent) };
 
-  const rows = active.map(({ branch, repository, title }) => {
+  const rows = active.map(({ branch, repository, last: { title } }) => {
     const project = listed.find((one) => one.project.folder === repository)?.project;
     const isElsewhere = project !== undefined && !project.current;
 
     return { branch, note: isElsewhere ? headingOf(project) + ' · ' + title : title };
   });
 
-  const inT3 = { name: 'In T3', items: rows, isInT3: true };
+  if (active.length > 0) {
+    return [{ name: 'In T3', items: rows, away }, last, ...groups];
+  }
 
-  if (work.length === 0) {
+  if (away.length === 0) {
     return [last, ...groups];
   }
 
-  // Enter goes to the first one, and must not check out a branch that is only on another computer.
-  return active.length > 0 ? [inT3, last, ...groups] : [last, ...groups, inT3];
+  // Enter picks the first one, and must not check out a branch that is only on another computer.
+  const isBare = [last, ...groups].every(({ items }) => items.length === 0);
+  const own = everything.filter(({ folder }) => isBare && folder === current);
+  const isSafe = !isBare || own.length > 0;
+
+  return [
+    { ...last, items: [...last.items, ...own.map(describeRecent)] },
+    ...groups,
+    { name: 'In T3', items: [], away: isSafe ? away : [] },
+  ];
 };
 
 const orderedBranches = (listing: Listing, place: Place) => {
@@ -510,9 +522,9 @@ const orderedBranches = (listing: Listing, place: Place) => {
   const searching = listing.query.trim() !== '';
   const groups = searching ? searchGroups(prepared, listing.query) : browseGroups(prepared);
 
-  const { now, headingOf, titleOf } = prepared;
+  const { now, headingOf, titleOf, away } = prepared;
 
-  return { groups, searching, now, headingOf, titleOf };
+  return { groups, searching, now, headingOf, titleOf, away };
 };
 
 const nothingNew = 'No branch has new changes. Type to find another.';
@@ -550,7 +562,8 @@ const menuOf = (folder: string) => (folder === '' ? {} : { menu: menuForProject(
 
 /** The branches that only other computers have, which the reader can get. */
 const listAway = <M>(
-  { found, query, checkingOut }: Listing,
+  branches: readonly ActiveAway[],
+  { query, checkingOut }: Listing,
   { projects, work }: Place,
   { pickedAway }: Rows<M>,
   headingOf: (project: Project) => string,
@@ -558,16 +571,14 @@ const listAway = <M>(
   const words = wordsOf(query);
   const asked = checkingOut?.problem === undefined ? checkingOut : undefined;
 
-  const rows = awayBranches(work, found).flatMap((away) => {
+  return branches.flatMap(({ away, last: { title } }) => {
     const { repository, branch: name } = away;
     const project = projects.find(({ folder }) => folder === repository);
     const place = { repository, folder: '', name };
     const status = workOn(work, place);
-    const title = threadsOn(work, place)[0]?.title ?? '';
     const text = [name, project?.name, status?.says, title].join(' ').toLowerCase();
     const isAsked = asked?.repository === repository && asked.branch === name;
 
-    // The reader can have removed the project since the branches were found.
     if (project === undefined || words.some((word) => !text.includes(word))) {
       return [];
     }
@@ -588,8 +599,6 @@ const listAway = <M>(
 
     return [row];
   });
-
-  return words.length === 0 ? rows.slice(0, mostListed) : rows;
 };
 
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
@@ -603,7 +612,12 @@ export const listGroups = <M>(
   }
 
   const { problem, found } = listing;
-  const { groups, now, headingOf, titleOf, searching } = orderedBranches(listing, place);
+
+  const { groups, now, headingOf, titleOf, searching, ...ordered } = orderedBranches(
+    listing,
+    place,
+  );
+
   const leftIn = new Map(listing.left.map(({ folder, left }) => [folder, left]));
   const quiet: Project[] = [];
 
@@ -613,14 +627,15 @@ export const listGroups = <M>(
     ),
   );
 
-  const away = listAway(listing, place, rows, headingOf);
+  const drawAway = (branches: readonly ActiveAway[]) =>
+    listAway(branches, listing, place, rows, headingOf);
 
   const drawGroup = ({
     name,
     project,
     about = '',
     items,
-    isInT3,
+    away = [],
   }: BranchGroup): PaletteGroup<M> => {
     if (project && !project.current && items.length === 0) {
       quiet.push(project);
@@ -647,15 +662,17 @@ export const listGroups = <M>(
             message: rows.picked(branch.folder),
           };
         }),
-        ...(isInT3 === true ? away : []),
+        ...drawAway(away),
       ],
     };
   };
 
   const rendered = groups.map(drawGroup);
 
-  if (searching && away.length > 0) {
-    rendered.push({ name: 'On other computers', commands: away });
+  const elsewhere = searching ? drawAway(ordered.away) : [];
+
+  if (elsewhere.length > 0) {
+    rendered.push({ name: 'On other computers', commands: elsewhere });
   }
 
   const isBare = rendered.every(({ commands: listed }) => listed.length === 0);

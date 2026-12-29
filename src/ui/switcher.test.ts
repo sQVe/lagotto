@@ -711,6 +711,28 @@ it('never starts with a branch that Enter would check out', () => {
   expect(groups.flatMap(({ commands }) => commands)[0]?.name).not.toBe('feat/away');
 });
 
+it('starts with the branch on screen when only another computer has something to review', () => {
+  const work = [elsewhere('feat/away', 'laptop')];
+  const clean = { found: [foundIn([branch('main', 1, { isAhead: false })])] };
+  const listed = listIn(clean, '/work/main', { work }).flatMap(({ commands }) => commands);
+
+  expect(listed.map(({ name }) => name)).toEqual(['main', 'feat/away']);
+  // The branch on screen was not found, so Enter would check the other one out.
+  expect(inT3(listIn(clean, '/work/gone', { work }))).toEqual([]);
+});
+
+it('leaves out idle ones on other computers too, from all projects', () => {
+  const idle = branches.map(({ name, folder }): Work => ({ state: 'idle', title: name, folder }));
+  const away = ['a', 'b', 'c'].map((name) => elsewhere(name, 'laptop'));
+  const works = { ...elsewhere('feat/shop', 'laptop', shop.folder), state: 'works' as const };
+  const found = [foundIn(branches), foundIn([], shop)];
+  const work = [...idle.slice(0, 6), ...away, works];
+  const names = inT3(listIn({ found }, '/', { work, projects })).map(({ name }) => name);
+
+  expect(names).toHaveLength(8);
+  expect(names.slice(6)).toEqual(['a', 'feat/shop']);
+});
+
 it('does not offer the branches of a project that was removed meanwhile', () => {
   const work = [elsewhere('feat/away', 'laptop')];
   const others = projects.filter(({ folder }) => folder !== lagotto.folder);

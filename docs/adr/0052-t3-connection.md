@@ -32,7 +32,8 @@ that is here in the list, and never reloads a review.
 
 Start the list of branches with those that have a thread in T3, from all projects, because the
 reader goes between these the most. The one whose thread was opened last comes first. Name the
-thread, and let the reader search for its title. When there are many, leave out idle ones first.
+thread, and let the reader search for its title. When there are many, here and elsewhere together,
+leave out idle ones first.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.
@@ -43,8 +44,8 @@ with, and those that T3 shows inside another one, such as subagents.
 
 List the branches that T3 works on elsewhere and that have no worktree here after those that do,
 because the reader wants to review those too. Enter must not get one by chance, so the list never
-starts with one while there is another. A review needs Git and the files on this computer, so it can
-only show pushed work. The tooltip of the state says so.
+starts with one. With nothing else to list, it starts with the branch on screen. A review needs Git
+and the files on this computer, so it can only show pushed work. The tooltip of the state says so.
 
 Picking such a branch fetches it and makes a worktree beside the main one. Nothing else makes one.
 Refuse when the branch is not pushed, when its folder is there, or when a branch of that name here
