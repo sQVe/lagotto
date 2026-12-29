@@ -6,6 +6,7 @@ import { isSignedIn } from '../../../settingsDialog/drawT3.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready, ReviewMessage } from '../../definition.ts';
+import { withWork } from '../switching/switching.ts';
 import { dropOffer, goToOpened } from './following.ts';
 import { ConnectT3, DisconnectT3, findT3 } from './hostT3.ts';
 
@@ -57,7 +58,7 @@ export const connectingT3Updates = {
     // The answer comes every second, and is most often the same.
     const known = isSame
       ? model
-      : { ...change(model, { ...read, follow: { ...t3.follow, isOn: isFollowing } }), work };
+      : withWork(change(model, { ...read, follow: { ...t3.follow, isOn: isFollowing } }), work);
 
     const next = goToOpened(dropOffer(known, found), found);
 

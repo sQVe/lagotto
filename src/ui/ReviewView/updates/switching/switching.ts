@@ -41,6 +41,14 @@ const waitForBefore = (model: Ready) => {
     : [];
 };
 
+/** Goes on with the work in T3. A list that shows never goes back to waiting for a project. */
+export const withWork = (model: Ready, work: Ready['work']): Ready => {
+  const { switcher } = model;
+  const isShowing = switcher.open && isReady({ ...switcher, ...placeOf(model) });
+
+  return { ...model, work, switcher: { ...switcher, gaveUp: isShowing || switcher.gaveUp } };
+};
+
 /** Counts one branch at a time, so that the computer stays free for the reader. */
 const countNext = (model: Ready) => {
   const folder = nextToCount(model.switcher, placeOf(model));

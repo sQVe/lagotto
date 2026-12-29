@@ -122,6 +122,25 @@ it.effect('waits only a while for a slow project that was asked before the list 
   }),
 );
 
+it.effect('keeps a list that shows when T3 answers while a project is still read', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+    const work = [{ title: 'Other', state: 'idle', folder: '/work/other' }] as const;
+
+    story.resolve(FindBranches, foundHere()).keepPending(FindBranches);
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    expect(isReady({ ...switcher(), work })).toBe(false);
+
+    story.send(ReviewMessage.FoundT3({ state: 'on', work }));
+    story.keepPending(FindBranches);
+    expect(isReady({ ...switcher(), work })).toBe(true);
+
+    story.resolve(FindBranches, failed(there)).keepPending(FindBranches).keepPending(CountLeft);
+    story.resolve(FindBranches, foundHere()).keepPending(CountLeft);
+    story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/other', left: 1 }));
+  }),
+);
+
 it.effect('does not ask again by itself after a failure', () =>
   Effect.gen(function* () {
     const { story, switcher } = yield* startSettled;
