@@ -142,13 +142,20 @@
   -webkit-app-region: no-drag;
 }
 
-.lostT3 {
+.lostT3,
+.offerT3 {
   justify-self: start;
   margin: 0 calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   font-size: var(--text-small);
   font-weight: 400;
   -webkit-app-region: no-drag;
+}
+
+/* It can say what the reader has to do, so it is never cut off. */
+.offerNote {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
 }
 
 .base {

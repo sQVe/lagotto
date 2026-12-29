@@ -47,7 +47,8 @@ export const cannotForget: ReviewError = new ReviewError({
 });
 
 export const refusedCode: ReviewError = new ReviewError({
-  message: 'T3 did not take the code. Each one works once, so create a new one.',
+  message:
+    'T3 did not take the code. Each one works once, and only for the computer that you created it for.',
 });
 
 const unknownAnswer = new ReviewError({

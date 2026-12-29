@@ -22,7 +22,8 @@ Send the code the way T3's own page does. That page is private and can change wi
 which then stops new sign-ins and leaves the ones that Lagotto has. Say so when it happens.
 
 Find the server in the file that it writes when it starts. Use the code and the sign-in only on this
-computer, and follow no redirect, which could take them elsewhere.
+computer, and follow no redirect, which could take them elsewhere. Following is the one exception:
+the reader can paste a link for another computer, and that link says where to use its code.
 
 Keep the sign-in in a file of its own that only the reader's account can open. The page never gets
 it. Disconnecting deletes it and tells T3 to forget it. When T3 cannot, say so.
@@ -60,8 +61,19 @@ Follow the thread that is open in T3 when the reader turns that on, because look
 its name is the work that this connection takes away. T3 saves when each thread was last opened, but
 gives that to its own apps alone, and refuses the sign-in of other programs there. So the reader
 pastes a second code, because each one works once. Lagotto trades it for a second sign-in, which can
-only read whatever the code allows, and keeps it apart from the first one. Only this computer is
-followed, because the others would each need a code and an address.
+only read whatever the code allows, and keeps it apart from the first one.
+
+T3 saves when a thread was opened on the computer that the thread runs on, also when the reader
+opens it from elsewhere. So following threads on another computer needs a sign-in there. The reader
+pastes the link that T3 makes for that computer, which holds both the address and the code. Send
+them over an encrypted connection only.
+
+The clock of another computer can be wrong. Count its thread as opened between the last two looks
+there, by the clock here. A slow computer does not hold up the threads of this one.
+
+When a thread on another computer is opened, go to the worktree that its branch has here. Without
+one, stay and offer to check the branch out. Lagotto never does that by itself, because it writes to
+the reader's disk.
 
 Go to a thread only when it was opened after the one before, so a branch that the reader picks in
 Lagotto stays until they open another thread. What was open before Lagotto started does not count.
@@ -81,11 +93,16 @@ would be a guess. The code for T3 is one module instead.
 
 A sign-in lasts 30 days. After that, the reader connects again.
 
-T3 lets no program end the second sign-in. After a disconnect, the reader has to revoke it in T3, or
-it ends after 30 days. Lagotto forgets it either way, and says so.
+T3 lets no program end a sign-in to follow it. After a disconnect, the reader has to revoke it in T3
+on each computer, or it ends after 30 days. Lagotto forgets it either way, and says so.
 
 T3 lists only the 25 threads that were settled last, so opening an older one does nothing. The whole
 list would grow without end, and is asked for every second.
+
+What was open on another computer before Lagotto looked there for the first time does not count,
+also right after the reader adds it.
+
+One computer cannot be removed by itself. Disconnecting removes them all.
 
 Following can break with any update of T3. Every part of Lagotto that asks for the list is in one
 file for that reason.

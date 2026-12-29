@@ -1,16 +1,24 @@
 import { Effect, Equal, Option, Schedule, Stream } from 'effect';
 import { Subscription } from 'effect/ui';
 
+import type { FoundT3 } from '../../../../core/t3/work.ts';
 import type { Connections } from '../../../reload/connections.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready, ReviewMessage } from '../../definition.ts';
-import { changeFollow, goToOpened } from './following.ts';
+import { changeFollow, dropOffer, goToOpened } from './following.ts';
 import { ConnectT3, DisconnectT3, findT3 } from './hostT3.ts';
 
 const change = (model: Ready, changes: Partial<Ready['t3']>): Ready => ({
   ...model,
   t3: { ...model.t3, ...changes },
+});
+
+/** What the page shows about following, from an answer. */
+const readFollowing = (follow: (typeof FoundT3.Type)['follow']) => ({
+  state: follow?.state,
+  fileProblem: follow?.problem,
+  others: follow?.others ?? [],
 });
 
 /** The repositories to ask T3 about. */
@@ -49,10 +57,9 @@ export const connectingT3Updates = {
 
     const { t3 } = model;
     const isKnown = t3.state === state && t3.fileProblem === problem;
-    const following = { state: follow?.state, fileProblem: follow?.problem };
-
-    const isFollowKnown =
-      t3.follow.state === following.state && t3.follow.fileProblem === following.fileProblem;
+    const following = readFollowing(follow);
+    const { state: followed, fileProblem, others: known } = t3.follow;
+    const isFollowKnown = Equal.equals({ state: followed, fileProblem, others: known }, following);
 
     const isSame = isKnown && isFollowKnown && Equal.equals(model.work, work);
 
@@ -64,7 +71,7 @@ export const connectingT3Updates = {
           work,
         };
 
-    const next = goToOpened(found, follow);
+    const next = goToOpened(dropOffer(found, follow), follow);
 
     return next.model === model ? model : context.set(next.model).run(...next.run);
   }),

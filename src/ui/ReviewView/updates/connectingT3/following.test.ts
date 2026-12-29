@@ -10,7 +10,7 @@ import type { FoundT3 } from '../../../../core/t3/work.ts';
 import { ResizePanel } from '../../../../kit/controls/resizer.ts';
 import { FadeSwitcher, FocusDiff, RefocusSetting } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
-import { ReadAgain, ReadReview, SaveComments, UseVersion } from '../../host.ts';
+import { FindBranches, ReadAgain, ReadReview, SaveComments, UseVersion } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 import { CheckOut, FollowT3, NoteChoice } from './hostT3.ts';
 
@@ -263,5 +263,188 @@ it.effect('says beside the branch that it no longer follows, until it does', () 
     scene.expect(buttonOf('Not following T3')).toExist();
     answer({ state: 'on' });
     scene.expect(buttonOf('Not following T3')).toBeAbsent();
+  }),
+);
+
+const away = { repository: '/work/.git', branch: 'topic', remote: 'example.com/lagotto' };
+const away2 = { ...away, branch: 'later' };
+
+const onOther = (at: number, there = away): Follow => ({
+  state: 'on',
+  opened: { away: { computer: 'vps', ...there }, at },
+});
+
+const checkOut = buttonOf('Check out topic from vps');
+
+it.effect('stays when only another computer has the branch, and offers it', () =>
+  Effect.gen(function* () {
+    const { scene, answer, expectOpening } = yield* start;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    scene.expect(Locator.text('Opening ')).toBeAbsent();
+    scene.click(checkOut);
+    scene.expectExact(CheckOut.make(away));
+    scene.expect(checkOut).toBeAbsent();
+    scene.resolve(CheckOut, ReviewMessage.CheckedOut({ ...away, folder: other }));
+    scene.resolve(NoteChoice, ReviewMessage.WentByHand({ at: 2 }));
+    expectOpening(other);
+    scene.expect(checkOut).toBeAbsent();
+  }),
+);
+
+it.effect('says why the branch could not be checked out, and offers it again', () =>
+  Effect.gen(function* () {
+    const { scene, answer } = yield* start;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    scene.click(checkOut);
+    scene.resolve(CheckOut, ReviewMessage.FailedCheckOut({ ...away, problem: 'Not pushed.' }));
+    scene.expect(Locator.text('Not pushed.')).toExist();
+    scene.expect(checkOut).toExist();
+  }),
+);
+
+it.effect('stays when the reader opens another thread while a branch is checked out', () =>
+  Effect.gen(function* () {
+    const { story, answer } = yield* startStory;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    story.send(ReviewMessage.TookOffer());
+    story.keepPending(CheckOut);
+    answer(onOther(2, away2));
+    story.resolve(CheckOut, ReviewMessage.CheckedOut({ ...away, folder: other }));
+
+    expect(story.model).toMatchObject({
+      load: { step: 'none' },
+      t3: { follow: { offer: { branch: 'later' } } },
+    });
+  }),
+);
+
+it.effect('no longer offers a branch once the reader goes to another one', () =>
+  Effect.gen(function* () {
+    const { scene, answer } = yield* start;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    scene.expect(checkOut).toExist();
+    answer(on('/work/topic', 2));
+    scene.expect(checkOut).toBeAbsent();
+  }),
+);
+
+it.effect('adds another computer, and stays where the reader is', () =>
+  Effect.gen(function* () {
+    const { scene, answer, openSettings } = yield* start;
+    const link = 'https://vps.example/pair#token=A';
+
+    answer(on(other, 1));
+    openSettings();
+
+    scene.type(HtmlLocator.role('textbox', { name: 'Link from T3 on another computer' }), link);
+    scene.click(buttonOf('Add'));
+    scene.expectExact(FollowT3.make({ isOn: true, code: link }));
+    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: true }));
+    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
+    answer({ ...on(other, 1), others: [{ name: 'vps', state: 'on' }] }, 1);
+    scene.expect(Locator.text('Follows vps.')).toExist();
+    scene.expect(Locator.text('Opening ')).toBeAbsent();
+  }),
+);
+
+it.effect('names the other computer that it no longer follows, but not one that is asleep', () =>
+  Effect.gen(function* () {
+    const { scene, answer } = yield* start;
+
+    answer({ state: 'on', others: [{ name: 'vps', state: 'stopped' }] });
+    scene.expect(buttonOf('Not following vps')).toBeAbsent();
+    answer({ state: 'on', others: [{ name: 'vps', state: 'ended' }] });
+    scene.expect(buttonOf('Not following vps')).toExist();
+  }),
+);
+
+it.effect.each([
+  ['the thread is gone', { state: 'on', opened: { at: 1 } }],
+  ['its branch got a worktree here', on(other, 1)],
+  ['the reader disconnects', { state: 'never' }],
+] as const)('takes the offer back when %s', ([, next]) =>
+  Effect.gen(function* () {
+    const { scene, answer } = yield* start;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    scene.expect(checkOut).toExist();
+    answer(next);
+    scene.expect(checkOut).toBeAbsent();
+  }),
+);
+
+it.effect(
+  'stays when a branch arrives that was offered before, with the list of branches open',
+  () =>
+    Effect.gen(function* () {
+      const { story, answer } = yield* startStory;
+
+      answer({ state: 'on' });
+      answer(onOther(1));
+      story.send(ReviewMessage.TookOffer());
+      story.keepPending(CheckOut);
+      answer(onOther(2, away2));
+
+      story.send(ReviewMessage.OpenedSwitcher());
+
+      story.resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '', found: { now: 0, branches: [] } }),
+      );
+
+      story.resolve(CheckOut, ReviewMessage.CheckedOut({ ...away, folder: other }));
+      expect(story.model).toMatchObject({ load: { step: 'none' } });
+    }),
+);
+
+it.effect('goes to a thread on another computer while T3 is stopped on this one', () =>
+  Effect.gen(function* () {
+    const { scene, answer, expectOpening } = yield* start;
+    const others = [{ name: 'vps', state: 'on' as const }];
+
+    answer({ state: 'stopped', others });
+    scene.resolve(NoteChoice, ReviewMessage.WentByHand({ at: 5 }));
+    // T3 starts here, and says what was open before.
+    answer({ ...on(other, 4), others });
+    scene.expect(Locator.text('Opening ')).toBeAbsent();
+    answer({ state: 'stopped', others, opened: { folder: other, at: 6 } });
+    expectOpening(other);
+  }),
+);
+
+it.effect('stays after the reader opens a thread of an unknown project during a checkout', () =>
+  Effect.gen(function* () {
+    const { story, answer } = yield* startStory;
+
+    answer({ state: 'on' });
+    answer(onOther(1));
+    story.send(ReviewMessage.TookOffer());
+    story.keepPending(CheckOut);
+    answer({ state: 'on', opened: { at: 2 } });
+    story.resolve(CheckOut, ReviewMessage.CheckedOut({ ...away, folder: other }));
+    expect(story.model).toMatchObject({ load: { step: 'none' } });
+  }),
+);
+
+it.effect('can be turned off when T3 ended the sign-in here, but not on another computer', () =>
+  Effect.gen(function* () {
+    const { scene, answer, openSettings } = yield* start;
+
+    answer({ state: 'ended', others: [{ name: 'vps', state: 'on' }] });
+    scene.resolve(NoteChoice, ReviewMessage.WentByHand({ at: 1 }));
+    openSettings();
+    scene.expect(HtmlLocator.role('textbox', { name: 'Code from T3 to follow it' })).toExist();
+    scene.click(turner);
+    scene.expectExact(FollowT3.make({ isOn: false }));
+    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: false }));
   }),
 );

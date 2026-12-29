@@ -2,6 +2,7 @@ import { it } from '@effect/vitest';
 import { Duration, Effect } from 'effect';
 import { expect } from 'vitest';
 
+import { remoteReader } from '../../src/app/t3/remotes.ts';
 import { workFinder } from '../../src/app/t3/workFinder.ts';
 import type { WorkState } from '../../src/core/t3/work.ts';
 import { runGit } from '../runGit.ts';
@@ -20,7 +21,11 @@ const start = Effect.gen(function* () {
   yield* connect(t3);
 
   const git = repository + '/.git';
-  const find = workFinder(t3, () => Effect.succeed(true))([git]);
+
+  const find = workFinder(
+    t3,
+    remoteReader(() => Effect.succeed(true)),
+  )([git]);
 
   const here = (threads: readonly Partial<FakeThread>[]): FakeComputer => ({
     name: 'desktop',

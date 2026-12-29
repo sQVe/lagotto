@@ -3,7 +3,7 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
-import { FollowState, T3State } from '../../core/t3/work.ts';
+import { AwayBranch, FollowedComputer, FollowState, T3State } from '../../core/t3/work.ts';
 import { button } from '../../kit/controls/button.ts';
 import { switchControl } from '../../kit/controls/switch.ts';
 
@@ -24,6 +24,7 @@ interface CodeField<M> {
   readonly isAsking: boolean;
   /** Tells one field from the other. */
   readonly label: string;
+  readonly placeholder?: string;
   /** What the button says. */
   readonly action: string;
   readonly typed: (code: string) => M;
@@ -52,6 +53,17 @@ export const T3Connection = Schema.Struct({
     problem: Schema.UndefinedOr(Schema.String),
     /** Why the saved sign-in does not count. */
     fileProblem: Schema.UndefinedOr(Schema.String),
+    others: Schema.Array(FollowedComputer),
+    /** The branch of the open thread, when only another computer has it. */
+    offer: Schema.UndefinedOr(
+      Schema.Struct({
+        computer: Schema.String,
+        ...AwayBranch.fields,
+        /** Whether the reader took it, and it is on its way. */
+        isTaken: Schema.Boolean,
+        problem: Schema.UndefinedOr(Schema.String),
+      }),
+    ),
   }),
 });
 
@@ -71,6 +83,8 @@ export const unaskedT3: T3Connection = {
     code: '',
     problem: undefined,
     fileProblem: undefined,
+    others: [],
+    offer: undefined,
   },
 };
 
@@ -78,7 +92,7 @@ export const connectName = 'Connect to T3';
 export const followName = 'Follow T3';
 
 const howToGetCode =
-  'In T3, go to Settings, Sharing & access and create a link that is “Read only”. Paste its code here.';
+  'In T3, go to Settings, Sharing & access and create a “Read only” link for this computer. Paste its code here.';
 
 const whatFollows = 'Open a thread on this computer in T3, and Lagotto shows its branch.';
 
@@ -91,6 +105,22 @@ export const aboutFollow: Record<FollowState, string> = {
   stopped: 'T3 does not answer now. Lagotto follows again once it does.',
   changed: 'T3 answers in a way that this version of Lagotto does not know.',
   ended: 'T3 no longer takes the sign-in. ' + howToFollow,
+};
+
+const aboutOthers =
+  'Lagotto can also show the branch of a thread that runs on another computer. In T3, create a “Read only” link for that computer. Paste the whole link here.';
+
+/** Says why Lagotto does not follow another computer now, or that it does. */
+export const aboutOther = ({ name, state }: FollowedComputer): string => {
+  if (state === 'ended') {
+    return name + ' no longer takes the sign-in. Create a new link for it in T3.';
+  }
+
+  if (state === 'changed') {
+    return name + ' answers in a way that this version of Lagotto does not know.';
+  }
+
+  return state === 'stopped' ? name + ' does not answer now.' : 'Follows ' + name + '.';
 };
 
 const about: Record<T3State, string> = {
@@ -120,7 +150,7 @@ const isConnected = ({ state, isConnecting }: T3Connection) => {
 /** A field for a code from T3, and the button that sends it. */
 const drawCode = <M>(
   h: Html.H<M>,
-  { id, code, isAsking, label, action, typed, sent }: CodeField<M>,
+  { id, code, isAsking, label, placeholder = 'Code from T3', action, typed, sent }: CodeField<M>,
 ) => {
   const isReady = !isAsking && code.trim() !== '';
   const disabled = isReady ? undefined : '';
@@ -131,7 +161,7 @@ const drawCode = <M>(
       .attr('id', id)
       .attr('type', 'text')
       .attr('aria-label', label)
-      .attr('placeholder', 'Code from T3')
+      .attr('placeholder', placeholder)
       .attr('autocomplete', 'off')
       .attr('autocapitalize', 'off')
       .attr('spellcheck', 'false')
@@ -147,23 +177,20 @@ const drawProblem = <M>(h: Html.H<M>, problem: string | undefined) =>
     ? null
     : h.p.class('settingProblem', 'settingAbout').attr('role', 'alert').children(problem);
 
+const lacksSignIn = (state: FollowState) => state === 'never' || state === 'ended';
+
 /** A code turns it on the first time, and a switch after that. */
-const drawFollow = <M>(h: Html.H<M>, page: T3Page<M>): View.Content<M> => {
+const drawFollow = <M>(h: Html.H<M>, page: T3Page<M>) => {
   const { followId: id, follow, typedFollowCode, turnedFollow } = page;
-  const { state = 'never', code, isAsking, fileProblem, problem = fileProblem } = follow;
-  const needsCode = state === 'never' || state === 'ended';
+  const { state = 'never', code, isAsking, others, fileProblem, problem = fileProblem } = follow;
+  const needsCode = lacksSignIn(state);
   const canStart = state !== 'never' || isConnected(page);
 
-  const start = () =>
-    drawCode(h, {
-      id,
-      code,
-      isAsking,
-      label: 'Code from T3 to follow it',
-      action: 'Follow',
-      typed: typedFollowCode,
-      sent: turnedFollow(true),
-    });
+  const hasOthers = canStart && !needsCode && state !== 'off';
+  const sending = { code, isAsking, typed: typedFollowCode, sent: turnedFollow(true) };
+
+  const start = (field: string) =>
+    drawCode(h, { ...sending, id: field, label: 'Code from T3 to follow it', action: 'Follow' });
 
   const turn = () =>
     switchControl(h, {
@@ -175,20 +202,39 @@ const drawFollow = <M>(h: Html.H<M>, page: T3Page<M>): View.Content<M> => {
     });
 
   const text = canStart ? aboutFollow[state] : whatFollows + ' Connect to T3 first.';
-  const control = canStart && needsCode ? start() : turn();
+  // Without the switch, the reader could not stop Lagotto from following the others.
+  const starting = others.length === 0 ? start(id) : [...start(id + '-code'), turn()];
+  const control = canStart && needsCode ? starting : turn();
 
-  return h.div
-    .class('setting')
-    .children(
-      h.div
-        .class('settingText')
-        .children(
-          h.div.class('settingName').children(followName),
-          h.p.class('settingAbout').children(text),
-          drawProblem(h, problem),
-        ),
-      control,
+  const row = (name: string, texts: readonly string[], wrong: string | undefined) =>
+    h.div.class('settingText').children(
+      h.div.class('settingName').children(name),
+      texts.map((line) => h.p.class('settingAbout').children(line)),
+      drawProblem(h, wrong),
     );
+
+  const wrongHere = hasOthers ? fileProblem : problem;
+
+  const first = h.div.class('setting').children(row(followName, [text], wrongHere), control);
+
+  if (!hasOthers) {
+    return [first];
+  }
+
+  const adding = drawCode(h, {
+    ...sending,
+    id: id + '-other',
+    label: 'Link from T3 on another computer',
+    placeholder: 'Link from T3',
+    action: 'Add',
+  });
+
+  const texts = [...others.map(aboutOther), aboutOthers];
+
+  return [
+    first,
+    h.div.class('setting').children(row('Other computers', texts, follow.problem), adding),
+  ];
 };
 
 /** The page of Settings where the reader connects Lagotto to T3. */

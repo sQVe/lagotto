@@ -18,6 +18,8 @@ export const t3Messages = {
   WentByHand: { at: Schema.Finite },
   /** The code from T3 that lets Lagotto follow it. */
   TypedFollowCode: { code: Schema.String },
+  /** The reader wants the branch of the thread that is open in T3 from the computer that has it. */
+  TookOffer: {},
   TurnedFollow: { isOn: Schema.Boolean },
   AnsweredFollow: {
     isOn: Schema.optionalKey(Schema.Boolean),

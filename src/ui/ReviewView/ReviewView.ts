@@ -54,6 +54,7 @@ import {
   drawListState,
   drawLoad,
   drawLost,
+  drawOffer,
   drawWork,
   drawNoMatches,
   drawOpening,
@@ -385,6 +386,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             commentsButton(h, model),
             drawWork(h, model),
             drawLost(h, model),
+            drawOffer(h, model),
           ),
           drawViews(h, model),
           h.div.class('fileTools').children(

@@ -210,6 +210,8 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
             registration_endpoint: origin + '/register',
             revocation_endpoint: origin + '/revoke',
           }),
+        '/.well-known/t3/environment': () =>
+          HttpServerResponse.jsonUnsafe({ environmentId: origin, label: t3.computers[0]?.name }),
         '/register': () => HttpServerResponse.jsonUnsafe({ client_id: 'lagotto' }),
         '/oauth/mcp/decision': () => decide(text),
         '/token': () => exchange(new URLSearchParams(text)),

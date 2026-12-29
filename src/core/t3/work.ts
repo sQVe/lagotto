@@ -48,11 +48,18 @@ export type FollowState = typeof FollowState.Type;
 export const OpenedThread = Schema.Struct({
   /** Its worktree, once Lagotto can show it. */
   folder: Schema.optionalKey(Schema.String),
-  /** When the reader opened it, in milliseconds by the clock of T3. */
+  /** Its branch on another computer, as long as that has no worktree here. */
+  away: Schema.optionalKey(Schema.Struct({ computer: Schema.String, ...AwayBranch.fields })),
+  /** When the reader opened it, in milliseconds by the clock of this computer. */
   at: Schema.Finite,
 });
 
 export type OpenedThread = typeof OpenedThread.Type;
+
+/** Another computer whose T3 is followed too. */
+export const FollowedComputer = Schema.Struct({ name: Schema.String, state: FollowState });
+
+export type FollowedComputer = typeof FollowedComputer.Type;
 
 export const FoundT3 = Schema.Struct({
   state: T3State,
@@ -62,15 +69,19 @@ export const FoundT3 = Schema.Struct({
   follow: Schema.optionalKey(
     Schema.Struct({
       state: FollowState,
+      others: Schema.optionalKey(Schema.Array(FollowedComputer)),
       /** Why the saved sign-in does not count. */
       problem: Schema.optionalKey(Schema.String),
-      /** The thread that the reader opened last. */
+      /** The thread that the reader opened last, on any of these computers. */
       opened: Schema.optionalKey(OpenedThread),
     }),
   ),
 });
 
-/** Turns following on or off. The first time needs a code from T3, which the host trades in. */
+/**
+ * Turns following on or off. The first time needs a code from T3, which the host trades in. A link
+ * from T3 on another computer adds that one.
+ */
 export const FollowT3 = Schema.Struct({
   isOn: Schema.Boolean,
   code: Schema.optionalKey(Schema.String),

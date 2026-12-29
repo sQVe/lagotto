@@ -197,6 +197,13 @@ export const isListed = (known: Known, folder: string): FromGit<boolean> =>
     worktrees.some((worktree) => worktree.folder === folder),
   );
 
+/** Finds the worktree of a branch, or nothing without one. */
+export const findWorktree = (repository: string, branch: string): FromGit<string | undefined> =>
+  Effect.map(
+    listWorktrees({ repository, opened: new Set() }),
+    (worktrees) => worktrees.find((worktree) => worktree.branch === 'refs/heads/' + branch)?.folder,
+  );
+
 /** The repository that lists a folder as a worktree, if it is one that Git may start programs in. */
 export const findListed = Effect.fn('findListed')(function* <R>(
   folder: string,

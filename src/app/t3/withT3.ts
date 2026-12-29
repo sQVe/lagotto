@@ -7,6 +7,7 @@ import type { T3 } from '../../core/t3/t3.ts';
 import type { AwayBranch, FoundT3, PushedBranch } from '../../core/t3/work.ts';
 import { awayBranches } from './awayBranches.ts';
 import { openedHere } from './openedHere.ts';
+import { remoteReader } from './remotes.ts';
 import { workFinder } from './workFinder.ts';
 
 type Away = ReturnType<typeof awayBranches>;
@@ -53,17 +54,21 @@ export const withT3 = ({
     readonly code?: string;
   }) => ReturnType<T3['follow']> | typeof withoutT3;
 } => {
-  const findWork = workFinder(t3, isAdded);
-  const findOpened = openedHere({ t3, opening, isAdded });
+  const remotesOf = remoteReader(isAdded);
+  const findWork = workFinder(t3, remotesOf);
+  const findOpened = openedHere({ t3, opening, isAdded, remotesOf });
   const { take, checkOut, findNewer } = awayBranches({ opening, isAdded });
 
   return {
     take,
     checkOut,
     findT3: ({ repositories }) =>
-      Effect.zipWith(findWork(repositories), findOpened, (found, open) => ({ ...found, ...open }), {
-        concurrent: true,
-      }),
+      Effect.zipWith(
+        findWork(repositories),
+        findOpened(repositories),
+        (found, open) => ({ ...found, ...open }),
+        { concurrent: true },
+      ),
     findPushed: (pushed, { client }) => {
       const root = rootOf(client.id);
 

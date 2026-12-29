@@ -11,7 +11,7 @@ const loopback = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const originOf = (address: string) => (URL.canParse(address) ? new URL(address) : undefined);
 
 /** The sign-in is sent there, so an address on another computer does not count. */
-const isLocal = (address: URL | undefined): address is URL =>
+export const isLocal = (address: URL | undefined): address is URL =>
   address?.protocol === 'http:' && loopback.has(address.hostname);
 
 const readHome = Effect.gen(function* () {

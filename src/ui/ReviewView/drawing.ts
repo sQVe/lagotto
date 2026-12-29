@@ -17,7 +17,7 @@ import { drawSniffingDog } from '../Logo.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
-import { aboutFollow } from '../settingsDialog/drawT3.ts';
+import { aboutFollow, aboutOther } from '../settingsDialog/drawT3.ts';
 import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { describeProblem } from './choicesProblem.ts';
@@ -466,9 +466,18 @@ export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, '
 
 /** Says that Lagotto does not follow T3 now, although the reader wants it to. */
 export const drawLost = (h: H, { t3 }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
-  const { state = 'never' } = t3.follow;
+  const { state = 'never', others } = t3.follow;
+  const isLost = !['never', 'off', 'on'].includes(state);
+  // One that does not answer now can be asleep, and the reader can do nothing about it.
+  const other = others.find((one) => one.state === 'ended' || one.state === 'changed');
+  const lost = isLost ? { name: 'T3', why: aboutFollow[state] } : undefined;
 
-  if (['never', 'off', 'on'].includes(state)) {
+  const lostOther =
+    other && state === 'on' ? { name: other.name, why: aboutOther(other) } : undefined;
+
+  const shown = lost ?? lostOther;
+
+  if (shown === undefined) {
     return null;
   }
 
@@ -478,10 +487,38 @@ export const drawLost = (h: H, { t3 }: Ready): Drawn<HTMLDivElement, 'div'> | nu
     ReviewMessage.RequestedSettings({ page: 't3', setting: 'followT3' }),
   )
     .class('lostT3')
-    .attrs(tip(aboutFollow[state]))
-    .children('Not following T3');
+    .attrs(tip(shown.why))
+    .children('Not following ' + shown.name);
 
   return h.div.class('goingOn').children(open);
+};
+
+/** Offers the branch of the thread that is open in T3, when only another computer has it. */
+export const drawOffer = (h: H, { t3 }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
+  const { offer } = t3.follow;
+
+  if (offer === undefined) {
+    return null;
+  }
+
+  const { branch, computer, isTaken, problem } = offer;
+
+  const take = button(h, 'link', ReviewMessage.TookOffer())
+    .class('offerT3')
+    .attrs(tip('Its thread is open in T3. Only pushed work comes along.'))
+    .children('Check out ' + branch + ' from ' + computer);
+
+  const going = h.p
+    .class('offerNote')
+    .attr('role', 'status')
+    .children('Checking out ' + branch + '…');
+
+  const failed =
+    problem === undefined ? null : h.p.class('offerNote').attr('role', 'alert').children(problem);
+
+  const now = isTaken ? going : take;
+
+  return h.div.class('goingOn').children(now, failed);
 };
 
 /** Fills the place of the diff in a review without files. */

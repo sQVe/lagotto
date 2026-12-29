@@ -116,7 +116,11 @@ export const threadTools = (
 /** Lists the threads of this computer as T3 does for its own apps. */
 export const threadsForApps = ({ projects, threads }: FakeComputer): object => ({
   schemaVersion: 2,
-  projects: projects.map(({ id, folder }) => ({ id, workspaceRoot: folder })),
+  projects: projects.map(({ id, folder, remote }) => ({
+    id,
+    workspaceRoot: folder,
+    repositoryIdentity: remote === undefined ? null : { canonicalKey: remote },
+  })),
   threads: threads.map(({ id, project, status, branch, folder, openedAt }) => ({
     id,
     projectId: project,
