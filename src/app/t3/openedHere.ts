@@ -61,12 +61,16 @@ export const openedHere = ({
       Effect.map(remotesOf(repository), (remotes) => remotes.includes(remote)),
     );
 
+    let first: string | undefined;
+
     // The reader can have several clones, and only one of them with the branch.
     for (const repository of known) {
       // The reader can have removed it meanwhile, and Git can start programs.
       if (!(yield* isAdded(repository))) {
         continue;
       }
+
+      first ??= repository;
 
       const folder = yield* Effect.orElseSucceed(findWorktree(repository, branch), () => undefined);
 
@@ -75,11 +79,9 @@ export const openedHere = ({
       }
     }
 
-    const [repository] = known;
-
-    return repository === undefined
-      ? { repository, place: {} }
-      : { repository, place: { away: { computer, repository, branch, remote } } };
+    return first === undefined
+      ? { repository: undefined, place: {} }
+      : { repository: first, place: { away: { computer, repository: first, branch, remote } } };
   });
 
   const findPlace = Effect.fnUntraced(function* (

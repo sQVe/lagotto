@@ -6,6 +6,8 @@ import { readRemotes } from '../../core/git/remotes.ts';
 
 /** Remotes change much less often than threads do. */
 const keptFor = 60_000;
+/** Git most often works again soon after it failed. */
+const failedFor = 3000;
 /** A disk that hangs must not hold up the states of other projects. */
 const longestRead = '2 seconds';
 
@@ -19,13 +21,13 @@ export const remoteReader = (
   never,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 >) => {
-  const read = new Map<string, { readonly at: number; readonly remotes: readonly string[] }>();
+  const read = new Map<string, { readonly until: number; readonly remotes: readonly string[] }>();
 
   return Effect.fnUntraced(function* (repository) {
     const now = yield* Clock.currentTimeMillis;
     const before = read.get(repository);
 
-    if (before && now - before.at < keptFor) {
+    if (before && now < before.until) {
       return before.remotes;
     }
 
@@ -34,14 +36,15 @@ export const remoteReader = (
       return [];
     }
 
-    const remotes = yield* readRemotes(repository).pipe(
+    const found = yield* readRemotes(repository).pipe(
       Effect.map((all) => all.map(({ place }) => place)),
       Effect.timeout(longestRead),
-      Effect.orElseSucceed(() => []),
+      Effect.map((remotes) => ({ remotes, until: now + keptFor })),
+      Effect.orElseSucceed(() => ({ remotes: before?.remotes ?? [], until: now + failedFor })),
     );
 
-    read.set(repository, { at: now, remotes });
+    read.set(repository, found);
 
-    return remotes;
+    return found.remotes;
   });
 };
