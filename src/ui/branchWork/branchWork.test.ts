@@ -13,7 +13,7 @@ const away = {
   remote: 'example.com/acme/shop',
 };
 
-it('says that somebody works on a branch, also when other threads there are idle', () => {
+it('says what matters most when several threads work on a branch', () => {
   const idle = { title: 'Topic', state: 'idle', ...here } as const;
   const works = { title: 'Topic', state: 'works', elsewhere: away } as const;
 
