@@ -1,7 +1,10 @@
 /** About a second. */
 const mostFrames = 60;
 
-const isField = (target: EventTarget | null) => {
+const isInField = (event: KeyboardEvent) => {
+  // For a field in a shadow root, the target here is only the element around that root.
+  const [target] = event.composedPath();
+
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -28,7 +31,7 @@ export const holdKeys = (opened: () => HTMLElement | undefined): void => {
 
   const hold = (event: KeyboardEvent) => {
     // The reader went on to a field instead.
-    if (isField(event.target)) {
+    if (isInField(event)) {
       holding.abort();
     }
 

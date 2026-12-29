@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test('types what came too early in what opened, without the keys that would run a row', () => {
@@ -61,9 +62,17 @@ test('lets the keys go when the reader goes on to a field', () => {
   holdKeys(() => undefined);
   type('v');
 
-  // The window stands for the field here, because an event of the tests has no path.
-  vi.stubGlobal('HTMLElement', EventTarget);
-  Object.assign(page, { matches: (selector: string) => selector.includes('input') });
+  // The field is only in the path, as it is for a field in a shadow root.
+  class Field {
+    matches = (selector: string) => selector.includes('input');
+  }
+
+  vi.stubGlobal('HTMLElement', Field);
+
+  vi.spyOn(FakeKeyboardEvent.prototype, 'composedPath').mockReturnValue([
+    new Field() as unknown as EventTarget,
+    page,
+  ]);
 
   expect(type('v')).toBe(false);
 });

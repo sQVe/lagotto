@@ -8,7 +8,7 @@ import { EnterBeside, FocusDiff, WaitForNotice } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { FindName, ReadAgain, ReadReview, SearchText, UseVersion } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
-import { PressPastMenu, ReadBesideLetter } from './choosingBeside.ts';
+import { PressPastMenu, ReadBesideLetter } from './besideLetters.ts';
 
 const moved = ReviewMessage.MovedFocus();
 const focused = ReviewMessage.FocusedDiff();
