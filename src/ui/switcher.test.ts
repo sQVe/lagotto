@@ -626,7 +626,7 @@ it('starts with the branches in T3, and lists each once', () => {
   expect(names.filter((name) => name === 'feat/six')).toHaveLength(1);
 });
 
-it('keeps the order in T3 when an agent stops, and never leaves out one that works', () => {
+it('leaves out idle branches first when T3 has many', () => {
   const idle = branches.map(({ name, folder }): Work => ({ state: 'idle', title: name, folder }));
   const busy = idle.map((one, index) => (index === 9 ? { ...one, state: 'works' as const } : one));
   const [before, after] = [idle, busy].map((work) => inT3(listIn(allFound, '/', { work })));
@@ -647,12 +647,25 @@ it('names the project of a branch in T3 that is not in the open one', () => {
   ]);
 });
 
-it('finds a branch by the title of its thread', () => {
-  const work = [threadIn('feat/five', 'Sweep the porch')];
-  const groups = listIn({ ...allFound, query: 'porch' }, '/work/feat-two', { work });
+it('finds a branch by the title of each of its threads, and shows that one', () => {
+  const away = elsewhere('feat/away', 'laptop');
+
+  const work = [
+    threadIn('feat/five', 'Paint the door'),
+    threadIn('feat/five', 'Sweep the porch'),
+    { ...away, title: 'Mow the lawn' },
+    { ...away, title: 'Rake the leaves' },
+  ];
+
+  const find = (query: string) => listIn({ ...allFound, query }, '/work/feat-two', { work });
+  const groups = find('porch');
 
   expect(namesIn(groups)).toEqual({ Lagotto: ['feat/five'] });
   expect(groups[0]?.commands[0]).toMatchObject({ note: 'Sweep the porch' });
+
+  const found = find('leaves').flatMap(({ commands }) => commands);
+
+  expect(found).toMatchObject([{ name: 'feat/away', note: 'Rake the leaves' }]);
 });
 
 it('waits for every project before it says which branch in T3 comes first', () => {

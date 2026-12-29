@@ -39,8 +39,9 @@ interface Computer {
 interface Known {
   readonly computer: Computer | undefined;
   threads: readonly (typeof Listed.Type)[];
-  /** Where each thread works, and when it got its state, in milliseconds by the clock there. */
-  readonly places: Map<string, { readonly place: Place; readonly since: number }>;
+  readonly places: Map<string, Place>;
+  /** What each thread does, and since when, in milliseconds by the clock here. */
+  states: ReadonlyMap<string, { readonly state: WorkState; readonly since: number }>;
   /** The new threads, and those that changed status. One can go to another branch as it works. */
   readonly unread: Set<string>;
   /** When the last look began, and when the last one that worked did, in milliseconds. */
@@ -137,6 +138,7 @@ const nothingKnown = (computer?: Computer): Known => ({
   computer,
   threads: [],
   places: new Map(),
+  states: new Map(),
   unread: new Set(),
   asked: -Infinity,
   found: -Infinity,
@@ -149,12 +151,35 @@ const inEnvironment = (computer: Computer | undefined) =>
   computer === undefined ? {} : { environmentId: computer.id };
 
 /** Lists the threads of a computer, and where they work. */
-const threadsOf = ({ threads, places }: Known) =>
-  threads.flatMap((thread) => {
-    const found = places.get(thread.threadId);
+const threadsOf = ({ threads, places, states }: Known) =>
+  threads.flatMap(({ threadId, title }) => {
+    const place = places.get(threadId);
+    const known = states.get(threadId);
 
-    return found ? [{ state: stateOf(thread), title: thread.title, ...found }] : [];
+    return place && known ? [{ ...known, title, place }] : [];
   });
+
+/**
+ * Finds since when each thread does what it does. The clocks of two computers can differ, so a change
+ * counts from when Lagotto saw it. One from before that has only the time that T3 gives.
+ */
+const statesOf = (
+  threads: readonly (typeof Listed.Type)[],
+  { states, found }: Known,
+  now: number,
+): Known['states'] => {
+  const wasLooking = now - found < longestSilence;
+
+  return new Map(
+    threads.map((thread) => {
+      const state = stateOf(thread);
+      const before = states.get(thread.threadId);
+      const since = wasLooking ? now : Math.min(now, Date.parse(thread.updatedAt));
+
+      return [thread.threadId, before?.state === state ? before : { state, since }];
+    }),
+  );
+};
 
 /**
  * Follows what the threads of T3 do, on this computer and on those that are linked to it. Each
@@ -224,8 +249,7 @@ export const followThreads = (
       const found = yield* Effect.option(findPlace(thread, projects.get(projectId), computer));
 
       if (Option.isSome(found)) {
-        // It changes all the time while an agent works, and must not move the thread then.
-        places.set(threadId, { place: found.value, since: Date.parse(thread.updatedAt) });
+        places.set(threadId, found.value);
       } else {
         // It can be deleted since the list was made. If not, the next look tries again.
         unread.add(threadId);
@@ -274,6 +298,10 @@ export const followThreads = (
       .filter(({ threadId, status }) => before.get(threadId) !== status)
       .forEach(({ threadId }) => known.unread.add(threadId));
 
+    const now = yield* Clock.currentTimeMillis;
+
+    known.states = statesOf(known.threads, known, now);
+
     const ids = new Set(known.threads.map(({ threadId }) => threadId));
 
     // A read that failed can have put back one that is gone by now.
@@ -285,7 +313,7 @@ export const followThreads = (
       });
 
     yield* startReading(known);
-    known.found = yield* Clock.currentTimeMillis;
+    known.found = now;
     known.failure = undefined;
 
     // Most often there is nothing to read, or one thread that changed.

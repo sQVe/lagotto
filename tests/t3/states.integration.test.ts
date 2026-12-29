@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Duration, Effect } from 'effect';
+import { DateTime, Duration, Effect } from 'effect';
 import { expect } from 'vitest';
 
 import { workFinder } from '../../src/app/t3/workFinder.ts';
@@ -167,8 +167,28 @@ it.live('starts with the thread whose state changed last, on any computer', () =
     // An agent that goes on working changes its thread all the time.
     show(at(4));
     expect(yield* titles).toEqual(['three', 'two', 'one']);
-    show({ ...at(5), status: 'completed' });
+    show({ ...at(5), waitingForInput: true });
     expect(yield* titles).toEqual(['one', 'three', 'two']);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('goes by the clock here when that of another computer is ahead', () =>
+  Effect.gen(function* () {
+    const { server, find, here } = yield* start;
+
+    const ahead = {
+      title: 'ahead',
+      updatedAt: DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes: 2 })),
+    };
+
+    const show = (status: string) => {
+      server.computers = [here([{ title: 'here', status }]), { ...here([ahead]), name: 'laptop' }];
+    };
+
+    show('running');
+    expect((yield* find).work.map(({ title }) => title)).toEqual(['ahead', 'here']);
+    show('completed');
+    expect((yield* find).work.map(({ title }) => title)).toEqual(['here', 'ahead']);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

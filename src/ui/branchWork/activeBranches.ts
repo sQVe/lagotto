@@ -9,6 +9,8 @@ interface Active {
   readonly repository: string;
   /** The thread whose state changed last. */
   readonly last: Work;
+  /** What all its threads are called, the last one first. */
+  readonly titles: readonly string[];
   readonly isWorking: boolean;
 }
 
@@ -28,10 +30,10 @@ const describeThreads = (threads: readonly Work[]) => {
   const [last] = threads;
   const isWorking = threads.some(({ state }) => state === 'works');
 
-  return last && { last, isWorking };
+  return last && { last, titles: threads.map(({ title }) => title), isWorking };
 };
 
-const lastOpenedFirst = <A extends Active>(work: readonly Work[], active: readonly A[]) =>
+const lastChangedFirst = <A extends Active>(work: readonly Work[], active: readonly A[]) =>
   active.toSorted((one, other) => work.indexOf(one.last) - work.indexOf(other.last));
 
 /** The branches that are here and have a thread in T3. The one whose state changed last comes first. */
@@ -49,7 +51,7 @@ export const activeBranches = (
     }),
   );
 
-  return lastOpenedFirst(work, active);
+  return lastChangedFirst(work, active);
 };
 
 /** The same for those that only other computers have. */
@@ -64,8 +66,12 @@ export const activeAway = (
     return about ? [{ ...about, repository, away }] : [];
   });
 
-  return lastOpenedFirst(work, active);
+  return lastChangedFirst(work, active);
 };
+
+/** The title that the words find, or that of the last thread. */
+export const titleFor = (titles: readonly string[], words: readonly string[]): string | undefined =>
+  titles.find((title) => words.some((word) => title.toLowerCase().includes(word))) ?? titles[0];
 
 /** Leaves out idle ones when there are many. The others keep their place when an agent stops. */
 export const mostActive = (
@@ -73,7 +79,7 @@ export const mostActive = (
   here: readonly ActiveBranch[],
   away: readonly ActiveAway[],
 ): { readonly here: readonly ActiveBranch[]; readonly away: readonly ActiveAway[] } => {
-  const all: readonly Active[] = lastOpenedFirst(work, [...here, ...away]);
+  const all: readonly Active[] = lastChangedFirst(work, [...here, ...away]);
 
   const workingFirst = all.toSorted(
     (one, other) => Number(other.isWorking) - Number(one.isWorking),

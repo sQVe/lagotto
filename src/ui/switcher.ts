@@ -11,7 +11,7 @@ import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
-import { activeAway, activeBranches, mostActive } from './branchWork/activeBranches.ts';
+import { activeAway, activeBranches, mostActive, titleFor } from './branchWork/activeBranches.ts';
 import type { ActiveAway } from './branchWork/activeBranches.ts';
 import { CheckingOut } from './branchWork/awayBranches.ts';
 import { workOn } from './branchWork/branchWork.ts';
@@ -74,9 +74,6 @@ interface BranchGroup {
   /** Those that only other computers have, which come after these. */
   readonly away?: readonly ActiveAway[];
 }
-
-/** What T3 calls the thread on a branch whose state changed last. */
-type TitleOf = (branch: ListedBranch) => string | undefined;
 
 /** Whether the branches of the open project are known. */
 const isListed = ({
@@ -273,7 +270,8 @@ const searchBranches = (
   branches: readonly ListedBranch[],
   relevant: readonly ListedBranch[],
   words: readonly string[],
-  titleOf: TitleOf,
+  /** What T3 calls the threads on a branch. */
+  titlesOf: (branch: ListedBranch) => readonly string[],
 ) => {
   const others = branches
     .filter((branch) => !relevant.includes(branch))
@@ -281,7 +279,7 @@ const searchBranches = (
 
   return [...relevant, ...others].filter((branch) => {
     const { name, folder } = branch;
-    const text = [name, lastName(folder), titleOf(branch)].join(' ').toLowerCase();
+    const text = [name, lastName(folder), ...titlesOf(branch)].join(' ').toLowerCase();
 
     return words.every((word) => text.includes(word));
   });
@@ -298,8 +296,8 @@ const startsIn = (text: string, word: string) =>
 const textOf = (
   { name: project }: Project,
   { name, folder }: ListedBranch,
-  title: string | undefined,
-) => [name, lastName(folder).replace(project, ''), title].join(' ').toLowerCase();
+  titles: readonly string[],
+) => [name, lastName(folder).replace(project, ''), ...titles].join(' ').toLowerCase();
 
 /** How well words fit. Letters inside a word are often there by chance, as "go" in "logout". */
 const fitOf = (text: string, words: readonly string[]) =>
@@ -358,7 +356,7 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
     projects.filter((other) => other.name === name).length > 1 ? name + ' · ' + path : name;
 
   const active = activeBranches(work, listed);
-  const titles = new Map(active.map(({ branch, last }) => [branch.folder, last.title]));
+  const titles = new Map(active.map((one) => [one.branch.folder, one.titles]));
 
   return {
     listed,
@@ -372,12 +370,12 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
     work,
     active,
     away: activeAway(work, listed),
-    titleOf: ({ folder }: ListedBranch) => titles.get(folder),
+    titlesOf: ({ folder }: ListedBranch) => titles.get(folder) ?? [],
   };
 };
 
 const searchGroups = (
-  { listed, headingOf, current, projects, titleOf }: ReturnType<typeof prepareGroups>,
+  { listed, headingOf, current, projects, titlesOf }: ReturnType<typeof prepareGroups>,
   query: string,
 ): readonly BranchGroup[] => {
   const picked = projects
@@ -409,9 +407,10 @@ const searchGroups = (
       return !isAsked || !(isInName || startsIn(name.toLowerCase(), word));
     });
 
-    const matching = searchBranches(branches, relevant, others, titleOf);
+    const matching = searchBranches(branches, relevant, others, titlesOf);
 
-    const rankOf = (branch: ListedBranch) => fitOf(textOf(project, branch, titleOf(branch)), words);
+    const rankOf = (branch: ListedBranch) =>
+      fitOf(textOf(project, branch, titlesOf(branch)), words);
 
     // Enter would do nothing on the current one, so that is last.
     const sorted = matching.toSorted(
@@ -420,7 +419,7 @@ const searchGroups = (
     );
 
     const matched = (branch: ListedBranch) => {
-      const text = textOf(project, branch, titleOf(branch));
+      const text = textOf(project, branch, titlesOf(branch));
       const own = words.filter((word) => text.includes(word));
 
       return { branch, words: [...new Set([...own, ...others])] };
@@ -522,9 +521,9 @@ const orderedBranches = (listing: Listing, place: Place) => {
   const searching = listing.query.trim() !== '';
   const groups = searching ? searchGroups(prepared, listing.query) : browseGroups(prepared);
 
-  const { now, headingOf, titleOf, away } = prepared;
+  const { now, headingOf, titlesOf, away } = prepared;
 
-  return { groups, searching, now, headingOf, titleOf, away };
+  return { groups, searching, now, headingOf, titlesOf, away };
 };
 
 const nothingNew = 'No branch has new changes. Type to find another.';
@@ -571,12 +570,13 @@ const listAway = <M>(
   const words = wordsOf(query);
   const asked = checkingOut?.problem === undefined ? checkingOut : undefined;
 
-  return branches.flatMap(({ away, last: { title } }) => {
+  return branches.flatMap(({ away, titles }) => {
     const { repository, branch: name } = away;
+    const title = titleFor(titles, words) ?? '';
     const project = projects.find(({ folder }) => folder === repository);
     const place = { repository, folder: '', name };
     const status = workOn(work, place);
-    const text = [name, project?.name, status?.says, title].join(' ').toLowerCase();
+    const text = [name, project?.name, status?.says, ...titles].join(' ').toLowerCase();
     const isAsked = asked?.repository === repository && asked.branch === name;
 
     if (project === undefined || words.some((word) => !text.includes(word))) {
@@ -613,7 +613,7 @@ export const listGroups = <M>(
 
   const { problem, found } = listing;
 
-  const { groups, now, headingOf, titleOf, searching, ...ordered } = orderedBranches(
+  const { groups, now, headingOf, titlesOf, searching, ...ordered } = orderedBranches(
     listing,
     place,
   );
@@ -648,14 +648,14 @@ export const listGroups = <M>(
       commands: [
         ...items.map(({ branch, words = [], note }) => {
           const unviewed = leftIn.get(branch.folder);
-
           const { folder } = branch;
           const branchName = branch.isDetached ? undefined : branch.name;
           const repository = repositoryOf.get(folder) ?? '';
           const status = workOn(place.work, { repository, folder, name: branchName });
+          const title = titleFor(titlesOf(branch), words);
 
           return {
-            ...drawBranch(branch, { now, current: place.folder, words, title: titleOf(branch) }),
+            ...drawBranch(branch, { now, current: place.folder, words, title }),
             ...(note !== undefined && { note, keepsNote: true }),
             status,
             aside: unviewed === undefined ? '' : plural(unviewed, 'file') + ' left',

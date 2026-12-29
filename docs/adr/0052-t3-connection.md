@@ -24,16 +24,21 @@ which then stops new sign-ins and leaves the ones that Lagotto has. Say so when 
 Find the server in the file that it writes when it starts. Use the code and the sign-in only on this
 computer, and follow no redirect, which could take them elsewhere.
 
+Keep the sign-in in a file of its own that only the reader's account can open. The page never gets
+it. Disconnecting deletes it and tells T3 to forget it. When T3 cannot, say so.
+
 Show what T3 does beside the base of the branch on screen and in the list of branches: it works, or
 is idle. The reader wants no more states than these two, so an agent that waits for them or failed
-is idle too. When several work on a branch, one that works counts. The state never moves a branch
-that is here in the list, and never reloads a review.
+is idle too. When several work on a branch, one that works counts. The state never reloads a review.
 
 Start the list of branches with those that have a thread in T3, from all projects, because the
 reader goes between these the most. The one whose thread started or stopped last comes first,
-because T3 does not tell other programs which one the reader opened. Name the thread, and let the
-reader search for its title. When there are many, here and elsewhere together, leave out idle ones
-first.
+because T3 does not tell other programs which one the reader opened. Count a change from when
+Lagotto saw it, because the clocks of two computers can differ. For changes from before Lagotto
+looked, there is only the time that T3 gives, so that order can be wrong by the difference.
+
+Name the thread, and let the reader search for the title of each thread on a branch. When there are
+many, here and elsewhere together, leave out idle ones first.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.
