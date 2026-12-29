@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { Effect, Schema } from 'effect';
 
+import { ReviewError } from '../review.ts';
 import type { Computer } from './link.ts';
 import { userData } from './server.ts';
 
@@ -20,6 +21,11 @@ const longestWait = 1000;
 const query =
   'SELECT environment_id AS id, label AS name, urls_json AS addresses FROM peer_environment_links ORDER BY label';
 
+const cannotRead = new ReviewError({
+  message:
+    'Lagotto could not find the other computers in T3. Try again, or paste a whole https link.',
+});
+
 const readRows = (path: string) =>
   Effect.try(() => {
     const database = new DatabaseSync(path, { readOnly: true, timeout: longestWait });
@@ -35,7 +41,7 @@ const readRows = (path: string) =>
  * Finds the computers that T3 on this computer is linked to, at each of their addresses. T3 tells a
  * sign-in that can only read just their names, so this looks in what T3 saves.
  */
-export const findLinked: Effect.Effect<readonly (typeof Computer.Type)[]> = Effect.gen(
+export const findLinked: Effect.Effect<readonly (typeof Computer.Type)[], ReviewError> = Effect.gen(
   function* () {
     const folder = yield* userData;
     const rows = yield* readRows(join(folder, 'statev2.sqlite'));
@@ -49,4 +55,4 @@ export const findLinked: Effect.Effect<readonly (typeof Computer.Type)[]> = Effe
       }),
     );
   },
-).pipe(Effect.orElseSucceed(() => []));
+).pipe(Effect.mapError(() => cannotRead));

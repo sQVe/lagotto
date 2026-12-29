@@ -53,12 +53,18 @@ export const connectingT3Updates = {
     const { state, problem: fileProblem, others = [], work, isFollowing = false } = found;
     const read = { state, fileProblem, others };
     const isRead = Equal.equals(Struct.pick(t3, ['state', 'fileProblem', 'others']), read);
+    // Another field shows then, and a code in it would go to another computer.
+    const isMoved = isSignedIn(t3) !== isSignedIn(read);
+    const code = isMoved ? '' : t3.code;
     const isSame = isRead && t3.follow.isOn === isFollowing && Equal.equals(model.work, work);
 
     // The answer comes every second, and is most often the same.
     const known = isSame
       ? model
-      : withWork(change(model, { ...read, follow: { ...t3.follow, isOn: isFollowing } }), work);
+      : withWork(
+          change(model, { ...read, code, follow: { ...t3.follow, isOn: isFollowing } }),
+          work,
+        );
 
     const next = goToOpened(dropOffer(known, found), found);
 

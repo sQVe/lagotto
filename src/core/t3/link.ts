@@ -102,7 +102,11 @@ export const findComputer = Effect.fn('findComputer')(function* (
 
 /** Finds the computers that a code without an address can be for. */
 export const findCandidates: Effect.Effect<
-  readonly (typeof Computer.Type)[],
+  {
+    readonly answering: readonly (typeof Computer.Type)[];
+    /** The names of those that did not answer. */
+    readonly silent: readonly string[];
+  },
   ReviewError,
   HttpClient.HttpClient
 > = Effect.gen(function* () {
@@ -130,11 +134,8 @@ export const findCandidates: Effect.Effect<
     { concurrency: 'unbounded' },
   );
 
-  if (answering.length === 0) {
-    const names = Array.from(new Set(linked.map(({ name }) => name))).join(' or ');
+  const reached = new Set(answering.map(({ id }) => id));
+  const missed = linked.filter(({ id }) => !reached.has(id));
 
-    return yield* new ReviewError({ message: 'Lagotto could not reach ' + names + '. Try again.' });
-  }
-
-  return answering;
+  return { answering, silent: Array.from(new Set(missed.map(({ name }) => name))) };
 });

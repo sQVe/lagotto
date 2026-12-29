@@ -187,12 +187,19 @@ export const makeT3 = Effect.fn('makeT3')(function* (
 
   /** A code does not say which computer it is for, and the others refuse it. */
   const signInElsewhere = Effect.fnUntraced(function* (code: string) {
-    const candidates = yield* findCandidates;
+    const { answering, silent } = yield* findCandidates;
 
     const tryAt = (computer: typeof Computer.Type) =>
       Effect.map(signIn(computer.origin, code), (token) => ({ computer, token }));
 
-    return yield* Effect.firstSuccessOf(candidates.map(tryAt));
+    const unreached = new ReviewError({
+      message: 'Lagotto could not reach ' + silent.join(' or ') + '. Try again.',
+    });
+
+    // The code can be for one that did not answer.
+    const last = silent.length > 0 ? [Effect.fail(unreached)] : [];
+
+    return yield* Effect.firstSuccessOf([...answering.map(tryAt), ...last]);
   });
 
   const connect = Effect.fnUntraced(function* (code: string, isElsewhere: boolean) {

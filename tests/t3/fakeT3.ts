@@ -40,6 +40,8 @@ export interface FakeT3 {
   readonly tokens: Set<string>;
   /** The codes that the reader made in T3, which each work once. */
   readonly codes: Set<string>;
+  /** The addresses that codes were sent to. */
+  readonly tookAt: (string | undefined)[];
   /** What a sign-in from a code may do, or nothing to give what Lagotto asks for. */
   approves: string | undefined;
   /** Where it runs, with what goes on there. */
@@ -103,6 +105,7 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       origin,
       tokens: new Set(),
       codes: new Set(),
+      tookAt: [],
       approves: undefined,
       computer: { name: 'desktop', projects: [], threads: [] },
       instead: new Map(),
@@ -157,7 +160,11 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       const answers: Record<string, () => HttpServerResponse.HttpServerResponse> = {
         '/.well-known/t3/environment': () =>
           HttpServerResponse.jsonUnsafe({ environmentId: origin, label: t3.computer.name }),
-        '/oauth/token': () => exchangeCode(new URLSearchParams(text)),
+        '/oauth/token': () => {
+          t3.tookAt.push(request.headers['host']);
+
+          return exchangeCode(new URLSearchParams(text));
+        },
         '/api/orchestration/shell': () =>
           answerList(token, request.headers['x-t3-orchestration-protocol']),
       };

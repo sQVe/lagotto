@@ -56,6 +56,20 @@ it.effect('connects with a code from T3, and disconnects', () =>
   }),
 );
 
+it.effect('forgets a code when the field for another computer takes its place', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('on');
+
+    scene.type(
+      HtmlLocator.role('textbox', { name: 'Link or code from T3 on another computer' }),
+      code,
+    );
+
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'ended', work: [] }));
+    scene.expect(field).toHaveValue('');
+  }),
+);
+
 it.effect('says what went wrong, and lets the reader try again', () =>
   Effect.gen(function* () {
     const scene = yield* openPage('ended');

@@ -51,6 +51,7 @@ it.live('takes a link of this computer over the network, and sends its code only
 
     server.codes.add(code);
     expect(yield* t3.connect(network + '/pair#token=' + code, false)).toBe(true);
+    expect(server.tookAt).toEqual([new URL(server.origin).host]);
     expect(yield* t3.find).toMatchObject({ state: 'on', others: [] });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -90,6 +91,10 @@ it.live('finds the linked computer that a code is for', () =>
     expect((yield* t3.find).others).toEqual([{ name: 'vps', state: 'on' }]);
 
     expect((yield* Effect.flip(t3.connect('OTHER', true))).message).toContain('did not take');
+
+    // The code can be for the one that does not answer.
+    desk.instead.set('/.well-known/t3/environment', HttpServerResponse.empty({ status: 503 }));
+    expect((yield* Effect.flip(t3.connect('OTHER', true))).message).toContain('not reach desk');
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -99,7 +104,7 @@ it.live('never tries a code for another computer on this one', () =>
 
     server.codes.add(code);
 
-    expect((yield* Effect.flip(t3.connect(code, true))).message).toContain('Link that computer');
+    expect((yield* Effect.flip(t3.connect(code, true))).message).toContain('could not find');
     expect(server.codes).toContain(code);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
