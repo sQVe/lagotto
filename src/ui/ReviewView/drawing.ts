@@ -9,7 +9,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import { workOn } from '../branchWork/branchWork.ts';
+import { stateOn, workOn } from '../branchWork/branchWork.ts';
 import { baseName, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
@@ -411,9 +411,27 @@ export const drawOpening = (
     );
 };
 
-/** What the review is compared with. */
-export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+/** Says what T3 does on the branch. */
+const drawWork = (h: H, { review, work }: Pick<Ready, 'review' | 'work'>) => {
+  const { repository, folder, branch: name } = review;
+  const place = { repository, folder, name };
+  const away = elsewhereOf({ review, work });
+  // The tooltip names the computer, because the base needs the room.
+  const going = away === undefined ? workOn(work, place) : stateOn(work, place);
+
+  const note =
+    away === undefined
+      ? undefined
+      : 'Only pushed work shows here. Work on ' + away.computer + ' comes once it is pushed.';
+
+  return going === undefined ? null : drawStatus(h, { ...going, about: note });
+};
+
+/** What the review is compared with, and what T3 does on the branch. */
+export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+  const { newer, review } = model;
   const line = h.p.class('baseLine');
+  const going = drawWork(h, model);
 
   if (newer?.branch !== undefined) {
     const elsewhere = h.span
@@ -422,7 +440,7 @@ export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphEle
       .attrs(tip(newer.branch, 'Checked out now'))
       .children('now on ' + newer.branch);
 
-    return line.children(elsewhere);
+    return line.children(elsewhere, going);
   }
 
   const against = 'against ' + review.base;
@@ -438,29 +456,7 @@ export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphEle
     .attrs(tip(baseName, note?.text ?? review.base))
     .children(h.span.class('baseName').children(against), icon);
 
-  return line.children(pick);
-};
-
-/** Says what T3 does on the branch. */
-export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
-  const { repository, folder, branch: name } = review;
-  const going = workOn(work, { repository, folder, name });
-
-  if (going === undefined) {
-    return null;
-  }
-
-  const away = elsewhereOf({ review, work });
-
-  const note =
-    away === undefined
-      ? null
-      : h.p
-          .class('pushedOnly')
-          .attrs(tip('Work on ' + away.computer + ' shows here once it is pushed.'))
-          .children('Shows pushed work only');
-
-  return h.div.class('goingOn').children(drawStatus(h, going), note);
+  return line.children(pick, going);
 };
 
 /** Fills the place of the diff in a review without files. */

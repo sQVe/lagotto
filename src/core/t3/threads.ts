@@ -18,7 +18,15 @@ interface Place {
 /** What T3 does in one thread, and where. */
 export interface Thread {
   readonly state: WorkState;
+  readonly title: string;
   readonly place: Place;
+}
+
+/** What goes on in T3. The thread whose state changed last comes first. */
+interface Followed {
+  readonly threads: readonly Thread[];
+  /** The other computers that answer, by name. */
+  readonly computers: readonly string[];
 }
 
 /** One that is linked in T3. */
@@ -31,7 +39,8 @@ interface Computer {
 interface Known {
   readonly computer: Computer | undefined;
   threads: readonly (typeof Listed.Type)[];
-  readonly places: Map<string, Place>;
+  /** Where each thread works, and when it got its state, in milliseconds by the clock there. */
+  readonly places: Map<string, { readonly place: Place; readonly since: number }>;
   /** The new threads, and those that changed status. One can go to another branch as it works. */
   readonly unread: Set<string>;
   /** When the last look began, and when the last one that worked did, in milliseconds. */
@@ -62,6 +71,8 @@ const Projects = Schema.Struct({ projects: Schema.Array(Project), nextCursor });
 
 const Listed = Schema.Struct({
   threadId: Schema.String,
+  title: Schema.String,
+  updatedAt: Schema.String,
   projectId: Schema.String,
   status: Schema.String,
   waitingForInput: Schema.optional(Schema.NullOr(Schema.Boolean)),
@@ -90,11 +101,7 @@ const longestWait = '1 second';
 const working = new Set(['preparing', 'queued', 'starting', 'running', 'waiting']);
 
 const stateOf = ({ status, waitingForInput }: typeof Listed.Type): WorkState => {
-  if (waitingForInput === true || status === 'failed') {
-    return 'asks';
-  }
-
-  return working.has(status) ? 'works' : 'idle';
+  return working.has(status) && waitingForInput !== true ? 'works' : 'idle';
 };
 
 /** Another agent waits for the answer of such a thread. Reading it would tell T3 that it arrived. */
@@ -142,11 +149,11 @@ const inEnvironment = (computer: Computer | undefined) =>
   computer === undefined ? {} : { environmentId: computer.id };
 
 /** Lists the threads of a computer, and where they work. */
-const threadsOf = ({ threads, places }: Known): readonly Thread[] =>
+const threadsOf = ({ threads, places }: Known) =>
   threads.flatMap((thread) => {
-    const place = places.get(thread.threadId);
+    const found = places.get(thread.threadId);
 
-    return place ? [{ state: stateOf(thread), place }] : [];
+    return found ? [{ state: stateOf(thread), title: thread.title, ...found }] : [];
   });
 
 /**
@@ -157,7 +164,7 @@ export const followThreads = (
   ask: Ask,
   /** How long to wait between two looks at a computer, in milliseconds. */
   pause: number,
-): Effect.Effect<readonly Thread[], Failure, FileSystem.FileSystem> => {
+): Effect.Effect<Followed, Failure, FileSystem.FileSystem> => {
   const here = nothingKnown();
   let others: readonly Known[] = [];
   let linked = -Infinity;
@@ -217,7 +224,8 @@ export const followThreads = (
       const found = yield* Effect.option(findPlace(thread, projects.get(projectId), computer));
 
       if (Option.isSome(found)) {
-        places.set(threadId, found.value);
+        // It changes all the time while an agent works, and must not move the thread then.
+        places.set(threadId, { place: found.value, since: Date.parse(thread.updatedAt) });
       } else {
         // It can be deleted since the list was made. If not, the next look tries again.
         unread.add(threadId);
@@ -349,6 +357,11 @@ export const followThreads = (
     const now = yield* Clock.currentTimeMillis;
     const answering = others.filter(({ found }) => now - found < longestSilence);
 
-    return [here, ...answering].flatMap(threadsOf);
+    return {
+      threads: [here, ...answering]
+        .flatMap(threadsOf)
+        .toSorted((one, other) => other.since - one.since),
+      computers: answering.flatMap(({ computer }) => computer?.name ?? []),
+    };
   });
 };

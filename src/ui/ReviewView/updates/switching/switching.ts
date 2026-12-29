@@ -12,6 +12,7 @@ import { goTo } from './goTo.ts';
 const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
   projects: projectsOf(model.repositories),
+  work: model.work,
 });
 
 /** Lists the branches of every project, those of the one on screen first. */
@@ -38,6 +39,14 @@ const waitForBefore = (model: Ready) => {
   return isMissing && isReady({ ...switcher, ...place, gaveUp: true })
     ? [WaitForProject.make({ opening: switcher.opening })]
     : [];
+};
+
+/** Goes on with the work in T3. A list that shows never goes back to waiting for a project. */
+export const withWork = (model: Ready, work: Ready['work']): Ready => {
+  const { switcher } = model;
+  const isShowing = switcher.open && isReady({ ...switcher, ...placeOf(model) });
+
+  return { ...model, work, switcher: { ...switcher, gaveUp: isShowing || switcher.gaveUp } };
 };
 
 /** Counts one branch at a time, so that the computer stays free for the reader. */

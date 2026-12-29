@@ -75,7 +75,9 @@ it.effect('says what went wrong, and lets the reader try again', () =>
 
 it.effect('says beside the branch what T3 does on it, for as long as it is connected', () =>
   Effect.gen(function* () {
-    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+    const scene = yield* openPage('on', [
+      { title: 'Topic', state: 'works', folder: '/work/topic' },
+    ]);
 
     scene.expect(Locator.text('Working')).toExist();
     scene.click(buttonOf('Disconnect'));
@@ -87,7 +89,9 @@ it.effect('says beside the branch what T3 does on it, for as long as it is conne
 
 it.effect('shows no old states when T3 could not be told about a disconnect', () =>
   Effect.gen(function* () {
-    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+    const scene = yield* openPage('on', [
+      { title: 'Topic', state: 'works', folder: '/work/topic' },
+    ]);
 
     scene.click(buttonOf('Disconnect'));
     scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ problem: 'T3 still knows Lagotto.' }));
@@ -105,5 +109,22 @@ it.effect('forgets a problem with the saved sign-in once it is gone', () =>
     scene.expect(Locator.text(problem)).toExist();
     scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'on', work: [] }));
     scene.expect(Locator.text(problem)).toBeAbsent();
+  }),
+);
+
+it.effect('names the other computers that T3 tells about', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('on');
+    const computers = ['laptop', 'server'];
+
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'on', work: [], computers }));
+
+    expect(
+      scene.get(
+        Locator.text(
+          'Connected. Lagotto can read your threads, and cannot change them. Also shows laptop, server.',
+        ),
+      ),
+    ).toBeDefined();
   }),
 );

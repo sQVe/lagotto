@@ -21,16 +21,6 @@
   &[data-kind='busy']::before {
     background: var(--color-control-icon);
   }
-
-  &[data-kind='urgent'] {
-    color: var(--color-text);
-    font-weight: 500;
-  }
-
-  &[data-kind='urgent']::before {
-    border-color: var(--color-attention);
-    background: var(--color-attention);
-  }
 }
 
 .statusText {

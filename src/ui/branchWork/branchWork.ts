@@ -8,20 +8,21 @@ interface Branch {
   readonly name: string | undefined;
 }
 
-/** The first one that applies counts when several threads work on a branch. */
-const order: readonly WorkState[] = ['asks', 'works', 'idle'];
-
-export const urgentFirst = (work: readonly Work[]): readonly Work[] =>
-  work.toSorted((one, other) => order.indexOf(one.state) - order.indexOf(other.state));
+/** One that works says more than the others on the same branch. */
+export const workingFirst = (work: readonly Work[]): readonly Work[] =>
+  work.toSorted((one, other) => Number(other.state === 'works') - Number(one.state === 'works'));
 
 const looks: Record<WorkState, Status> = {
-  asks: { kind: 'urgent', says: 'Needs you' },
   works: { kind: 'busy', says: 'Working' },
   idle: { kind: 'done', says: 'Idle' },
 };
 
-const threadsOn = (work: readonly Work[], { repository, folder, name }: Branch) =>
-  urgentFirst(work).filter(({ folder: place, elsewhere }) =>
+/** The threads on a branch, here or on another computer. */
+export const threadsOn = (
+  work: readonly Work[],
+  { repository, folder, name }: Branch,
+): readonly Work[] =>
+  work.filter(({ folder: place, elsewhere }) =>
     elsewhere === undefined
       ? place === folder
       : elsewhere.repository === repository && elsewhere.branch === name,
@@ -29,16 +30,23 @@ const threadsOn = (work: readonly Work[], { repository, folder, name }: Branch) 
 
 /** Where else a branch is worked on, when nobody works on it here. */
 export const awayOn = (work: readonly Work[], branch: Branch): Work['elsewhere'] => {
-  const threads = threadsOn(work, branch);
+  const threads = workingFirst(threadsOn(work, branch));
 
   return threads.every(({ elsewhere }) => elsewhere !== undefined)
     ? threads[0]?.elsewhere
     : undefined;
 };
 
-/** What T3 does on a branch, or nothing when it has no thread there. */
+/** What T3 does on a branch, without where. */
+export const stateOn = (work: readonly Work[], branch: Branch): Status | undefined => {
+  const [first] = workingFirst(threadsOn(work, branch));
+
+  return first && looks[first.state];
+};
+
+/** What T3 does on a branch and on which other computer, or nothing when it has no thread there. */
 export const workOn = (work: readonly Work[], branch: Branch): Status | undefined => {
-  const [first] = threadsOn(work, branch);
+  const [first] = workingFirst(threadsOn(work, branch));
 
   if (first === undefined) {
     return undefined;

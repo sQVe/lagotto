@@ -20,6 +20,8 @@ interface FoundThreads {
   /** Why the saved sign-in does not count. */
   readonly problem?: string;
   readonly threads: readonly Thread[];
+  /** The other computers that T3 tells about, by name. */
+  readonly computers?: readonly string[];
 }
 
 interface Options {
@@ -105,7 +107,7 @@ export const makeT3 = Effect.fn('makeT3')(function* (
 
   const look = Effect.fnUntraced(function* (
     token: string | undefined,
-  ): Effect.fn.Return<Pick<FoundThreads, 'state' | 'threads'>, never, Services> {
+  ): Effect.fn.Return<Omit<FoundThreads, 'problem'>, never, Services> {
     const server = yield* findServer;
 
     if (token === undefined) {
@@ -121,7 +123,7 @@ export const makeT3 = Effect.fn('makeT3')(function* (
       // T3 forgets its connections when it starts again.
       Effect.retry({ while: (error) => Predicate.isTagged(error, 'T3Unreachable'), times: 1 }),
       Effect.match({
-        onSuccess: (threads) => ({ state: 'on' as const, threads }),
+        onSuccess: (found) => ({ state: 'on' as const, ...found }),
         onFailure: (error) => ({
           state: Predicate.isTagged(error, 'SignInEnded')
             ? ('ended' as const)

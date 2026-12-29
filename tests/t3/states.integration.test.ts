@@ -38,8 +38,8 @@ const start = Effect.gen(function* () {
 });
 
 it.live.each([
-  ['asks', { status: 'running', waitingForInput: true }],
-  ['asks', { status: 'failed' }],
+  ['idle', { status: 'running', waitingForInput: true }],
+  ['idle', { status: 'failed' }],
   ['works', { status: 'preparing' }],
   ['works', { status: 'queued' }],
   ['works', { status: 'starting' }],
@@ -53,8 +53,13 @@ it.live.each([
     const { server, find, here, repository } = yield* start;
 
     server.computers = [here([thread])];
+
     // Without a worktree of its own, it works in the folder of the project.
-    expect(yield* find).toEqual({ state: 'on', work: [{ state, folder: repository }] });
+    expect(yield* find).toEqual({
+      state: 'on',
+      computers: [],
+      work: [{ state, title: 'Topic', folder: repository }],
+    });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -86,7 +91,13 @@ it.live('reads a thread again only once its status changes', () =>
     expect(server.read.toSorted()).toEqual(['here-0', 'here-1', 'here-2']);
 
     server.computers = [here([{ folder: '/work/new' }, {}, {}])];
-    expect((yield* find).work[0]).toEqual({ state: 'idle', folder: '/work/new' });
+
+    expect((yield* find).work[0]).toEqual({
+      state: 'idle',
+      title: 'Topic',
+      folder: '/work/new',
+    });
+
     expect(server.read.slice(3)).toEqual(['here-0']);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -113,10 +124,15 @@ it.live('finds the same repository on another computer, and does without one tha
 
     server.computers = [here([{}]), laptop, { ...laptop, name: 'gone', isAway: true }];
 
-    expect((yield* find).work).toEqual([
-      { state: 'idle', folder: repository },
+    const { work, computers } = yield* find;
+
+    expect(computers).toEqual(['laptop']);
+
+    expect(work).toEqual([
+      { state: 'idle', title: 'Topic', folder: repository },
       {
         state: 'works',
+        title: 'Topic',
         elsewhere: {
           computer: 'laptop',
           repository: git,
@@ -125,6 +141,34 @@ it.live('finds the same repository on another computer, and does without one tha
         },
       },
     ]);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+const at = (minute: number) => ({ updatedAt: '2026-01-01T00:0' + minute + ':00.000Z' });
+
+it.live('starts with the thread whose state changed last, on any computer', () =>
+  Effect.gen(function* () {
+    const { server, find, here } = yield* start;
+
+    const show = (first: Partial<FakeThread>) => {
+      server.computers = [
+        here([
+          { title: 'one', status: 'running', ...first },
+          { title: 'three', ...at(3) },
+        ]),
+        { ...here([{ title: 'two', ...at(2) }]), name: 'laptop' },
+      ];
+    };
+
+    const titles = Effect.map(find, ({ work }) => work.map(({ title }) => title));
+
+    show(at(1));
+    expect(yield* titles).toEqual(['three', 'two', 'one']);
+    // An agent that goes on working changes its thread all the time.
+    show(at(4));
+    expect(yield* titles).toEqual(['three', 'two', 'one']);
+    show({ ...at(5), status: 'completed' });
+    expect(yield* titles).toEqual(['one', 'three', 'two']);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

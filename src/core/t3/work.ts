@@ -8,8 +8,8 @@ export const T3State = Schema.Literals(['missing', 'off', 'stopped', 'on', 'ende
 
 export type T3State = typeof T3State.Type;
 
-/** What T3 does on a branch: it needs the reader, works, or is done. */
-export const WorkState = Schema.Literals(['asks', 'works', 'idle']);
+/** Whether an agent works on a branch. One that waits for the reader does not. */
+export const WorkState = Schema.Literals(['works', 'idle']);
 
 export type WorkState = typeof WorkState.Type;
 
@@ -30,6 +30,7 @@ export type AwayBranch = typeof AwayBranch.Type;
 /** A thread of T3, by the worktree here or by the branch on another computer. */
 export const Work = Schema.Struct({
   state: WorkState,
+  title: Schema.String,
   folder: Schema.optionalKey(Schema.String),
   elsewhere: Schema.optionalKey(Schema.Struct({ computer: Schema.String, ...AwayBranch.fields })),
 });
@@ -40,5 +41,8 @@ export const FoundT3 = Schema.Struct({
   state: T3State,
   /** Why the saved connection does not count. */
   problem: Schema.optionalKey(Schema.String),
+  /** The other computers that T3 tells about, by name. */
+  computers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The thread whose state changed last comes first. */
   work: Schema.Array(Work),
 });

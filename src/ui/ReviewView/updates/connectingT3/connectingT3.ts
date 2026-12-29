@@ -1,10 +1,11 @@
-import { Effect, Equal, Option, Schedule, Stream } from 'effect';
+import { Effect, Equal, Option, Schedule, Stream, Struct } from 'effect';
 import { Subscription } from 'effect/ui';
 
 import type { Connections } from '../../../reload/connections.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready, ReviewMessage } from '../../definition.ts';
+import { withWork } from '../switching/switching.ts';
 import { ConnectT3, DisconnectT3, findT3 } from './hostT3.ts';
 
 const change = (model: Ready, changes: Partial<Ready['t3']>): Ready => ({
@@ -39,18 +40,18 @@ export const followingT3 = (
 
 /** Connects Lagotto to T3 in Settings. */
 export const connectingT3Updates = {
-  FoundT3: ReviewDefinition.update('FoundT3', ({ model }, { state, problem, work }) => {
+  FoundT3: ReviewDefinition.update('FoundT3', ({ model }, found) => {
     if (model.state !== 'ready') {
       return model;
     }
 
     const { t3 } = model;
-    const isSame = t3.state === state && t3.fileProblem === problem;
+    const { state, problem: fileProblem, computers = [], work } = found;
+    const read = { state, fileProblem, computers };
+    const isSame = Equal.equals(Struct.pick(t3, ['state', 'fileProblem', 'computers']), read);
 
     // The answer comes every second, and is most often the same.
-    return isSame && Equal.equals(model.work, work)
-      ? model
-      : { ...change(model, { state, fileProblem: problem }), work };
+    return isSame && Equal.equals(model.work, work) ? model : withWork(change(model, read), work);
   }),
   TypedT3Code: ReviewDefinition.update('TypedT3Code', ({ model }, { code }) =>
     model.state === 'ready' ? change(model, { code }) : model,

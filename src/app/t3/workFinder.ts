@@ -65,21 +65,27 @@ export const workFinder = (
       { concurrency: 'unbounded' },
     );
 
-    const work = threads.flatMap(({ state, place: { folder, elsewhere } }): readonly Work[] => {
-      if (folder !== undefined) {
-        return [{ state, folder }];
-      }
+    const work = threads.flatMap(
+      ({ state, title, place: { folder, elsewhere } }): readonly Work[] => {
+        if (folder !== undefined) {
+          return [{ state, title, folder }];
+        }
 
-      if (elsewhere === undefined) {
-        return [];
-      }
+        if (elsewhere === undefined) {
+          return [];
+        }
 
-      const { computer, branch, remote } = elsewhere;
+        const { computer, branch, remote } = elsewhere;
 
-      return known
-        .filter(({ remotes }) => remotes.includes(remote))
-        .map(({ repository }) => ({ state, elsewhere: { computer, branch, repository, remote } }));
-    });
+        return known
+          .filter(({ remotes }) => remotes.includes(remote))
+          .map(({ repository }) => ({
+            state,
+            title,
+            elsewhere: { computer, branch, repository, remote },
+          }));
+      },
+    );
 
     return { ...found, work };
   });
