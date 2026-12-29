@@ -508,7 +508,10 @@ export const ReviewMessage = UiSchema.TaggedEnum({
 });
 
 const ReviewModel = Schema.Union([
-  Schema.Struct({ state: Schema.Literal('loading') }),
+  Schema.Struct({
+    state: Schema.Literal('loading'),
+    opensNext: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({
     state: Schema.Literal('empty'),
     ...OpenedLast.fields,

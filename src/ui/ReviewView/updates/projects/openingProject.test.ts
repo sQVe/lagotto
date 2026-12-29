@@ -45,6 +45,22 @@ it.effect('opens the folder that the reader picks, or stays when they pick none'
   }),
 );
 
+it.effect('opens a folder that came while the review loaded, the last one only', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story
+      .keepPending(ReadReview)
+      .send(ReviewMessage.DroppedProject({ folder: '/work/notes' }))
+      .send(ReviewMessage.DroppedProject({ folder }))
+      .resolve(ReadReview, loaded)
+      .expectExact(FindProject.make({ dropped: folder }))
+      .resolve(FindProject, ReviewMessage.FailedProject({ message: 'Gone' }));
+
+    expect(story.model).toMatchObject({ state: 'ready', loadProblem: 'Gone' });
+  }),
+);
+
 it.effect('says why a dropped folder does not open, and keeps the review', () =>
   Effect.gen(function* () {
     const story = yield* start;

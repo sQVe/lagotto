@@ -148,7 +148,7 @@ export const pageCloses = 'lagotto:pageCloses';
 const requestProject = ({ picksFolders }: { readonly picksFolders?: boolean }) =>
   picksFolders === true ? ReviewMessage.RequestedProject() : undefined;
 
-/** Says which folder the reader dropped on the window. */
+/** Says which folder to open. The page took it once it prevents what comes by default. */
 export const dropsFolder = 'lagotto:dropsFolder';
 
 /** The letters of a project’s name that always show beside a long branch. */
@@ -623,14 +623,17 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ...hotkey(reloadKey, ReviewMessage.RequestedLoad(), { whileModal: true }),
     ];
 
-    const drops = HtmlSubscription.onCustomEvent(dropsFolder, ({ detail }) =>
-      Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
+    const drops = HtmlSubscription.onCustomEvent(
+      dropsFolder,
+      ({ detail }) =>
+        Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
+      { preventDefault: true },
     );
 
     if (model.state !== 'ready') {
       return model.state === 'empty'
         ? [HtmlSubscription.shortcuts(load, { preventDefault: true }), drops]
-        : [];
+        : [drops];
     }
 
     const { open } = model.settings;

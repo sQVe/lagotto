@@ -16,7 +16,7 @@ import type { DrawnLayout } from '../ViewMenu.ts';
 import { EnterStart } from './browser.ts';
 import { ReviewDefinition } from './definition.ts';
 import type { Ready, PresentedReview, ReviewMessage } from './definition.ts';
-import { ReadReview } from './host.ts';
+import { FindProject, ReadReview } from './host.ts';
 
 type Diff = (typeof PresentedReview.Type)['files'][number];
 
@@ -335,15 +335,19 @@ export const openReview = ({
   return { ...withLeft(opened), selected: first, target: first, wentTo };
 };
 
+/** Opens the folder that came while the review loaded. */
+const openNext = (model: { readonly state: string; readonly opensNext?: string }) =>
+  model.opensNext === undefined ? [] : [FindProject.make({ dropped: model.opensNext })];
+
 /** Opens the review once the host has read it. */
 export const openingUpdates = {
   LoadedReview: ReviewDefinition.update('LoadedReview', (context, { _tag, ...loaded }) =>
-    context.set(openReview(loaded)),
+    context.set(openReview(loaded)).run(...openNext(context.model)),
   ),
   FoundNothing: ReviewDefinition.update('FoundNothing', (context, { reviews, now, problem }) =>
     context
       .set({ state: 'empty', reviews, now, problem, removed: undefined })
-      .run(EnterStart.make({})),
+      .run(EnterStart.make({}), ...openNext(context.model)),
   ),
   PickedOpened: ReviewDefinition.update('PickedOpened', (context, { folder }) =>
     context.model.state === 'empty'

@@ -22,7 +22,9 @@ export const openingProjectUpdates = {
       .run(FadeSwitcher.make({}), FindProject.make({}));
   }),
   DroppedProject: ReviewDefinition.update('DroppedProject', (context, { folder }) =>
-    context.set(context.model).run(FindProject.make({ dropped: folder })),
+    context.model.state === 'loading'
+      ? context.set({ state: 'loading', opensNext: folder })
+      : context.set(context.model).run(FindProject.make({ dropped: folder })),
   ),
   FoundProject: ReviewDefinition.update('FoundProject', (context, { folder }) => {
     const { model } = context;

@@ -31,6 +31,18 @@ from a build that it makes once for each commit. It takes `--repo` too, and shar
 window state with `pnpm dev:desktop`, so only one of them runs in a checkout. `pnpm build` makes the
 build without starting the app, and only while neither of them runs.
 
+Run `pnpm start --open <folder>` to show a folder in the Lagotto that is open, or in a new one. To
+open the worktree of a T3 thread, add an action to its project in T3 with this command, where
+`<lagotto>` is the checkout that you run Lagotto from:
+
+```sh
+pnpm --dir <lagotto> start --open "$PWD"
+```
+
+T3 runs an action on the computer of the thread, so this works for threads on the computer that
+shows Lagotto. Use Ctrl+O in Lagotto for the others. What a Lagotto started this way prints is in
+`.lagotto-dev/open.log`.
+
 Both commands open the review that you were in last. Pass `--repo <path>`, or `--repo .` for the
 current worktree, to review a checkout and leave alone where you were in your own reviews. Do so for
 every check of a change. Only the desktop app can open a project by itself. Lagotto compares the

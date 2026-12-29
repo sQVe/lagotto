@@ -2,7 +2,7 @@ import { dirname, resolve } from 'node:path';
 
 import { NodeServices } from '@effect/platform-node';
 import { expect, it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Schedule } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { runGit } from '../tests/runGit.ts';
@@ -12,6 +12,31 @@ import.meta.glob(['./start.ts', './build.ts']);
 
 const appThatSays = (word: string) =>
   "import { appendFileSync } from 'node:fs';\n\nappendFileSync('ran', '" + word + "');\n";
+
+/** Takes folders as the window does, but later than two clicks come, until a test ends it. */
+const appThatTakes = [
+  "import { appendFileSync, existsSync } from 'node:fs';",
+  "import { takeFolder } from '" + resolve('src/app/desktop/sentFolder.ts') + "';",
+  `
+appendFileSync('ran', 'started;');
+
+const take = () => {
+  const folder = takeFolder('.lagotto-dev');
+
+  if (folder !== undefined) {
+    appendFileSync('ran', folder + ';');
+  }
+
+  if (existsSync('.lagotto-dev/end')) {
+    process.exit(0);
+  }
+};
+
+setTimeout(() => setInterval(take, 20), 500);
+// It ends by itself if a test forgets it.
+setTimeout(() => process.exit(1), 30_000);
+`,
+].join('\n');
 
 /** A small app in a repository, with Node in place of Electron. */
 const makeApp = Effect.gen(function* () {
@@ -39,15 +64,19 @@ const makeApp = Effect.gen(function* () {
   const tools = [folder, dirname(process.execPath), process.env.PATH ?? ''];
 
   const run = Effect.fnUntraced(
-    function* (script: string) {
-      const runner = yield* ChildProcess.make(process.execPath, [resolve('scripts', script)], {
-        cwd: folder,
-        extendEnv: true,
-        env: { PATH: tools.join(':') },
-        stdout: 'ignore',
-        stderr: 'ignore',
-        forceKillAfter: '1 second',
-      });
+    function* (script: string, args: readonly string[] = []) {
+      const runner = yield* ChildProcess.make(
+        process.execPath,
+        [resolve('scripts', script), ...args],
+        {
+          cwd: folder,
+          extendEnv: true,
+          env: { PATH: tools.join(':') },
+          stdout: 'ignore',
+          stderr: 'ignore',
+          forceKillAfter: '1 second',
+        },
+      );
 
       return Number(yield* runner.exitCode);
     },
@@ -134,6 +163,63 @@ it.live(
       expect(yield* start).not.toBe(0);
       expect(yield* start).not.toBe(0);
       expect(yield* ran).toBe('A');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  60_000,
+);
+
+/** Ends the app that a test left running. */
+const endApp = Effect.fn('endApp')(function* ({
+  files,
+  folder,
+  write,
+}: Effect.Success<typeof makeApp>) {
+  yield* write('.lagotto-dev/end', '');
+
+  yield* files
+    .exists(folder + '/.lagotto-dev/desktop.lock')
+    .pipe(
+      Effect.repeat({ while: (held) => held, schedule: Schedule.spaced('50 millis') }),
+      Effect.timeout('20 seconds'),
+    );
+}, Effect.orDie);
+
+it.live(
+  'starts one window for folders that come at once, and leaves it open',
+  () =>
+    Effect.gen(function* () {
+      const app = yield* makeApp;
+      const { files, folder, write, run, ran } = app;
+      const words = Effect.map(ran, (text) => text.split(';').slice(0, -1));
+
+      yield* write('src/app/main.ts', appThatTakes);
+      yield* Effect.addFinalizer(() => endApp(app));
+
+      const opened = yield* Effect.forEach(
+        ['/work/shop', '/work/notes'],
+        (place) => run('start.ts', ['--open', place]),
+        { concurrency: 'unbounded' },
+      );
+
+      expect(opened).toEqual([0, 0]);
+      expect(yield* files.exists(folder + '/.lagotto-dev/desktop.lock')).toBe(true);
+      expect(yield* words).toHaveLength(2);
+
+      expect(yield* run('start.ts', ['--open', '/work/last'])).toBe(0);
+      expect((yield* words).toSpliced(1, 1)).toEqual(['started', '/work/last']);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  60_000,
+);
+
+it.live(
+  'says when Lagotto does not start for a folder, and does not keep the folder',
+  () =>
+    Effect.gen(function* () {
+      const { files, folder, write, run } = yield* makeApp;
+
+      yield* write('src/app/main.ts', 'const broken = ;\n');
+
+      expect(yield* run('start.ts', ['--open', '/work/shop'])).not.toBe(0);
+      expect(yield* files.exists(folder + '/.lagotto-dev/open.json')).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   60_000,
 );

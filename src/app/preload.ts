@@ -16,4 +16,5 @@ window.addEventListener('message', (event) => {
 contextBridge.exposeInMainWorld('lagotto', {
   dropFolder: (file: File): Promise<unknown> =>
     ipcRenderer.invoke('dropFolder', webUtils.getPathForFile(file)),
+  nextFolder: (): Promise<unknown> => ipcRenderer.invoke('nextFolder'),
 });
