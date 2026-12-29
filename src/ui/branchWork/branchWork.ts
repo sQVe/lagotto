@@ -17,8 +17,12 @@ const looks: Record<WorkState, Status> = {
   idle: { kind: 'done', says: 'Idle' },
 };
 
-const threadsOn = (work: readonly Work[], { repository, folder, name }: Branch) =>
-  workingFirst(work).filter(({ folder: place, elsewhere }) =>
+/** The threads on a branch, here or on another computer. */
+export const threadsOn = (
+  work: readonly Work[],
+  { repository, folder, name }: Branch,
+): readonly Work[] =>
+  work.filter(({ folder: place, elsewhere }) =>
     elsewhere === undefined
       ? place === folder
       : elsewhere.repository === repository && elsewhere.branch === name,
@@ -26,16 +30,23 @@ const threadsOn = (work: readonly Work[], { repository, folder, name }: Branch) 
 
 /** Where else a branch is worked on, when nobody works on it here. */
 export const awayOn = (work: readonly Work[], branch: Branch): Work['elsewhere'] => {
-  const threads = threadsOn(work, branch);
+  const threads = workingFirst(threadsOn(work, branch));
 
   return threads.every(({ elsewhere }) => elsewhere !== undefined)
     ? threads[0]?.elsewhere
     : undefined;
 };
 
-/** What T3 does on a branch, or nothing when it has no thread there. */
+/** What T3 does on a branch, without where. */
+export const stateOn = (work: readonly Work[], branch: Branch): Status | undefined => {
+  const [first] = workingFirst(threadsOn(work, branch));
+
+  return first && looks[first.state];
+};
+
+/** What T3 does on a branch and on which other computer, or nothing when it has no thread there. */
 export const workOn = (work: readonly Work[], branch: Branch): Status | undefined => {
-  const [first] = threadsOn(work, branch);
+  const [first] = workingFirst(threadsOn(work, branch));
 
   if (first === undefined) {
     return undefined;

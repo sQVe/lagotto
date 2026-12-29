@@ -18,6 +18,9 @@ interface Place {
 /** What T3 does in one thread, and where. */
 interface Thread {
   readonly state: WorkState;
+  readonly title: string;
+  /** When the reader opened it last, by the clock there. Zero stands for never. */
+  readonly openedAt: number;
   readonly place: Place;
 }
 
@@ -53,6 +56,7 @@ const Listed = Schema.Struct({
   threads: Schema.Array(
     Schema.Struct({
       projectId: Schema.String,
+      title: Schema.String,
       worktreePath: Schema.NullOr(Schema.String),
       branch: Schema.optional(Schema.NullOr(Schema.String)),
       status: Schema.String,
@@ -167,7 +171,12 @@ const readList = Effect.fnUntraced(function* (
     state: 'on',
     threads: all
       .filter(({ thread }) => isOpenWork(thread))
-      .map(({ thread, place }) => ({ state: stateOf(thread), place })),
+      .map(({ thread, place }) => ({
+        state: stateOf(thread),
+        title: thread.title,
+        openedAt: thread.opens?.openedAt ?? 0,
+        place,
+      })),
     ...(opened && { opened }),
   };
 });

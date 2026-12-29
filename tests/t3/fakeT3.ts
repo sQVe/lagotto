@@ -8,6 +8,7 @@ import { NetAddress } from 'effect/net';
 
 export interface FakeThread {
   readonly project: string;
+  readonly title?: string;
   readonly status: string;
   readonly branch: string | null;
   readonly folder?: string;
@@ -58,19 +59,22 @@ const listThreads = ({ projects, threads }: FakeComputer) => ({
     workspaceRoot: folder,
     repositoryIdentity: remote === undefined ? null : { canonicalKey: remote },
   })),
-  threads: threads.map(({ project, status, branch, folder, openedAt, asks, ...others }, index) => ({
-    id: 'thread-' + index,
-    projectId: project,
-    status,
-    branch,
-    worktreePath: folder ?? null,
-    pendingRuntimeRequest: asks === undefined ? null : { blocking: asks === 'waits' },
-    lineage: { parentThreadId: null, relationshipToParent: null, ...others.lineage },
-    delegatedFrom: others.delegatedFrom,
-    settledOverride: others.settled === true ? 'settled' : null,
-    archivedAt: others.archived === true ? '2026-01-01T00:00:00.000Z' : null,
-    opens: openedAt === undefined ? null : { openedAt, score: 1, picks: [] },
-  })),
+  threads: threads.map(
+    ({ project, title = 'Topic', status, branch, folder, openedAt, asks, ...others }, index) => ({
+      id: 'thread-' + index,
+      projectId: project,
+      title,
+      status,
+      branch,
+      worktreePath: folder ?? null,
+      pendingRuntimeRequest: asks === undefined ? null : { blocking: asks === 'waits' },
+      lineage: { parentThreadId: null, relationshipToParent: null, ...others.lineage },
+      delegatedFrom: others.delegatedFrom,
+      settledOverride: others.settled === true ? 'settled' : null,
+      archivedAt: others.archived === true ? '2026-01-01T00:00:00.000Z' : null,
+      opens: openedAt === undefined ? null : { openedAt, score: 1, picks: [] },
+    }),
+  ),
 });
 
 const notFound = HttpServerResponse.empty({ status: 404 });

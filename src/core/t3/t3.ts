@@ -145,7 +145,9 @@ export const makeT3 = Effect.fn('makeT3')(function* (
 
     return {
       state: here.state,
-      threads: all.flatMap(({ threads }) => threads),
+      threads: all
+        .flatMap(({ threads }) => threads)
+        .toSorted((one, other) => other.openedAt - one.openedAt),
       others: added.map(({ name }, index) => ({ name, state: there[index]?.state ?? 'stopped' })),
       isFollowing,
       ...(opened && { opened }),

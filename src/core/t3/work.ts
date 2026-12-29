@@ -31,6 +31,7 @@ export type AwayBranch = typeof AwayBranch.Type;
 /** A thread of T3, by the worktree here or by the branch on another computer. */
 export const Work = Schema.Struct({
   state: WorkState,
+  title: Schema.String,
   folder: Schema.optionalKey(Schema.String),
   elsewhere: Schema.optionalKey(Schema.Struct({ computer: Schema.String, ...AwayBranch.fields })),
 });
@@ -58,6 +59,7 @@ export const FoundT3 = Schema.Struct({
   /** Why the saved connection does not count. */
   problem: Schema.optionalKey(Schema.String),
   others: Schema.optionalKey(Schema.Array(OtherComputer)),
+  /** The thread that the reader opened last comes first. */
   work: Schema.Array(Work),
   /** Whether Lagotto goes along to the thread that is open in T3. */
   isFollowing: Schema.optionalKey(Schema.Boolean),

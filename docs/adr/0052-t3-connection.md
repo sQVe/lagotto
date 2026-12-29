@@ -25,10 +25,14 @@ redirect, which could take them elsewhere.
 Keep the sign-ins in a file of their own that only the reader's account can open. The page never
 gets them. Disconnecting deletes them all.
 
-Show what T3 does under the branch on screen and in the list of branches: it works, or is idle. The
-reader wants no more states than these two, so an agent that waits for them or failed is idle too.
-When several work on a branch, one that works counts. The state never moves a branch in the list or
-reloads a review.
+Show what T3 does beside the base of the branch on screen and in the list of branches: it works, or
+is idle. The reader wants no more states than these two, so an agent that waits for them or failed
+is idle too. When several work on a branch, one that works counts. The state never moves a branch
+that is here in the list, and never reloads a review.
+
+Start the list of branches with those that have a thread in T3, from all projects, because the
+reader goes between these the most. The one whose thread was opened last comes first. Name the
+thread, and let the reader search for its title. When there are many, leave out idle ones first.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.
@@ -37,9 +41,10 @@ Ask every second while the window is visible, and less often when it takes long,
 others nothing by itself. Leave out threads that are settled or archived, which the reader is done
 with, and those that T3 shows inside another one, such as subagents.
 
-List the branches that T3 works on elsewhere and that have no worktree here after the others,
-because the reader wants to review those too. A review needs Git and the files on this computer, so
-it can only show pushed work. Say so under the branch.
+List the branches that T3 works on elsewhere and that have no worktree here after those that do,
+because the reader wants to review those too. Enter must not get one by chance, so the list never
+starts with one while there is another. A review needs Git and the files on this computer, so it can
+only show pushed work. The tooltip of the state says so.
 
 Picking such a branch fetches it and makes a worktree beside the main one. Nothing else makes one.
 Refuse when the branch is not pushed, when its folder is there, or when a branch of that name here

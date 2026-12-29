@@ -62,7 +62,7 @@ const startSettled = Effect.gen(function* () {
       throw new Error('The review is not open.');
     }
 
-    return { ...model.switcher, projects: projectsOf(model.repositories) };
+    return { ...model.switcher, projects: projectsOf(model.repositories), work: [] };
   };
 
   return { story, switcher };

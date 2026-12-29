@@ -15,6 +15,7 @@ import { ReviewViewNoDeps } from '../ReviewView.ts';
 const pushed = { branch: 'topic', remote: 'example.com/acme/shop' };
 
 const workIs = (state: WorkState): Work => ({
+  title: 'Topic',
   state,
   elsewhere: { ...pushed, computer: 'laptop', repository: '/work/.git' },
 });
@@ -121,7 +122,7 @@ it.effect('asks no remote about work on this computer', () =>
 
     story
       .resolve(ReadReview, loaded)
-      .send(found([workIs('idle'), { state: 'idle', folder: '/work/topic' }]))
+      .send(found([workIs('idle'), { title: 'Topic', state: 'idle', folder: '/work/topic' }]))
       .send(ReviewMessage.ClickedLoad())
       .resolve(FocusDiff, ReviewMessage.FocusedDiff())
       .expectExact(ReadAgain.make({ version: 1, folder: '/work/topic' }))
@@ -140,7 +141,7 @@ it.effect('offers nothing from one remote while the work goes on with another', 
       .resolve(ReadReview, loaded)
       .send(found([idle]))
       .send(foundPushed(0, 'c2'))
-      .send(found([{ state: 'works', elsewhere: fork }, idle]))
+      .send(found([{ title: 'Topic', state: 'works', elsewhere: fork }, idle]))
       .send(ReviewMessage.ClickedLoad())
       .resolve(FocusDiff, ReviewMessage.FocusedDiff())
       .expectExact(ReadAgain.make({ version: 1, folder: '/work/topic' }))
@@ -155,7 +156,11 @@ it.effect('names the computer that the work goes on with', () =>
     const work = { ...workIs('works').elsewhere, computer: 'server', repository: '/work/.git' };
 
     scene.subscription(asking(0, 'works'), foundPushed(0, 'c2'));
-    scene.subscription(t3, found([{ state: 'works', elsewhere: { ...pushed, ...work } }]));
+
+    scene.subscription(
+      t3,
+      found([{ title: 'Topic', state: 'works', elsewhere: { ...pushed, ...work } }]),
+    );
 
     scene.expect(button).toHaveAttribute('data-tip-detail', 'New work is pushed from server');
   }),

@@ -14,8 +14,8 @@ const away = {
 };
 
 it('says that somebody works on a branch, also when other threads there are idle', () => {
-  const idle = { state: 'idle', ...here } as const;
-  const works = { state: 'works', elsewhere: away } as const;
+  const idle = { title: 'Topic', state: 'idle', ...here } as const;
+  const works = { title: 'Topic', state: 'works', elsewhere: away } as const;
 
   expect(workOn([idle, works], place)?.says).toBe('Working · laptop');
   expect(workOn([idle], place)?.says).toBe('Idle');
@@ -23,23 +23,23 @@ it('says that somebody works on a branch, also when other threads there are idle
 
 it('says nothing about other branches, folders and repositories', () => {
   const others = [
-    { state: 'works', folder: '/work/other' },
-    { state: 'works', elsewhere: { ...away, branch: 'other' } },
-    { state: 'works', elsewhere: { ...away, repository: '/other/.git' } },
+    { title: 'Topic', state: 'works', folder: '/work/other' },
+    { title: 'Topic', state: 'works', elsewhere: { ...away, branch: 'other' } },
+    { title: 'Topic', state: 'works', elsewhere: { ...away, repository: '/other/.git' } },
   ] as const;
 
   expect(workOn(others, place)).toBeUndefined();
 
   expect(
-    workOn([{ state: 'works', elsewhere: away }], { ...place, name: undefined }),
+    workOn([{ title: 'Topic', state: 'works', elsewhere: away }], { ...place, name: undefined }),
   ).toBeUndefined();
 });
 
 it('names the computer only while nobody works on the branch here', () => {
-  const there = { state: 'works', elsewhere: away } as const;
+  const there = { title: 'Topic', state: 'works', elsewhere: away } as const;
 
   expect(awayOn([there], place)).toEqual(away);
-  expect(awayOn([there, { state: 'idle', ...here }], place)).toBeUndefined();
+  expect(awayOn([there, { title: 'Topic', state: 'idle', ...here }], place)).toBeUndefined();
   expect(awayOn([], place)).toBeUndefined();
 });
 
@@ -47,8 +47,8 @@ it('gets a branch from where the state in the list comes from', () => {
   const fork = { ...away, computer: 'server', remote: 'example.com/fork/shop' };
 
   const work = [
-    { state: 'idle', elsewhere: away },
-    { state: 'works', elsewhere: fork },
+    { title: 'Topic', state: 'idle', elsewhere: away },
+    { title: 'Topic', state: 'works', elsewhere: fork },
   ] as const;
 
   const [found] = awayBranches(work, [{ repository: away.repository, branches: [] }]);

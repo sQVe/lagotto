@@ -75,7 +75,9 @@ it.effect('says what went wrong, and lets the reader try again', () =>
 
 it.effect('says beside the branch what T3 does on it, for as long as it is connected', () =>
   Effect.gen(function* () {
-    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+    const scene = yield* openPage('on', [
+      { title: 'Topic', state: 'works', folder: '/work/topic' },
+    ]);
 
     scene.expect(Locator.text('Working')).toExist();
     scene.click(buttonOf('Disconnect'));
@@ -87,7 +89,9 @@ it.effect('says beside the branch what T3 does on it, for as long as it is conne
 
 it.effect('shows no old states after a disconnect, and says what is left to do', () =>
   Effect.gen(function* () {
-    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+    const scene = yield* openPage('on', [
+      { title: 'Topic', state: 'works', folder: '/work/topic' },
+    ]);
 
     scene.click(buttonOf('Disconnect'));
 

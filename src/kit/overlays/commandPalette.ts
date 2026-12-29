@@ -66,6 +66,8 @@ interface Palette<M> {
   readonly open: boolean;
   /** Keeps the content while the closed dialog fades out. */
   readonly drawn: boolean;
+  /** Starts at the first row again when this changes, even while the content is still drawn. */
+  readonly opening?: number;
   readonly query: string;
   /** What typing found, with the best match first. */
   readonly groups: readonly PaletteGroup<M>[];
@@ -307,7 +309,8 @@ export const commandPalette = <M>(
     return dialogFooter(h, hints);
   };
 
-  const content = palette.drawn ? search() : null;
+  const { opening = 0 } = palette;
+  const content = palette.drawn ? h.div.key(String(opening)).children(search()) : null;
   const hints = palette.drawn ? footer() : null;
 
   const { notice = null, rightClick = null } = palette;

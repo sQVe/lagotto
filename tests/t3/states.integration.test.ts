@@ -74,8 +74,8 @@ it.live('finds a thread without a worktree of its own in the folder of the proje
     server.computer = here([{}, { folder: '/work/topic' }]);
 
     expect(yield* find).toEqual([
-      { state: 'idle', folder: repository },
-      { state: 'idle', folder: '/work/topic' },
+      { state: 'idle', title: 'Topic', folder: repository },
+      { state: 'idle', title: 'Topic', folder: '/work/topic' },
     ]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -119,8 +119,34 @@ it.live('finds the same repository on another computer', () =>
     };
 
     expect(yield* find).toEqual([
-      { state: 'idle', folder: repository },
-      { state: 'works', elsewhere: { computer: 'vps', repository: git, branch: 'topic', remote } },
+      { state: 'idle', title: 'Topic', folder: repository },
+      {
+        state: 'works',
+        title: 'Topic',
+        elsewhere: { computer: 'vps', repository: git, branch: 'topic', remote },
+      },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('lists the thread that was opened last first, on any computer', () =>
+  Effect.gen(function* () {
+    const { server, find, here, connectVps } = yield* start;
+    const other = yield* connectVps;
+
+    server.computer = here([
+      { title: 'never opened' },
+      { title: 'first', openedAt: 1 },
+      { title: 'third', openedAt: 3 },
+    ]);
+
+    other.computer = { ...here([{ title: 'second', openedAt: 2 }]), name: 'vps' };
+
+    expect((yield* find).map(({ title }) => title)).toEqual([
+      'third',
+      'second',
+      'first',
+      'never opened',
     ]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );

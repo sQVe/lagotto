@@ -12,6 +12,7 @@ import { goTo, noteChoice } from './goTo.ts';
 const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
   projects: projectsOf(model.repositories),
+  work: model.work,
 });
 
 /** Lists the branches of every project, those of the one on screen first. */
