@@ -221,7 +221,8 @@ const main = Effect.gen(function* () {
   window.once('close', forgetPage);
 
   yield* Effect.acquireRelease(
-    Effect.sync(() => watch(runFolder, passFolder)),
+    // Without a watch, a folder still arrives when the page asks for the next one.
+    Effect.sync(() => watch(runFolder, passFolder).on('error', () => undefined)),
     (watcher) =>
       Effect.sync(() => {
         watcher.close();

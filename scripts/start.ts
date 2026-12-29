@@ -109,6 +109,11 @@ const main = Effect.gen(function* () {
     return yield* run;
   }
 
+  // A window for one folder leaves alone where the reader was, and one that takes folders does not.
+  if (root !== undefined) {
+    return yield* new RunError({ message: 'Use either --repo or --open.' });
+  }
+
   const taken = yield* handOver(sent).pipe(Effect.timeoutOption('1 minute'));
 
   return yield* Option.isSome(taken)
