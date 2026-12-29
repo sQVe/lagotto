@@ -53,7 +53,9 @@ class FakeElement extends EventTarget {
   }
 
   closest(selector: string) {
-    return selector === '[data-page]' && this.dataset.page !== undefined ? this : null;
+    const isPage = selector === '[data-page]' && this.dataset.page !== undefined;
+
+    return isPage || this.matches(selector) ? this : null;
   }
 
   matches(selector: string) {
@@ -97,24 +99,27 @@ const drawPage = ({ top, unchanged = false, ...sides }: Page, page: number) => {
   const host = new FakeElement();
   const lineType = unchanged ? 'context' : 'change-addition';
 
-  const rowsOf = (count: number) =>
+  const rowsOf = (count: number, part: string) =>
     Array.from({ length: count }, (_, line) => {
       const start = top + line * lineHeight;
 
-      return Object.assign(new FakeElement(), {
+      return Object.assign(new FakeElement(part), {
         area: { top: start, bottom: start + lineHeight },
         dataset: { lineType },
       });
     });
 
-  const rows = { left: rowsOf(sides.left), right: rowsOf(sides.right) };
+  const rows = {
+    left: rowsOf(sides.left, '[data-deletions]'),
+    right: rowsOf(sides.right, '[data-additions]'),
+  };
 
   host.dataset.page = String(page);
   host.area.top = top;
   host.area.bottom = top + Math.max(sides.left, sides.right) * lineHeight;
 
   host.shadowRoot = new FakeShadowRoot(host, (selector) => {
-    if (!selector.includes('[data-line]')) {
+    if (!selector.includes('[data-line]') || selector.startsWith('[data-unified]')) {
       return [];
     }
 

@@ -18,7 +18,7 @@ test.each([
   ['the first new line again when all of them are viewed', '-✓ -✓ +✓ +✓', 2],
   ['the first removed line when nothing was added', '- -', 0],
 ])('starts at %s', (_, text, row) => {
-  expect(firstLeft(linesFrom(text))?.row).toBe(row);
+  expect(firstLeft(linesFrom(text), 'split')?.row).toBe(row);
 });
 
 test.each([
@@ -33,13 +33,22 @@ test.each([
   const lines = linesFrom(text);
   const after = lines[from];
 
-  expect(after && nextLeft(lines, after)?.row).toBe(row);
+  expect(after && nextLeft(lines, after, 'split')?.row).toBe(row);
 });
 
 test('goes on to a page further down, and not back to one above', () => {
   const [line] = linesFrom('+');
   const pages = [0, 100, 200].map((top) => Object.assign({}, line, { top }));
 
-  expect(nextLeft(pages, pages[1]!)?.top).toBe(200);
-  expect(nextLeft(pages, pages[2]!)).toBeUndefined();
+  expect(nextLeft(pages, pages[1]!, 'split')?.top).toBe(200);
+  expect(nextLeft(pages, pages[2]!, 'split')).toBeUndefined();
+});
+
+test('goes down the screen in one column, whichever version a line is of', () => {
+  const lines = linesFrom('-✓ - + -✓ +');
+
+  expect(firstLeft(lines, 'unified')?.row).toBe(1);
+  expect(nextLeft(lines, lines[1]!, 'unified')?.row).toBe(2);
+  expect(nextLeft(lines, lines[2]!, 'unified')?.row).toBe(4);
+  expect(nextLeft(lines, lines[4]!, 'unified')).toBeUndefined();
 });

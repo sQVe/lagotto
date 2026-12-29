@@ -27,6 +27,7 @@ const start = ({
     aside: false,
     mounted: new Map(),
     blocks: () => [block],
+    layout: () => 'split',
     marks: { linesOf: () => Promise.resolve(lines), left: () => 1, isStopViewed: () => viewed },
     selection: { ...settled, selected: () => [] },
     report: {
@@ -198,6 +199,7 @@ const select = ({
     aside,
     mounted: new Map(),
     blocks: () => [block],
+    layout: () => 'split',
     marks: {
       isViewed: () => marked[selectedRow],
       isStopViewed: () => false,

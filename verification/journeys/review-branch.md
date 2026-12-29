@@ -322,8 +322,8 @@ Use a review with several files and comments in more than one of them.
    files. Tab to the files, press Ctrl+L and expect it in the diff. With a file in the area, expect
    a thin outline around it while the focus is there, and none around the diff. Click a file in the
    list, press Ctrl+L and expect the outline again. Click in the code of the area and expect none.
-8. Delete every comment and open the comments with Ctrl+B or their button. Press V and expect
-   nothing. Press J and expect the next change, and the area still open. Press V and expect the file
+8. Delete every comment and open the comments with Ctrl+B or their button. Press M and expect
+   nothing. Press J and expect the next change, and the area still open. Press M and expect the file
    marked. Click in the empty area and press the down arrow. Expect the code to scroll. Do the same
    with Shift+J, Ctrl+D and G G. Write two comments, click below them and press J and K. Expect an
    outline on a comment, and the diff to stay. Reload, press D on a name and J while the area says
@@ -944,16 +944,17 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 5. Click a line number and expect the whole line selected, also a blank one. Click it again and
    expect nothing selected. Select it, then drag from it and expect the lines on the way selected.
    Click another with Shift and expect every line between, also upwards. Drag down the numbers,
-   scroll on and drag further. Copy each and expect only the version whose numbers you clicked.
-   Right-click a selected number and expect the menu of the selection. Click in the code and expect
-   the selection gone. Ctrl+click the edge of a change that is longer than the screen, scroll to its
-   end and expect it selected there too. With nothing selected, press J and then Shift+↓. Expect the
-   first line of that change that is not viewed selected. Press Shift+↓ into the next file and
-   Shift+↑ back past the first line, and expect the line that moves to stay in sight. Press C, close
-   the box and press Space, and expect both to use those lines. Drag up over some lines of code and
-   press Shift+↑. Expect one more line at the top. Ctrl+click the edge of a change side by side,
-   press Shift+↓ and expect the old version still selected. Scroll to where nothing changed, press
-   Escape and Shift+↓, and expect the first line on screen.
+   scroll on and drag further. In Unified, expect the removed and the added lines on the way
+   selected, and only the new lines in a copy of both. Side by side, expect only the version whose
+   numbers you clicked. Right-click a selected number and expect the menu of the selection. Click in
+   the code and expect the selection gone. Ctrl+click the edge of a change that is longer than the
+   screen, scroll to its end and expect it selected there too. With nothing selected, press J and
+   then Shift+↓. Expect the first line of that change that is not viewed selected. Press Shift+↓
+   into the next file and Shift+↑ back past the first line, and expect the line that moves to stay
+   in sight. Press C, close the box and press Space, and expect both to use those lines. Drag up
+   over some lines of code and press Shift+↑. Expect one more line at the top. Ctrl+click the edge
+   of a change side by side, press Shift+↓ and expect the old version still selected. Scroll to
+   where nothing changed, press Escape and Shift+↓, and expect the first line on screen.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
    colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
    change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect
@@ -976,13 +977,15 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    of the change. Do the same with V, Shift+J and J, and with Shift+↓ and J, and expect the same.
    Press J, and expect to go to the next change. Press Shift+V twice, and expect nothing selected.
    Repeat the first steps after a click on a line number and with the keyboard in the file list. In
-   a new file that is longer than the screen, press V and Shift+PageDown. Expect the selection to
-   end at the last line that is all on screen, and nothing to scroll. Press Space, and expect
-   nothing selected and the next line near the top. Press V, skip a line with J, mark the rest of
-   the change and expect the review to go on, with the skipped line as before. Press V on that
-   change and expect the skipped line. Press G and then V, and expect nothing. Turn letters off, and
-   expect the arrows to work the same. With a change of a rendered Markdown file in its frame,
-   expect V to select nothing.
+   Unified, press V at a change and J down to its end. Expect every row on the way, first the
+   removed and then the added ones, and H and L to do nothing. Press Shift+J from a removed line to
+   an added one, and expect both selected. In a new file that is longer than the screen, press V and
+   Shift+PageDown. Expect the selection to end at the last line that is all on screen, and nothing
+   to scroll. Press Space, and expect nothing selected and the next line near the top. Press V, skip
+   a line with J, mark the rest of the change and expect the review to go on, with the skipped line
+   as before. Press V on that change and expect the skipped line. Press G and then V, and expect
+   nothing. Turn letters off, and expect the arrows to work the same. With a change of a rendered
+   Markdown file in its frame, expect V to select nothing.
 8. Scroll until the current change is off screen, still in its file. Press Space and expect either a
    change that is on screen marked, or the review to go to the change without a mark. Select half a
    change by its numbers, scroll it off screen and press Space. Expect it marked, and the review

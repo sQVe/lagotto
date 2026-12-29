@@ -1,13 +1,13 @@
 import { countLines } from '../../../core/lineRanges.ts';
-import type { Spot } from '../layout/place.ts';
+import type { Layout, Spot } from '../layout/place.ts';
 import type { Block } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn, lacksChanges } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
+import type { LineOf } from '../selection/rowRanges.ts';
 import type { Selected, Selection } from '../selection/selection.ts';
-import type { LineOf } from '../selection/stretching.ts';
 import type { Chosen, Marked } from './currentStop.ts';
 import { finishPause } from './finishPause.ts';
 import { nextLeft } from './leftLines.ts';
@@ -33,6 +33,7 @@ interface Context {
   >;
   readonly mounted: MountedBlocks;
   readonly blocks: () => readonly Block[];
+  readonly layout: () => Layout;
   readonly report: {
     /** Lines were marked, or their marks were taken away. */
     readonly lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
@@ -128,6 +129,7 @@ export const pressing = ({
   marks,
   mounted,
   blocks,
+  layout,
   report,
   selection,
   buttons,
@@ -332,7 +334,7 @@ export const pressing = ({
       return isLevel && selected.some((part) => holds(part, line));
     });
 
-    const line = last && nextLeft(lines, last);
+    const line = last && nextLeft(lines, last, layout());
 
     if (line && isSame() && isHere()) {
       const place = marks.changeAt(line);

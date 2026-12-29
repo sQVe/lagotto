@@ -1283,6 +1283,7 @@ public = [
   "src/ui/DiffView/selection/painted.ts",
   "src/ui/DiffView/selection/passage.ts",
   "src/ui/DiffView/selection/picks.ts",
+  "src/ui/DiffView/selection/rowRanges.ts",
   "src/ui/DiffView/selection/stretching.ts",
 ]
 imports = [
