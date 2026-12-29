@@ -22,7 +22,7 @@ it.live.each([
 
       server.codes.add(code);
       expect(yield* t3.find).toMatchObject({ state: 'off', others: [] });
-      expect(yield* t3.connect(pasted)).toBe(true);
+      expect(yield* t3.connect(pasted, false)).toBe(true);
       expect(yield* t3.find).toMatchObject({ state: 'on' });
       expect(yield* (yield* make).find).toMatchObject({ state: 'on' });
 
@@ -38,7 +38,19 @@ it.live('takes a link of this computer by another address as one of this compute
     const elsewhere = server.origin.replace('127.0.0.1', 'localhost');
 
     server.codes.add(code);
-    expect(yield* t3.connect(elsewhere + '/pair#token=' + code)).toBe(true);
+    expect(yield* t3.connect(elsewhere + '/pair#token=' + code, false)).toBe(true);
+    expect(yield* t3.find).toMatchObject({ state: 'on', others: [] });
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('takes a link of this computer over the network, and sends its code only here', () =>
+  Effect.gen(function* () {
+    const { t3, server } = yield* startLagotto;
+    // It leads here, but is none of the addresses that always do.
+    const network = server.origin.replace('127.0.0.1', '[::ffff:127.0.0.1]');
+
+    server.codes.add(code);
+    expect(yield* t3.connect(network + '/pair#token=' + code, false)).toBe(true);
     expect(yield* t3.find).toMatchObject({ state: 'on', others: [] });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -62,6 +74,52 @@ it.live('connects to another computer, also when T3 is not connected on this one
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
+it.live('finds the linked computer that a code is for', () =>
+  Effect.gen(function* () {
+    const { t3, server, connect } = yield* startLagotto;
+    const [vps, desk] = [yield* startT3, yield* startT3];
+
+    vps.computer = { ...vps.computer, name: 'vps' };
+    desk.computer = { ...desk.computer, name: 'desk' };
+    server.link(vps);
+    server.link(desk);
+    vps.codes.add(code);
+    yield* connect(t3);
+
+    expect(yield* t3.connect(code, true)).toBe(false);
+    expect((yield* t3.find).others).toEqual([{ name: 'vps', state: 'on' }]);
+
+    expect((yield* Effect.flip(t3.connect('OTHER', true))).message).toContain('did not take');
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('never tries a code for another computer on this one', () =>
+  Effect.gen(function* () {
+    const { t3, server } = yield* startLagotto;
+
+    server.codes.add(code);
+
+    expect((yield* Effect.flip(t3.connect(code, true))).message).toContain('Link that computer');
+    expect(server.codes).toContain(code);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('gives a code to no address that is open to others or answers as another computer', () =>
+  Effect.gen(function* () {
+    const { t3, server } = yield* startLagotto;
+    const [vps, stranger] = [yield* startT3, yield* startT3];
+
+    vps.computer = { ...vps.computer, name: 'vps' };
+    stranger.codes.add(code);
+    server.link(stranger, 'http://vps.example');
+    expect((yield* Effect.flip(t3.connect(code, true))).message).toContain('no https address');
+
+    server.link(vps, stranger.origin);
+    expect((yield* Effect.flip(t3.connect(code, true))).message).toContain('could not reach vps');
+    expect(stranger.codes).toContain(code);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
 it.live('forgets all computers on a disconnect, and says that T3 still has the sign-ins', () =>
   Effect.gen(function* () {
     const { t3, connect } = yield* startLagotto;
@@ -80,7 +138,7 @@ it.live('says when T3 does not take a code, and keeps the sign-in from before', 
     const { t3, connect } = yield* startLagotto;
 
     yield* connect(t3);
-    expect((yield* Effect.flip(t3.connect(code))).message).toContain('Each one works once');
+    expect((yield* Effect.flip(t3.connect(code, false))).message).toContain('Each one works once');
     expect(yield* t3.find).toMatchObject({ state: 'on' });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -98,7 +156,7 @@ it.live('refuses a sign-in that may do more than read', () =>
 it.live('sends no code to another computer without encryption', () =>
   Effect.gen(function* () {
     const { t3 } = yield* startLagotto;
-    const { message } = yield* Effect.flip(t3.connect('http://vps.example/pair#token=A'));
+    const { message } = yield* Effect.flip(t3.connect('http://vps.example/pair#token=A', false));
 
     expect(message).toContain('https');
     expect(yield* t3.find).toMatchObject({ others: [] });
@@ -111,7 +169,7 @@ it.live('says when a link is damaged, and keeps its code', () =>
     const link = 'https://app.t3.codes/pair?host=#token=' + code;
 
     server.codes.add(code);
-    expect((yield* Effect.flip(t3.connect(link))).message).toContain('damaged');
+    expect((yield* Effect.flip(t3.connect(link, false))).message).toContain('damaged');
     expect(server.codes).toContain(code);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -204,7 +262,7 @@ it.live('keeps the code when it cannot save a sign-in', () =>
 
     server.codes.add(code);
     yield* files.writeFileString(data + '/t3.json', '{"version":2}');
-    yield* Effect.flip(t3.connect(code));
+    yield* Effect.flip(t3.connect(code, false));
     expect(server.codes).toContain(code);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );

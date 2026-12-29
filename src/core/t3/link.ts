@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 
 import { ReviewError } from '../review.ts';
+import { findLinked } from './linked.ts';
 import { isLocal } from './server.ts';
 
 /** A computer that a link from T3 leads to. */
@@ -16,6 +17,9 @@ const Described = Schema.Struct({ environmentId: Schema.String, label: Schema.St
 
 const longestRequest = '10 seconds';
 
+/** Nobody can read a code or a sign-in on the way there. */
+const isPrivate = (address: URL) => address.protocol === 'https:' || isLocal(address);
+
 const describe = (origin: string) =>
   HttpClient.get(origin + '/.well-known/t3/environment').pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
@@ -24,7 +28,8 @@ const describe = (origin: string) =>
     Effect.option,
   );
 
-const isLink = (text: string) => /^https?:/iu.test(text.trim());
+/** Whether a reader pasted a link, and not only the code of one. */
+export const isLink = (text: string): boolean => /^https?:/iu.test(text.trim());
 
 /** The address in a link from T3. The page of T3 on the web gets it as `host`. */
 const addressIn = (text: string): URL | undefined => {
@@ -65,14 +70,23 @@ export const findComputer = Effect.fn('findComputer')(function* (
     return undefined;
   }
 
-  // The code and the sign-in would be readable on the way.
-  if (address.protocol !== 'https:' && !isLocal(address)) {
-    return yield* new ReviewError({
-      message: 'Lagotto only connects to another computer over https. Copy its https link in T3.',
-    });
+  const found = Option.getOrUndefined(yield* describe(address.origin));
+  const here = server === undefined ? Option.none() : yield* describe(server);
+
+  const isHere =
+    found !== undefined && Option.isSome(here) && here.value.environmentId === found.environmentId;
+
+  // Its code goes to the address that T3 has on this computer, and not over the network.
+  if (isHere) {
+    return undefined;
   }
 
-  const found = Option.getOrUndefined(yield* describe(address.origin));
+  if (!isPrivate(address)) {
+    return yield* new ReviewError({
+      message:
+        'Lagotto only connects to another computer over https. Copy only the code in T3, and paste it here.',
+    });
+  }
 
   if (found === undefined) {
     // T3 gives such a link for the computer that it runs on.
@@ -83,10 +97,44 @@ export const findComputer = Effect.fn('findComputer')(function* (
         });
   }
 
-  const here = server === undefined ? Option.none() : yield* describe(server);
-  const isHere = Option.isSome(here) && here.value.environmentId === found.environmentId;
+  return { id: found.environmentId, name: found.label, origin: address.origin };
+});
 
-  return isHere
-    ? undefined
-    : { id: found.environmentId, name: found.label, origin: address.origin };
+/** Finds the computers that a code without an address can be for. */
+export const findCandidates: Effect.Effect<
+  readonly (typeof Computer.Type)[],
+  ReviewError,
+  HttpClient.HttpClient
+> = Effect.gen(function* () {
+  const linked = (yield* findLinked).filter(({ origin }) => {
+    const address = URL.parse(origin);
+
+    return address !== null && isPrivate(address);
+  });
+
+  if (linked.length === 0) {
+    return yield* new ReviewError({
+      message:
+        'T3 on this computer has no https address of another computer. Link that computer in T3 first, or paste a whole https link.',
+    });
+  }
+
+  // Another program can answer there now, and must not get the code.
+  const answering = yield* Effect.filter(
+    linked,
+    ({ id, origin }) =>
+      Effect.map(
+        describe(origin),
+        (found) => Option.isSome(found) && found.value.environmentId === id,
+      ),
+    { concurrency: 'unbounded' },
+  );
+
+  if (answering.length === 0) {
+    const names = Array.from(new Set(linked.map(({ name }) => name))).join(' or ');
+
+    return yield* new ReviewError({ message: 'Lagotto could not reach ' + names + '. Try again.' });
+  }
+
+  return answering;
 });

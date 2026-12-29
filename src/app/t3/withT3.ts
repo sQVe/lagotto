@@ -47,6 +47,7 @@ export const withT3 = ({
   readonly checkOut: (away: AwayBranch) => FromGit<string, ReviewError>;
   readonly connectT3: (asked: {
     readonly code: string;
+    readonly isElsewhere: boolean;
   }) => ReturnType<T3['connect']> | typeof withoutT3;
   readonly disconnectT3: () => T3['disconnect'] | typeof withoutT3;
   readonly followT3: (asked: {
@@ -88,7 +89,7 @@ export const withT3 = ({
 
       return root === undefined ? Effect.succeed(null) : findNewer(root, pushed);
     },
-    connectT3: ({ code }) => t3?.connect(code) ?? withoutT3,
+    connectT3: ({ code, isElsewhere }) => t3?.connect(code, isElsewhere) ?? withoutT3,
     disconnectT3: () => t3?.disconnect ?? withoutT3,
     followT3: ({ isOn }) => t3?.follow(isOn) ?? withoutT3,
   };

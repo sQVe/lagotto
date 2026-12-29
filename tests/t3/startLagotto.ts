@@ -20,6 +20,7 @@ export const connectOther = (t3: T3, other: FakeT3): ReturnType<T3['connect']> =
 
     return t3.connect(
       'https://app.t3.codes/pair?host=' + encodeURIComponent(other.origin) + '#token=' + made,
+      true,
     );
   });
 
@@ -40,7 +41,7 @@ export const startLagotto = Effect.gen(function* () {
 
       server.codes.add(made);
 
-      return t3.connect(made);
+      return t3.connect(made, false);
     });
 
   return { server, data, files, make, connect, t3: yield* make };

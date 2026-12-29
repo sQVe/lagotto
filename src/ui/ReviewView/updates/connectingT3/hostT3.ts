@@ -18,7 +18,7 @@ export const findT3 = Effect.fn('findT3')(function* (repositories: readonly stri
 
 /** Connects to T3 with a code that the reader made there. */
 export class ConnectT3 extends Command.Service<ConnectT3>()('lagotto/ui/ConnectT3', {
-  args: { code: Schema.String },
+  args: { code: Schema.String, isElsewhere: Schema.Boolean },
   success: ReviewMessage,
 }) {
   static readonly layer = this.toLayer(
@@ -26,8 +26,8 @@ export class ConnectT3 extends Command.Service<ConnectT3>()('lagotto/ui/ConnectT
       const { apart } = yield* Connections;
 
       // The host gives up on T3 by itself, and then says what went wrong.
-      return ({ code }) =>
-        apart((client) => client.connectT3({ code })).pipe(
+      return (asked) =>
+        apart((client) => client.connectT3(asked)).pipe(
           Effect.match({
             onSuccess: (isHere) => ReviewMessage.AnsweredT3({ ...(isHere && { state: 'on' }) }),
             onFailure: (error) => ReviewMessage.AnsweredT3({ problem: explain(error) }),

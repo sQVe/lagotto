@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 
 import { NodeHttpServer } from '@effect/platform-node';
 import { Effect, FileSystem } from 'effect';
@@ -47,6 +48,8 @@ export interface FakeT3 {
   readonly instead: Map<string, HttpServerResponse.HttpServerResponse>;
   /** What it waits for before it answers at a path. */
   readonly waits: Map<string, Effect.Effect<unknown>>;
+  /** Links it to another computer, at an address that need not be right. */
+  readonly link: (other: FakeT3, address?: string) => void;
   /** Forgets where the server is, as T3 does when it stops. */
   readonly stop: Effect.Effect<void>;
 }
@@ -104,6 +107,19 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       computer: { name: 'desktop', projects: [], threads: [] },
       instead: new Map(),
       waits: new Map(),
+      link: (other, address = other.origin) => {
+        const database = new DatabaseSync(home + '/userdata/statev2.sqlite');
+
+        database.exec(
+          'CREATE TABLE IF NOT EXISTS peer_environment_links (environment_id TEXT PRIMARY KEY, label TEXT NOT NULL, urls_json TEXT NOT NULL)',
+        );
+
+        database
+          .prepare('INSERT INTO peer_environment_links VALUES (?, ?, ?)')
+          .run(other.origin, other.computer.name, JSON.stringify([address]));
+
+        database.close();
+      },
       stop: Effect.orDie(files.remove(record)),
     };
 

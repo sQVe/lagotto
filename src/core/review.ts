@@ -747,7 +747,7 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('checkOut', { payload: AwayBranch, success: Schema.String, error: ReviewError }),
   /** Takes a code that the reader made in T3. */
   Rpc.make('connectT3', {
-    payload: { code: Schema.String },
+    payload: { code: Schema.String, isElsewhere: Schema.Boolean },
     /** Whether the code is for this computer. */
     success: Schema.Boolean,
     error: ReviewError,

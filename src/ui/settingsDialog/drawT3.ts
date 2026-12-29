@@ -98,7 +98,7 @@ export const about: Record<T3State, string> = {
 };
 
 const aboutOthers =
-  'Lagotto can also show threads on another computer that you use in T3. Create a “Read only” link for that computer, and paste the whole link here.';
+  'Lagotto can also show threads on another computer that you use in T3. Create a “Read only” link for that computer, and paste its code here.';
 
 /** Says whether Lagotto can read the threads of another computer, or why not. */
 export const aboutOther = ({ name, state }: OtherComputer): string => {
@@ -137,7 +137,7 @@ const drawCode = <M>(h: Html.H<M>, page: T3Page<M>, { id, label, action }: CodeF
       .attr('id', id)
       .attr('type', 'text')
       .attr('aria-label', label)
-      .attr('placeholder', 'Link from T3')
+      .attr('placeholder', 'Link or code from T3')
       .attr('autocomplete', 'off')
       .attr('autocapitalize', 'off')
       .attr('spellcheck', 'false')
@@ -179,7 +179,7 @@ const drawHere = <M>(h: Html.H<M>, page: T3Page<M>) => {
   const connect =
     isMissing && !isConnecting
       ? [button(h, 'small', page.connected).attr('id', id).attr('disabled', '').children('Connect')]
-      : drawCode(h, page, { id, label: 'Link from T3', action: 'Connect' });
+      : drawCode(h, page, { id, label: 'Link or code from T3', action: 'Connect' });
 
   // The reader must be able to disconnect the others too.
   return others.length > 0 ? [...connect, drawDisconnect()] : connect;
@@ -195,7 +195,7 @@ const drawOthers = <M>(h: Html.H<M>, page: T3Page<M>) => {
 
   const texts = [...others.map(aboutOther), ...(isHere ? [aboutOthers] : [])];
   const wrong = isHere ? problem : undefined;
-  const label = 'Link from T3 on another computer';
+  const label = 'Link or code from T3 on another computer';
   const adding = isHere ? drawCode(h, page, { label, action: 'Add' }) : null;
 
   return h.div.class('setting').children(drawText(h, 'Other computers', texts, wrong), adding);

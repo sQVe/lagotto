@@ -73,7 +73,7 @@ export const connectingT3Updates = {
     return model.state === 'ready' && !model.t3.isConnecting
       ? context
           .set(change(model, { isConnecting: true, problem: undefined }))
-          .run(ConnectT3.make({ code: model.t3.code }))
+          .run(ConnectT3.make({ code: model.t3.code, isElsewhere: isSignedIn(model.t3) }))
       : model;
   }),
   AnsweredT3: ReviewDefinition.update('AnsweredT3', (context, { problem, state }) => {

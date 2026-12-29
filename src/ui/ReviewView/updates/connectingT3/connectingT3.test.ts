@@ -32,7 +32,7 @@ const openPage = Effect.fn('openPage')(function* (state: T3State, work: readonly
   return scene;
 });
 
-const field = HtmlLocator.role('textbox', { name: 'Link from T3' });
+const field = HtmlLocator.role('textbox', { name: 'Link or code from T3' });
 const code = 'READ-1';
 
 it.effect('connects with a code from T3, and disconnects', () =>
@@ -43,7 +43,7 @@ it.effect('connects with a code from T3, and disconnects', () =>
     scene.type(field, code);
     scene.keydown(field, 'Enter');
     scene.expect(buttonOf('Connect')).toBeDisabled();
-    scene.expectExact(ConnectT3.make({ code }));
+    scene.expectExact(ConnectT3.make({ code, isElsewhere: false }));
     scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({ state: 'on' }));
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
 
@@ -112,9 +112,13 @@ it.effect('adds another computer with its link, and stays connected', () =>
     const link = 'https://vps.example/pair#token=A';
     const others = [{ name: 'vps', state: 'on' }] as const;
 
-    scene.type(HtmlLocator.role('textbox', { name: 'Link from T3 on another computer' }), link);
+    scene.type(
+      HtmlLocator.role('textbox', { name: 'Link or code from T3 on another computer' }),
+      link,
+    );
+
     scene.click(buttonOf('Add'));
-    scene.expectExact(ConnectT3.make({ code: link }));
+    scene.expectExact(ConnectT3.make({ code: link, isElsewhere: true }));
     scene.expect(buttonOf('Disconnect')).toExist();
     scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({}));
     // The button to disconnect could be pressed by mistake.

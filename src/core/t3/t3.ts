@@ -6,7 +6,7 @@ import { ReviewError } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
-import { Computer, findComputer } from './link.ts';
+import { Computer, findCandidates, findComputer, isLink } from './link.ts';
 import { findServer } from './server.ts';
 import { signIn } from './signIn.ts';
 import type { Look } from './threads.ts';
@@ -26,8 +26,11 @@ interface Found extends Look {
 /** The T3 on this computer and on others, which the reader can let Lagotto read. */
 export interface T3 {
   readonly find: Effect.Effect<Found>;
-  /** Takes a code or a link that the reader made in T3. Answers whether it is for this computer. */
-  readonly connect: (code: string) => Effect.Effect<boolean, ReviewError>;
+  /**
+   * Takes a code or a link that the reader made in T3. Only a link says which computer it is for, so
+   * the reader says whether a code is for another one. Answers whether it was for this computer.
+   */
+  readonly connect: (code: string, isElsewhere: boolean) => Effect.Effect<boolean, ReviewError>;
   /** Forgets all computers. */
   readonly disconnect: Effect.Effect<void, ReviewError>;
   /** Turns following on or off. */
@@ -170,9 +173,7 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     return before;
   });
 
-  const connect = Effect.fnUntraced(function* (code: string) {
-    // A code works once, so find out first whether its sign-in can be saved.
-    const asked = yield* change((saved) => saved);
+  const signInByLink = Effect.fnUntraced(function* (code: string) {
     const server = yield* findServer;
     const computer = yield* findComputer(code, server);
     const origin = computer?.origin ?? server;
@@ -181,7 +182,24 @@ export const makeT3 = Effect.fn('makeT3')(function* (
       return yield* new ReviewError({ message: 'T3 is not running on this computer.' });
     }
 
-    const token = yield* signIn(origin, code);
+    return { computer, token: yield* signIn(origin, code) };
+  });
+
+  /** A code does not say which computer it is for, and the others refuse it. */
+  const signInElsewhere = Effect.fnUntraced(function* (code: string) {
+    const candidates = yield* findCandidates;
+
+    const tryAt = (computer: typeof Computer.Type) =>
+      Effect.map(signIn(computer.origin, code), (token) => ({ computer, token }));
+
+    return yield* Effect.firstSuccessOf(candidates.map(tryAt));
+  });
+
+  const connect = Effect.fnUntraced(function* (code: string, isElsewhere: boolean) {
+    // A code works once, so find out first whether its sign-in can be saved.
+    const asked = yield* change((saved) => saved);
+    const isOnlyCode = isElsewhere && !isLink(code);
+    const { computer, token } = yield* isOnlyCode ? signInElsewhere(code) : signInByLink(code);
     const isWanted = (saved: typeof Saved.Type) => saved.disconnects === asked.disconnects;
 
     const before = yield* change((saved) =>
@@ -201,7 +219,8 @@ export const makeT3 = Effect.fn('makeT3')(function* (
 
   return {
     find: Effect.provideContext(find, services),
-    connect: (code) => Effect.provideContext(finish(connect(code)), services),
+    connect: (code, isElsewhere) =>
+      Effect.provideContext(finish(connect(code, isElsewhere)), services),
     disconnect: Effect.provideContext(finish(disconnect), services),
     follow: (isFollowing) =>
       Effect.provideContext(

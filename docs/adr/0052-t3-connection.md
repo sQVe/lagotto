@@ -19,8 +19,11 @@ a “Read only” link in T3 and paste it, and Lagotto trades its code for a sig
 that can only read, whatever the code allows, and takes no other.
 
 Find the T3 on this computer in the file that it writes when it starts. A link for another computer
-says where that one is. Send its code and sign-in over an encrypted connection only. Follow no
-redirect, which could take them elsewhere.
+says where that one is, but T3 gives only a code for a linked computer. Find the addresses of those
+in the database of T3 on this computer, which is only read. Offer such a code only to linked
+computers, never to this one, and only where the right one answers. Take a link of this computer
+over the local network too, and send its code to the address on this computer. Send a code and a
+sign-in over an encrypted connection only. Follow no redirect, which could take them elsewhere.
 
 Keep the sign-ins in a file of their own that only the reader's account can open. The page never
 gets them. Disconnecting deletes them all.
@@ -103,7 +106,14 @@ One computer cannot be removed by itself. Disconnecting removes them all.
 The list is private, so states and following can both break with any update of T3. Only one file of
 Lagotto knows its shape for that reason.
 
-Lagotto does not know the computers that are linked in T3. The reader connects each one.
+The reader connects each computer that is linked in T3. T3 does not let a sign-in that can only read
+see their addresses.
+
+With several linked computers, each can get a code that is for another one. They all belong to the
+reader, and refuse it.
+
+The database is private too. When an update of T3 changes it, only a whole link connects another
+computer. Computers that are connected already stay so.
 
 Other programs of the reader can open the file with the sign-in, as they can with that of most
 command line tools. All it allows is reading threads.
