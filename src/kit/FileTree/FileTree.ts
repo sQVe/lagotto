@@ -92,6 +92,9 @@ export const RenderTree = Mount.makeStream(
           left: () => {
             tell(Messages.LeftTop());
           },
+          passed: () => {
+            tell(Messages.PassedOn());
+          },
           heading: (section: string) => {
             tell(Messages.PickedHeading({ section }));
           },
@@ -218,6 +221,7 @@ export const FileTree = Html.component({
     ExtendedSelection: (context, message) => context.emit(message),
     ChangedFolders: (context, message) => context.emit(message),
     LeftTop: (context, message) => context.emit(message),
+    PassedOn: (context, message) => context.emit(message),
     PickedHeading: (context, message) => context.emit(message),
     PickedRow: (context, message) => context.emit(message),
     FocusedFolder: (context, message) => context.emit(message),

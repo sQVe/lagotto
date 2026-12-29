@@ -21,7 +21,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   names:
     'go to definition, find references, usages, where is this used, callers, jump to, peek, symbol, declaration, who calls',
   openBeside: 'side by side, split, second file, open right, two files, compare files, panel',
-  areaLeft: 'focus left, move left, previous pane, file list, switch pane, go back to diff',
+  areaLeft: 'focus left, move left, previous pane, switch pane, go back to diff',
   areaRight: 'focus right, move right, next pane, side panel, switch pane',
   keyboard: 'picture of keys, keyboard map, key map, keyboard layout, cheat sheet, help',
   settings:

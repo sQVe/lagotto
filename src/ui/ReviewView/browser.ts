@@ -479,7 +479,7 @@ export const EnterFilter = Command.make('EnterFilter', { args: {}, mode: 'switch
   }),
 );
 
-/** Goes from the file list to the diff and on to the area beside it (1), or back (-1). */
+/** Goes on to the diff and the area beside it (1), or back as far as the diff (-1). */
 export const MoveToArea = Command.make(
   'MoveToArea',
   { args: { direction: Schema.Literals([1, -1]) } },
@@ -489,9 +489,7 @@ export const MoveToArea = Command.make(
       const isInList = activeElement?.closest('.sidebar') != null;
       const isBeside = activeElement?.closest('.beside') != null;
 
-      if (direction === -1 && !isInList && !isBeside) {
-        focusFirst('.fileTree > :first-child');
-      } else if (direction === 1 && !isInList) {
+      if (direction === 1 && !isInList) {
         enter(besidePlaces);
       } else if (isBeside || direction === 1) {
         enter(['.detail .diff']);

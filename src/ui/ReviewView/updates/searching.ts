@@ -61,6 +61,9 @@ export const searchingUpdates = {
   LeftList: ReviewDefinition.update('LeftList', (context) =>
     context.set(context.model).run(FocusSearch.make({})),
   ),
+  PassedList: ReviewDefinition.update('PassedList', (context) =>
+    context.set(context.model).run(FocusDiff.make({})),
+  ),
   MovedFocus: ReviewDefinition.update('MovedFocus', ({ model }) => model),
   PickedKind: ReviewDefinition.update('PickedKind', (context, { kind }) => {
     const { model } = context;

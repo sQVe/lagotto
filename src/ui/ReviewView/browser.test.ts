@@ -3,7 +3,7 @@ import { Effect, Fiber, Stream } from 'effect';
 import { afterEach, expect, vi } from 'vitest';
 
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
-import { diffEnters, ReadPointed } from './browser.ts';
+import { diffEnters, MoveToArea, ReadPointed } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 
 class FakeElement {
@@ -79,5 +79,32 @@ it.effect('Enter steps from the diff itself, once for each press', () =>
       ReviewMessage.SteppedMatch({ back: false }),
       ReviewMessage.SteppedMatch({ back: true }),
     ]);
+  }),
+);
+
+it.effect.each([
+  { direction: -1, from: '.detail', goesTo: [] },
+  { direction: -1, from: '.beside', goesTo: ['.detail .diff'] },
+  { direction: 1, from: '.sidebar', goesTo: ['.detail .diff'] },
+] as const)('going $direction from $from never enters the file list', (step) =>
+  Effect.gen(function* () {
+    const focused: string[] = [];
+
+    vi.stubGlobal('document', {
+      documentElement: { dataset: {} },
+      activeElement: {
+        closest: (place: string) => (place === step.from ? {} : null),
+        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      },
+      elementFromPoint: () => null,
+      querySelector: (place: string) => ({
+        closest: () => null,
+        matches: () => false,
+        focus: () => focused.push(place),
+      }),
+    });
+
+    yield* MoveToArea.make({ direction: step.direction }).effect;
+    expect(focused).toEqual(step.goesTo);
   }),
 );

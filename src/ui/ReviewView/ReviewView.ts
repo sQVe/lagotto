@@ -406,6 +406,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               Selected: ({ index }) => ReviewMessage.ClickedFile({ index }),
               ChangedFolders: ({ folders }) => ReviewMessage.ChangedFolders({ folders }),
               LeftTop: () => ReviewMessage.LeftList(),
+              PassedOn: () => ReviewMessage.PassedList(),
               ToggledFiles: ({ files }) => ReviewMessage.ToggledFiles({ files }),
               ExtendedSelection: ({ _tag, ...range }) => ReviewMessage.ExtendedSelection(range),
               PressedEscape: () =>

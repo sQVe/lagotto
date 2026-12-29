@@ -87,8 +87,8 @@ because hands used to Vim press them while they read. They keep Ctrl on macOS, a
 a page keeps the current change while a part of it is on screen, so that Space marks what the reader
 was reading. At the end of the review the last file becomes the current one instead, as after any
 other scroll to the end. After one G, every other letter does nothing, except D, so that a slip
-marks nothing. With the keyboard in a list, these keys move through the list. After a click on a
-file in the tree they are for the diff, where the reader looks.
+marks nothing. With the keyboard in a list, these keys move through the list. A click on a file in
+the tree puts the keyboard in the diff, where the reader looks.
 
 Center the current change with Z Z, as in Vim, because J and K leave it anywhere on the screen.
 During a search it centers the match, until the reader scrolls away from it. It works from the lists

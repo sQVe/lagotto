@@ -65,6 +65,14 @@ read it. Clearing and moving files are steps in the same history as marks and de
 second mistake does not cost the reader the chance to undo the first. The button on Done puts every
 file back that nobody read.
 
+Keep the keyboard in the code. A click in the tree opens a file and leaves no focus on its row,
+because the arrows would then change the file while J and K change the place in the code. Two sets
+of keys at once confuse a reader, and no outline makes them clear. The tree keeps its place among
+the Tab stops, and the down arrow in the field above it goes there too, because some readers have no
+mouse. There J and K go through the rows as the arrows do, so that one set of keys works at a time.
+Enter on a file goes on to its code. Browsing with the arrows, selecting with Shift and sorting with
+keys therefore take one of these steps first.
+
 The hotkeys act on what has the outline, because a reader looks there first. Arrows in the tree
 therefore go to the file, and on a folder the keys move all its files. A click on a folder gives it
 no outline, so the keys are then still about the current file. So they are when a closed folder has
