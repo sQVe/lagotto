@@ -28,7 +28,9 @@ Show the hotkey of every action that has one. In an open menu, that letter marks
 reader who tries the key they see gets the action beside it. Any other letter marks the first row
 whose short or full name starts with it, so “copy” still finds Path. Nothing runs before Enter,
 because the letters of a word are typed fast and the first one can already be a hotkey. Letters that
-mean a dimmed row mark it, so that Enter does nothing instead of running the row marked before.
+mean a dimmed row mark it, so that Enter does nothing instead of running the row marked before. The
+list of what can be beside the diff is the exception: a letter opens its row at once. That list has
+only icons, so there is no word to type.
 
 Copy the path of a file from the root of the disk, because readers paste it into programs that do
 not start in the folder of the review. Offer no second path from that folder, because it is seldom

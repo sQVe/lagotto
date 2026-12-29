@@ -36,7 +36,7 @@ import {
   NamePlaces,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
-import { Beside } from '../beside/beside.ts';
+import { Beside, BesideKind } from '../beside/beside.ts';
 import { Act } from '../DiffView/acts.ts';
 import { FileView, InWhole, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy } from '../hiding.ts';
@@ -421,6 +421,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   MistookLetter: {},
   ReturnedBeside: {},
   ShowedComments: {},
+  /** Asked for from a menu, which has to give the focus back first. */
+  RequestedBesideMenu: {},
+  PressedBesideMenu: {},
+  ClosedBesideMenu: {},
+  /** Pressed a hotkey for another list, with its key. */
+  PressedPastBesideMenu: { key: Schema.String },
+  PickedBeside: { kind: BesideKind },
   /** Typed to find a file. */
   TypedFile: { query: Schema.String },
   FoundRelated: { version: Schema.Int, path: Schema.String, paths: Schema.Array(Schema.String) },
@@ -722,6 +729,8 @@ const ReviewModel = Schema.Union([
     line: Schema.UndefinedOr(Spot),
     sequence: Schema.Int,
     beside: Beside,
+    /** Whether the short list of what can be beside the diff is open. */
+    besideMenu: Schema.Boolean,
     hasReviewEditor: Schema.optionalKey(Schema.Boolean),
     /** The file and line of the change last jumped to, for a screen reader. */
     reached: Schema.String,

@@ -73,7 +73,8 @@ import { nameIn, wentTo } from './names/answers.ts';
 import { describeMissing, openingUpdates } from './opening.ts';
 import { ReviewEditor } from './reviewEditor.ts';
 import { drawStart } from './start/drawStart.ts';
-import { besidingUpdates } from './updates/besiding.ts';
+import { besidingUpdates } from './updates/besiding/besiding.ts';
+import { choosingBesideUpdates, drawBesideMenu } from './updates/besiding/choosingBeside.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
@@ -177,6 +178,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...removingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
+    ...choosingBesideUpdates,
     ...namingUpdates,
     ...openingUnchangedUpdates,
   },
@@ -513,6 +515,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           letters: choices.letters,
           closed: ReviewMessage.ClosedKeyboard(),
         }),
+        drawBesideMenu(h, model),
         menu.inPage,
         drawAlerts(h, model),
       );
@@ -727,6 +730,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           // Before the key without Shift, which would match too.
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
+          ...hotkey(commands.besideMenu, ReviewMessage.PressedBesideMenu()),
           ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
           ...hotkey(commands.since, ReviewMessage.PressedSince()),
           ...hotkey(commands.names, ReviewMessage.PressedName()),

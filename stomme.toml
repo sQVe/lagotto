@@ -365,6 +365,10 @@ path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
 imports = ["kit/example"]
 
+[modules."kit/keyboard/holdKeys"]
+path = "src/kit/keyboard/holdKeys.ts"
+imports = []
+
 [modules."kit/keyboard/keyHints"]
 path = "src/kit/keyboard/keyHints.ts"
 imports = ["kit/icons"]
@@ -1396,7 +1400,10 @@ imports = [
   "kit/controls/resizer",
   "kit/controls/undoNotice",
   "kit/icons",
+  "kit/keyboard/holdKeys",
   "kit/keyboard/keyHints",
+  "kit/keyboard/platform",
+  "kit/keyboard/pressAgain",
   "kit/keyboard/rowKeys",
   "kit/latestCopy",
   "kit/oneLine",
@@ -1459,6 +1466,7 @@ path = "src/ui/beside"
 public = [
   "src/ui/beside/commentList.ts",
   "src/ui/beside/commentText.ts",
+  "src/ui/beside/menu.ts",
   "src/ui/beside/paneKeys.ts",
 ]
 imports = [
@@ -1468,6 +1476,7 @@ imports = [
   "core/review",
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
   "kit/keyboard/scrollKeys",
   "kit/overlays/Tooltip",

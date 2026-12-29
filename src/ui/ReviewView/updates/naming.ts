@@ -13,8 +13,10 @@ import { searchesAfter } from '../sending.ts';
 import { readShown } from './openingUnchanged.ts';
 
 /** The answers that the area shows, or can go back to. */
-const reachable = ({ place, back }: Beside, names: readonly NameAnswer[]) => {
-  const kept = new Set([place, ...back].map((step) => (step.kind === 'names' ? step.by : '')));
+const reachable = ({ place, back, last }: Beside, names: readonly NameAnswer[]) => {
+  const kept = new Set(
+    [place, ...back, ...last].map((step) => (step.kind === 'names' ? step.by : '')),
+  );
 
   return names.filter(({ by }) => kept.has(by));
 };
@@ -32,16 +34,20 @@ export const shownName = ({
   open && place.kind === 'names' ? names.find(({ by }) => by === place.by) : undefined;
 
 /** Shows an answer that the area already has, or asks again when that failed. */
-const showAgain = (model: Ready, at: typeof NameAt.Type, { by, state }: NameAnswer) => {
+export const showAgain = (
+  model: Ready,
+  at: typeof NameAt.Type,
+  { by, state }: NameAnswer,
+): readonly [Ready, readonly ReturnType<typeof EnterBeside.make | typeof FindName.make>[]] => {
   const { version, beside } = model;
   const shown = { ...model, beside: showBeside(beside, { kind: 'names', by }) };
 
   return state === 'failed'
-    ? ([
+    ? [
         replace(shown, { by, at, state: 'asked' }),
         [FindName.make({ version, by, ...at }), EnterBeside.make({})],
-      ] as const)
-    : ([shown, [EnterBeside.make({})]] as const);
+      ]
+    : [shown, [EnterBeside.make({})]];
 };
 
 const ask = (model: Ready, at: typeof NameAt.Type | undefined, wentOn = false) => {
@@ -58,7 +64,13 @@ const ask = (model: Ready, at: typeof NameAt.Type | undefined, wentOn = false) =
   }
 
   const by = 'name ' + before.sequence;
-  const beside = showBeside(before, { kind: 'names', by });
+
+  const beside = showBeside(before, {
+    kind: 'names',
+    by,
+    nameless: !at,
+  });
+
   const answer = { by, at, state: at ? 'asked' : 'nothing' } as const;
   const next = { ...model, beside, names: [...reachable(beside, names), answer] };
   const finding = at ? [FindName.make({ version, by, ...at })] : [];

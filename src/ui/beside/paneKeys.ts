@@ -30,7 +30,12 @@ const keys: Readonly<Record<string, Pressed>> = {
 };
 
 /** The hotkeys of the whole review that also work from inside the area. */
-const shared = new Set<string>([undoLetter.key, commands.load.key, commands.nextPlace.key]);
+const shared = new Set<string>([
+  undoLetter.key,
+  commands.load.key,
+  commands.nextPlace.key,
+  commands.besideMenu.key,
+]);
 
 /** A row of a list leads to a place in the diff, so the key that centers that place works there too. */
 const isShared = (key: string, isInList: boolean) =>

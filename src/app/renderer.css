@@ -31,6 +31,7 @@
 @import '../ui/ReviewView/review.css' layer(views);
 @import '../ui/ReviewView/start/start.css' layer(views);
 @import '../ui/beside/beside.css' layer(views);
+@import '../ui/beside/menu.css' layer(views);
 @import '../ui/fileFilter.css' layer(views);
 @import '../ui/filterMenu.css' layer(views);
 @import '../ui/textSearch/matchList.css' layer(views);

@@ -44,6 +44,13 @@ export const commands = {
     shifted: true,
   },
   beside: { name: 'Show or hide area beside diff', short: 'Area beside', key: 'b', modified: true },
+  besideMenu: {
+    name: 'Choose what shows beside diff',
+    short: 'Choose beside',
+    key: 'b',
+    modified: false,
+    shifted: false,
+  },
   backInDiff: {
     name: 'Go back in diff',
     short: 'Go back in diff',

@@ -157,7 +157,11 @@ it.effect('the key does not bring back a list once the reader went on', () =>
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     story.send(ReviewMessage.AskedName({ at: undefined, wentOn: true }));
     story.resolve(EnterBeside, moved);
-    expect(story.model).toMatchObject({ names: [{ by: 'name 1', state: 'nothing' }] });
+
+    expect(story.model).toMatchObject({
+      beside: { place: { by: 'name 1' } },
+      names: [{ by: 'name 0' }, { by: 'name 1', state: 'nothing' }],
+    });
   }),
 );
 

@@ -11,6 +11,7 @@ import { searchesFor } from '../sending.ts';
 import { listAgain, startLoad, stayHere } from '../versions/loading.ts';
 import { isOtherReview, keepLeft } from '../versions/newer.ts';
 import { showRead } from '../versions/views.ts';
+import { closeForLoad, stopReading } from './besiding/choosingBeside.ts';
 import { readShown } from './openingUnchanged.ts';
 
 const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
@@ -55,7 +56,7 @@ export const loadingUpdates = {
       return model.state === 'ready' ? keepLeft(model, newer.review) : model;
     }
 
-    const next = showRead(model, newer);
+    const [next, closing] = closeForLoad(model, showRead(model, newer));
     const notices = next.gone === undefined ? [] : [WaitForNotice.make({})];
 
     // Another review is drawn from the start, and takes the focus with it.
@@ -66,7 +67,13 @@ export const loadingUpdates = {
 
     const shown = context
       .set(next)
-      .run(UseVersion.make({ version: newer.version }), ...notices, ...focus, ...listAgain(next));
+      .run(
+        UseVersion.make({ version: newer.version }),
+        ...notices,
+        ...focus,
+        ...closing,
+        ...listAgain(next),
+      );
 
     return isCovered(model.load) ? shown.viewTransition() : shown;
   }),
@@ -146,7 +153,7 @@ export const loadingUpdates = {
 
       return context
         .set({ state: 'empty', ...model.load.start, problem: message, removed })
-        .run(LeaveRemoved.make({}));
+        .run(stopReading, LeaveRemoved.make({}));
     }
 
     const next = { ...model, load: withoutPick(model.load), loadProblem: message, reached: '' };

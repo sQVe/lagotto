@@ -41,6 +41,13 @@ and take the focus along. A reader who presses J there wants to read on, and a k
 looks like a trap. While a definition or a file is still on its way, they do nothing, so that the
 keyboard is there when it comes. The keys that mark a file as viewed still do nothing there.
 
+B opens a short list of what the area can show: the comments, the last search, the last definition
+and uses, and the last file. Without it, each kind would need a hotkey of its own, and the comments
+had none. A row brings back what was there, because Ctrl+F, D and O already start something new. It
+is dimmed when there is nothing. The list has icons with their letters at the edge where the area
+opens, and is gone after a choice, so it takes no room and is not a row of tabs. The name of the
+marked icon shows at once, because the icon has no other words and the reader is choosing now.
+
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
 with H and L, or with the arrows, moves the focus between the diff and the area. They do not go to
 the file list, because the keyboard stays in the code there. No hotkey uses Alt, because desktops
