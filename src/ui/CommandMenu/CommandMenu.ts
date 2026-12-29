@@ -19,6 +19,7 @@ import {
   hotkey,
   keysOf,
   onlyName,
+  reviewCommentName,
 } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { clearNames } from '../queue.ts';
@@ -314,6 +315,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedHotkey({ id })),
+    PickedReviewComment: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedReviewComment()),
     PickedWidth: (context) =>
       context
         .set({ ...context.model, open: false })
@@ -484,7 +490,6 @@ export const CommandMenu = Html.component({
       end: runHotkey('end', icons.farDown),
       viewedChange: { ...runHotkey('viewedChange', icons.lines), guarded: true },
       comment: runHotkey('comment', icons.comment),
-      reviewComment: runHotkey('reviewComment', icons.comment, false),
       fileComment: runHotkey('fileComment', icons.comment),
       undo: { ...runHotkey('undo', icons.undo, !h.props.undo), note: h.props.undo },
       redo: { ...runHotkey('redo', icons.next, !h.props.redo), note: h.props.redo },
@@ -535,6 +540,13 @@ export const CommandMenu = Html.component({
       synonyms: synonyms.comments,
       icon: icons.comments,
       message: CommandMenuMessage.PickedComments(),
+    };
+
+    const commentOnReview = {
+      label: reviewCommentName,
+      synonyms: synonyms.reviewComment,
+      icon: icons.comment,
+      message: CommandMenuMessage.PickedReviewComment(),
     };
 
     const deleteComments = {
@@ -729,6 +741,7 @@ export const CommandMenu = Html.component({
         ...openSetting,
         showComments,
         ...Object.values(hotkeyRows),
+        commentOnReview,
         resizeDiff,
         deleteComments,
         copyBranch,

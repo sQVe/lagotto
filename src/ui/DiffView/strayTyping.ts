@@ -1,4 +1,4 @@
-import { isForField } from './spaceKey.ts';
+import { isForField, typing } from './spaceKey.ts';
 
 const longestPause = 1000;
 
@@ -35,7 +35,7 @@ export const ignoreTyping = (): void => {
   };
 
   const stop = ({ target }: Event) => {
-    if (target instanceof Element && target.matches('input, textarea')) {
+    if (target instanceof Element && target.matches(typing)) {
       ending.abort();
     }
   };

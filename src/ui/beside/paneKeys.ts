@@ -6,6 +6,7 @@ import { scrollKeys } from '../../kit/keyboard/scrollKeys.ts';
 import type { Scrolled } from '../../kit/keyboard/scrollKeys.ts';
 import { commands, undoLetter } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
+import { ignoreTyping } from '../DiffView/strayTyping.ts';
 
 type Pressed =
   | Scrolled
@@ -180,6 +181,15 @@ const passGoing = (area: HTMLElement, event: KeyboardEvent) => {
   return true;
 };
 
+const say = (pressed: Pressed, send: (pressed: Pressed) => void) => {
+  if (pressed === 'reviewComment') {
+    // From this press on, because the next letter can come before the app has handled it.
+    ignoreTyping();
+  }
+
+  send(pressed);
+};
+
 const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
   const typed = event.key.toLowerCase();
 
@@ -202,7 +212,7 @@ const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Press
   }
 
   if (pressed) {
-    send(pressed);
+    say(pressed, send);
   }
 };
 

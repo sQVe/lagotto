@@ -1111,13 +1111,13 @@ Use the fixture in a browser. Start with the comments list closed.
 
 1. Collapse long.txt. Press Shift+C and write a comment. Expect it under the header and the file
    still closed. Press Escape. Repeat with Comment on file in the right-click menu.
-2. Press Ctrl+Shift+C. Write about the review and press Escape. Expect the comment first in the list
+2. Press B, C and C. Write about the review and press Escape. Expect the comment first in the list
    and the diff still at the same file. Copy all comments and check that the review comes first,
    then the file comments, without a code quote for any of them.
 3. With a row focused, use Ctrl+K to pick Comment on whole review. Type and click another review
    comment. Expect the first text saved and the cursor in the comment you clicked.
-4. Empty that comment and immediately press Ctrl+Shift+C. Press Escape and Ctrl+Z. Expect the
-   original text back once, with no empty row.
+4. Empty that comment, press Escape and immediately C. Press Escape and Ctrl+Z. Expect the original
+   text back once, with no empty row.
 5. Attach a file and close the list during the copy. Reopen it and expect the attachment on the
    right comment. Repeat but delete the comment while copying, undo and edit it before the copy
    finishes. Expect the edit to survive and Escape to leave the editor.

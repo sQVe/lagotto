@@ -53,7 +53,6 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   putOff: 'put off, later, postpone, defer, snooze, delay, not now, come back',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
-  reviewComment: 'general feedback, summary, review note',
   fileComment: 'whole file, file note, feedback',
   comment:
     'note, annotate, remark, write feedback, add comment, review comment, leave note, message, ask question, reply',
@@ -125,6 +124,7 @@ export const synonyms = {
   unreview: 'unqueue, remove from queue, not important, take off list, deprioritize',
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   comments: 'all comments, feedback, list comments, notes, copy comments, review comments, remarks',
+  reviewComment: 'general feedback, summary, review note',
   deleteComments:
     'clear comments, remove comments, discard feedback, erase notes, wipe, empty, start over',
   copyBranch: 'current branch, git branch, checkout, clipboard, branch to clipboard',
