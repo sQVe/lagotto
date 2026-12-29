@@ -11,8 +11,8 @@ interface RowAction {
 /** How far a hand moves that means to stay where it is. */
 const steadyDistance = 4;
 
-/** The keyboard stays in the list, because the button is not something to go to. */
-const keepFocus = (event: MouseEvent) => {
+/** The mouse leaves the keyboard where it is, because nothing in the list is something to go to. */
+export const keepFocus = (event: MouseEvent): void => {
   event.preventDefault();
 };
 

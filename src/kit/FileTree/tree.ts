@@ -13,7 +13,8 @@ import {
 import { coveredPick, listPlace } from './listPlace.ts';
 import type { Files, Folds, Report, View } from './model.ts';
 import { countFiles, foldersIn, shortNames } from './paths.ts';
-import { rowButton } from './rowButton.ts';
+import { pressedHeading, pressedRow } from './pressed.ts';
+import { keepFocus, rowButton } from './rowButton.ts';
 import { marksOf, rowContent } from './rows/content.ts';
 import { describe } from './rows/labels.ts';
 import {
@@ -43,15 +44,6 @@ interface DrawnTree {
   readonly select: (index: number, isGoing: boolean) => void;
   readonly close: () => void;
 }
-
-/** The section whose heading has the button that an event is about. */
-const pressedHeading = (event: Event) => {
-  const path = event.composedPath();
-  const icon = path.find((target) => target instanceof SVGSVGElement);
-  const isButton = icon?.closest('[data-item-section="decoration"]') != null;
-
-  return isButton ? icon.closest<HTMLElement>('[data-button]')?.dataset['button'] : undefined;
-};
 
 /** A click focuses a row too, but that is not where the keyboard is. */
 const isPointing = () => 'pointing' in document.documentElement.dataset;
@@ -296,6 +288,19 @@ export const drawTree = (
     }
   };
 
+  const selectByClick = (event: MouseEvent, path: string, isSticky: boolean) => {
+    // Focusing a folder that sticks to the top would scroll to where it is in the list.
+    if (!isSticky) {
+      tree.focusPath(path);
+    }
+
+    if (event.shiftKey) {
+      report.extended(filesAt(path), isAdding(event));
+    } else {
+      report.toggled(filesAt(path));
+    }
+  };
+
   const click = (event: MouseEvent) => {
     const heading = pressedHeading(event);
 
@@ -310,11 +315,8 @@ export const drawTree = (
       return;
     }
 
-    const row = event
-      .composedPath()
-      .find((target) => target instanceof HTMLElement && target.dataset.itemPath !== undefined);
-
-    const path = row instanceof HTMLElement ? row.dataset.itemPath : undefined;
+    const row = pressedRow(event);
+    const path = row?.dataset.itemPath;
     const index = path === undefined ? undefined : rows.indices.get(path);
 
     if (extendsSelection(event)) {
@@ -327,17 +329,13 @@ export const drawTree = (
 
     reached = path;
 
-    if (extendsSelection(event)) {
-      // Focusing a folder that sticks to the top would scroll to where it is in the list.
-      if (row instanceof HTMLElement && row.dataset.fileTreeStickyRow !== 'true') {
-        tree.focusPath(path);
-      }
+    // A press with the keyboard has no count. On a folder it keeps its place, to go on from there.
+    if (event.detail > 0 || index !== undefined) {
+      report.passed();
+    }
 
-      if (event.shiftKey) {
-        report.extended(filesAt(path), isAdding(event));
-      } else {
-        report.toggled(filesAt(path));
-      }
+    if (extendsSelection(event)) {
+      selectByClick(event, path, row?.dataset.fileTreeStickyRow === 'true');
     } else if (index !== undefined) {
       current = path;
       report.open(index);
@@ -485,8 +483,7 @@ export const drawTree = (
   const rowAfter = scrolling(tree, node);
 
   const step = (event: KeyboardEvent) => {
-    // After a click on a file, the keys for scrolling are for the diff that shows it.
-    const row = isPointing() || focusedRow() === undefined ? undefined : rowAfter(event);
+    const row = focusedRow() === undefined ? undefined : rowAfter(event);
 
     isStepping = row !== undefined || isMovingKey(event);
     isReaching = row !== undefined || isReachingKey(event);
@@ -537,6 +534,7 @@ export const drawTree = (
     }
   };
 
+  node.addEventListener('mousedown', keepFocus);
   // Capture, so the new file is known before the tree reports its selection.
   node.addEventListener('click', click, { capture: true });
   node.addEventListener('keydown', press, { capture: true });
@@ -775,6 +773,7 @@ export const drawTree = (
       drags?.arrive();
     },
     close(): void {
+      node.removeEventListener('mousedown', keepFocus);
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', press, { capture: true });
       node.removeEventListener('keydown', selectByKey, { capture: true });

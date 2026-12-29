@@ -433,6 +433,15 @@ it.effect('taking away the current file goes to the next selected one, and stays
   }),
 );
 
+it.effect('a reader who is done in the list goes on in the diff', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    story.send(ReviewMessage.PassedList()).expectExact(FocusDiff);
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+  }),
+);
+
 it.effect('clearing the selection with its button leaves the focus where Escape helps', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();

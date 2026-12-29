@@ -9,16 +9,16 @@ const isIn = (event: Event, selector: string) =>
 /** Whether the key moves the focus between rows, which then has to show. */
 const movesInList = (event: KeyboardEvent) => {
   const { key } = event;
-  const inTree = treeKeys.has(key) && isIn(event, '[role="treeitem"]');
+  const reaches = treeKeys.has(key) && isIn(event, '[role="treeitem"]');
   const isShifted = event.shiftKey && key.length === 1;
   const isOther = isShifted && key.toLowerCase() !== 'g';
   const isHalf = event.ctrlKey && ['d', 'u'].includes(key.toLowerCase());
   const isWalking = listKeys.has(key) && !isOther;
   const isMoving = isWalking || isHalf;
-  const inList = isMoving && isIn(event, '.matchList, .besideList');
+  const inList = isMoving && isIn(event, '.matchList, .besideList, [role="treeitem"]');
   const entersList = key === 'ArrowDown' && isIn(event, '.textQuery');
 
-  return inTree || inList || entersList;
+  return reaches || inList || entersList;
 };
 
 /**

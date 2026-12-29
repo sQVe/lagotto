@@ -292,6 +292,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClearedSearch: {},
   PressedDown: {},
   LeftList: {},
+  PassedList: {},
   MovedFocus: {},
   PickedKind: { kind: Schema.String },
   TypedOnly: { patterns: Schema.String },

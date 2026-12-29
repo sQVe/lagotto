@@ -42,8 +42,9 @@ looks like a trap. While a definition or a file is still on its way, they do not
 keyboard is there when it comes. The keys that mark a file as viewed still do nothing there.
 
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
-with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses
-Alt, because desktops and keyboard layouts take many of those.
+with H and L, or with the arrows, moves the focus between the diff and the area. They do not go to
+the file list, because the keyboard stays in the code there. No hotkey uses Alt, because desktops
+and keyboard layouts take many of those.
 
 Dragging its edge or Resize diff in Ctrl+K sets the width. A list gets less room than code. In a
 narrow window a file covers the diff, but a list takes the place of the files, so that the diff it

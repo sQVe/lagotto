@@ -33,6 +33,7 @@ export interface Report {
   readonly extended: (files: readonly number[], adding: boolean, from?: readonly number[]) => void;
   readonly folders: (folders: Folds) => void;
   readonly left: () => void;
+  readonly passed: () => void;
   readonly escaped: () => void;
   readonly heading: (section: string) => void;
   readonly row: (index: number, section: string) => void;
@@ -158,6 +159,8 @@ export const Messages = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   /** The reader went up from the first row. */
   LeftTop: {},
+  /** The reader is done in the list, so the keyboard goes on to the code. */
+  PassedOn: {},
   /** The button on the heading of a section. */
   PickedHeading: { section: Schema.String },
   /** The button on a file. */

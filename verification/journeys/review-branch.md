@@ -145,9 +145,10 @@ committed file with a folder of the same name that holds two files.
    and expect it to stay closed and selected, also after making the window taller. Click its header
    and expect it to open. Scroll up and expect the tree to follow again. Open a branch that changes
    only the lock file and expect its code.
-3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
-   Right to close and open folders, and Enter to open a file. Expect one filled row with round
-   corners, in line with the search field, also after Shift with an arrow key and Ctrl+A.
+3. With the keyboard alone, tab to the tree. Use the arrow keys, J, K, Home and End to move, and
+   Left and Right to close and open folders. Press Enter on a file and expect the down arrow to
+   scroll its code. Tab back to the tree. Expect one filled row with round corners, in line with the
+   search field, also after Shift with an arrow key and Ctrl+A.
 4. Drag the edge of the panel, then focus it and use the arrow keys. Restart the app and expect the
    same width. Make the window small and expect the diff to keep at least 40% of it.
 5. In a repository with more files than fit in the panel, rest the pointer on the tree and turn the
@@ -230,17 +231,19 @@ Use a review with folders and enough files to scroll the tree.
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.
 3. Click a selected file and expect to go there. Click another file and expect every file again.
-4. With the keyboard alone, move in the tree with the arrow keys and expect the diff to follow.
-   Press Space on a file and expect its current change marked, and V to mark the file. Press Q and
-   expect the outlined file to move, and the outline on the next one. Go to a folder, press V and
-   expect nothing. Press Q and expect all its files in the queue. Press Q on a heading and expect
-   nothing. Go to a folder again and press Shift+J, then V. Expect the outline to go along and that
-   file marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in
-   the closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an
-   open folder and expect to skip it. Press Escape and expect every file, and the outline back on
-   the current one. Press V and expect that file marked. From a file several folders deep, select
-   with Shift and an arrow until that file is out of sight. Press Escape. Select the same files
-   again, press the cross in the bar and then Ctrl+H. Expect the outline on that file both times, in
+   After each click on a file or folder, also with Ctrl, Shift or the right button, expect no
+   outline in the tree, the down arrow to scroll the code, and J to go to the next change.
+4. Tab to the tree, move with the arrow keys and with J and K, and expect the diff to follow. Press
+   Space on a file and expect its current change marked, and V to mark the file. Press Q and expect
+   the outlined file to move, and the outline on the next one. Go to a folder, press V and expect
+   nothing. Press Q and expect all its files in the queue. Press Q on a heading and expect nothing.
+   Go to a folder again and press Shift+J, then V. Expect the outline to go along and that file
+   marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in the
+   closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an open
+   folder and expect to skip it. Press Escape and expect every file, and the outline back on the
+   current one. Press V and expect that file marked. From a file several folders deep, select with
+   Shift and an arrow until that file is out of sight. Press Escape. Select the same files again,
+   press the cross in the bar and tab to the tree. Expect the outline on that file both times, in
    sight.
 5. Select several files. Press Shift+J, Shift+K, J, K, V and Space and expect to stay within them.
    Show only one file. Expect each of those keys to go on to the next or previous file in the list,
@@ -309,16 +312,16 @@ Use a review with several files and comments in more than one of them.
    expect the place you came from. Go to a comment, open a file with O and close the area. Press
    Backspace and expect the same.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
-6. Press Ctrl+H, then drag the edge of the area. Press J and expect the diff at its next change.
+6. Press Ctrl+H in the area, then drag its edge. Press J and expect the diff at its next change.
    Pick Resize diff in Ctrl+K. Expect the code to follow each time and nothing to be cut off. Make
    the window 600 pixels wide. Expect a file over the diff, and the comments above it. Make the
    window wide again, open a file with a long name and drag the area as narrow as it goes. Expect to
    tell which file it is, also when its header says “Out of date”, “2 left” and that whitespace
    changes are hidden.
-7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
-   file in the area, expect a thin outline around it while the focus is there, and none around the
-   diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
-   code of the area and expect none.
+7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the diff and the area, and never to the
+   files. Tab to the files, press Ctrl+L and expect it in the diff. With a file in the area, expect
+   a thin outline around it while the focus is there, and none around the diff. Click a file in the
+   list, press Ctrl+L and expect the outline again. Click in the code of the area and expect none.
 8. Delete every comment and open the comments with Ctrl+B or their button. Press V and expect
    nothing. Press J and expect the next change, and the area still open. Press V and expect the file
    marked. Click in the empty area and press the down arrow. Expect the code to scroll. Do the same

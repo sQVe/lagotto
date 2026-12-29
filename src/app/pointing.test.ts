@@ -44,6 +44,7 @@ test.for(['ArrowDown', 'End', 'j', 'k', 'J', 'K'])(
   (key) => {
     expect(showsFocus(key, '.matchList')).toBe(true);
     expect(showsFocus(key, '.besideList')).toBe(true);
+    expect(showsFocus(key, '[role="treeitem"]')).toBe(true);
   },
 );
 
