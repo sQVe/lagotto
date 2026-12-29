@@ -1,4 +1,4 @@
-import { Context, Effect, Fiber, Predicate, Schema, Semaphore } from 'effect';
+import { Context, Effect, Fiber, Schema, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 
@@ -6,57 +6,65 @@ import { ReviewError } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
-import { connectTo } from './mcp.ts';
-import { openedThreads, stillThere } from './opened.ts';
-import type { OpenedThreads } from './opened.ts';
+import { Computer, findComputer } from './link.ts';
 import { findServer } from './server.ts';
-import { cannotForget, signIn, signOut } from './signIn.ts';
-import { followThreads } from './threads.ts';
-import type { Thread } from './threads.ts';
-import type { T3State } from './work.ts';
+import { signIn } from './signIn.ts';
+import type { Look } from './threads.ts';
+import { watchComputers } from './watch.ts';
+import type { OtherComputer } from './work.ts';
 
 type Services = FileSystem.FileSystem | HttpClient.HttpClient;
 
-interface FoundThreads {
-  readonly state: T3State;
-  /** Why the saved sign-in does not count. */
+/** What goes on in T3 on all connected computers. The state is that of this one. */
+interface Found extends Look {
+  /** Why the saved sign-ins do not count. */
   readonly problem?: string;
-  readonly threads: readonly Thread[];
+  readonly others: readonly OtherComputer[];
+  readonly isFollowing: boolean;
 }
 
-/** The parts of it that need nothing more to run. */
-interface Following {
-  readonly findOpened: Effect.Effect<Effect.Success<OpenedThreads['find']>>;
-  readonly follow: (...args: Parameters<OpenedThreads['turn']>) => Effect.Effect<void, ReviewError>;
-}
-
-interface Options {
-  /** How long to wait between two looks at the threads of a computer, in milliseconds. */
-  readonly pause?: number;
-  /** The shortest wait between two looks at what is open in T3, in milliseconds. */
-  readonly openedPause?: number;
-}
-
-/** The T3 on this computer, which the reader can let Lagotto read. */
-export interface T3 extends Following {
-  readonly find: Effect.Effect<FoundThreads>;
-  /** Takes a code that the reader made in T3. */
-  readonly connect: (code: string) => Effect.Effect<void, ReviewError>;
+/** The T3 on this computer and on others, which the reader can let Lagotto read. */
+export interface T3 {
+  readonly find: Effect.Effect<Found>;
+  /** Takes a code or a link that the reader made in T3. Answers whether it is for this computer. */
+  readonly connect: (code: string) => Effect.Effect<boolean, ReviewError>;
+  /** Forgets all computers. */
   readonly disconnect: Effect.Effect<void, ReviewError>;
+  /** Turns following on or off. */
+  readonly follow: (isOn: boolean) => Effect.Effect<void, ReviewError>;
 }
 
 const Saved = Schema.Struct({
   token: Schema.optionalKey(Schema.String),
+  others: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ...Computer.fields, token: Schema.String })),
+  ),
+  isFollowing: Schema.optionalKey(Schema.Boolean),
   /** How often the reader disconnected, after which a code from before does not count. */
   disconnects: Schema.optionalKey(Schema.Int),
 });
 
-const forget = (server: string | undefined, token: string | undefined) => {
-  if (token === undefined) {
-    return Effect.void;
+const usualPause = 1000;
+
+/** T3 lets no program end such a sign-in, not even its own. */
+const stillThere = new ReviewError({
+  message:
+    'Disconnected. T3 still lists a sign-in for Lagotto on each computer that was connected, under Settings, Sharing & access. Revoke it there, or it ends by itself within 30 days.',
+});
+
+/** Adds the sign-in of a computer, in place of the one before. Nothing stands for this one. */
+const withComputer = (
+  saved: typeof Saved.Type,
+  computer: typeof Computer.Type | undefined,
+  token: string,
+): typeof Saved.Type => {
+  if (computer === undefined) {
+    return { ...saved, token };
   }
 
-  return server === undefined ? Effect.fail(cannotForget) : signOut(server, token);
+  const kept = (saved.others ?? []).filter(({ id }) => id !== computer.id);
+
+  return { ...saved, others: [...kept, { ...computer, token }] };
 };
 
 /** Goes on when the window closes, which must not leave a sign-in behind that nobody has. */
@@ -65,7 +73,8 @@ const finish = <A, E, R>(change: Effect.Effect<A, E, R>) =>
 
 export const makeT3 = Effect.fn('makeT3')(function* (
   dataFolder: string,
-  { pause = 3000, openedPause = 1000 }: Options = {},
+  /** The shortest wait between two looks at a computer, in milliseconds. */
+  pause?: number,
 ): Effect.fn.Return<T3, never, Services> {
   const given = yield* Effect.context<Services>();
 
@@ -91,67 +100,50 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     },
   };
 
-  const opened = openedThreads(dataFolder, openedPause);
+  const watch = watchComputers(pause ?? usualPause);
 
-  /** What goes on in T3 with the sign-in that was last used. */
-  let followed:
-    | { readonly key: string; readonly look: ReturnType<typeof followThreads> }
-    | undefined;
-
-  const readThreads = Effect.fnUntraced(function* (server: string, token: string) {
-    const key = server + ' ' + token;
-
-    if (followed?.key !== key) {
-      followed = {
-        key,
-        look: followThreads(yield* connectTo(server + '/mcp', token), pause),
-      };
-    }
-
-    return yield* followed.look;
-  });
-
-  const forgetThreads = Effect.sync(() => {
-    followed = undefined;
-  });
-
-  const look = Effect.fnUntraced(function* (
+  const lookHere = Effect.fnUntraced(function* (
     token: string | undefined,
-  ): Effect.fn.Return<Pick<FoundThreads, 'state' | 'threads'>, never, Services> {
-    const server = yield* findServer;
+  ): Effect.fn.Return<Look, never, Services> {
+    const origin = yield* findServer;
 
     if (token === undefined) {
-      return { state: server === undefined ? 'missing' : 'off', threads: [] };
+      return { state: origin === undefined ? 'missing' : 'off', threads: [] };
     }
 
-    if (server === undefined) {
-      return { state: 'stopped', threads: [] };
-    }
-
-    return yield* readThreads(server, token).pipe(
-      Effect.tapError(() => forgetThreads),
-      // T3 forgets its connections when it starts again.
-      Effect.retry({ while: (error) => Predicate.isTagged(error, 'T3Unreachable'), times: 1 }),
-      Effect.match({
-        onSuccess: (threads) => ({ state: 'on' as const, threads }),
-        onFailure: (error) => ({
-          state: Predicate.isTagged(error, 'SignInEnded')
-            ? ('ended' as const)
-            : ('stopped' as const),
-          threads: [],
-        }),
-      }),
-    );
+    return origin === undefined
+      ? { state: 'stopped', threads: [] }
+      : yield* watch({ origin, token });
   });
 
-  /** Windows look in turn, so that they share what is known. */
-  const looking = Semaphore.makeUnsafe(1);
-
   const find = Effect.gen(function* () {
-    const { saved, problem } = yield* readSaved(file);
-    const found = yield* looking.withPermit(look(saved.token));
+    const {
+      saved: { token, others: added = [], isFollowing = false },
+      problem,
+    } = yield* readSaved(file);
 
-    return { ...found, ...(problem !== undefined && { problem }) };
+    const lookThere = ({ name, origin, token: own }: (typeof added)[number]) =>
+      watch({ origin, token: own, computer: name });
+
+    const [here, there] = yield* Effect.all(
+      [lookHere(token), Effect.forEach(added, lookThere, { concurrency: 'unbounded' })],
+      { concurrency: 'unbounded' },
+    );
+
+    const all = [here, ...there];
+
+    const [opened] = all
+      .flatMap((one) => one.opened ?? [])
+      .toSorted((one, other) => other.at - one.at);
+
+    return {
+      state: here.state,
+      threads: all.flatMap(({ threads }) => threads),
+      others: added.map(({ name }, index) => ({ name, state: there[index]?.state ?? 'stopped' })),
+      isFollowing,
+      ...(opened && { opened }),
+      ...(problem !== undefined && { problem }),
+    };
   });
 
   /** Changes what is saved, and gives what was there. Another Lagotto can change it meanwhile. */
@@ -173,46 +165,39 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     // A code works once, so find out first whether its sign-in can be saved.
     const asked = yield* change((saved) => saved);
     const server = yield* findServer;
+    const computer = yield* findComputer(code, server);
+    const origin = computer?.origin ?? server;
 
-    if (server === undefined) {
+    if (origin === undefined) {
       return yield* new ReviewError({ message: 'T3 is not running on this computer.' });
     }
 
-    const token = yield* signIn(server, code);
+    const token = yield* signIn(origin, code);
     const isWanted = (saved: typeof Saved.Type) => saved.disconnects === asked.disconnects;
 
-    const before = yield* change((saved) => (isWanted(saved) ? { ...saved, token } : saved)).pipe(
-      Effect.tapError(() => Effect.ignore(forget(server, token))),
+    const before = yield* change((saved) =>
+      isWanted(saved) ? withComputer(saved, computer, token) : saved,
     );
 
-    if (!isWanted(before)) {
-      yield* forget(server, token);
-
-      return yield* new ReviewError({ message: 'You disconnected T3 meanwhile.' });
-    }
-
-    return yield* forget(server, before.token);
+    return isWanted(before) ? computer === undefined : yield* stillThere;
   });
 
   const disconnect = Effect.gen(function* () {
-    const server = yield* findServer;
-    const { token } = yield* change(({ disconnects = 0 }) => ({ disconnects: disconnects + 1 }));
+    const { token, others } = yield* change(({ disconnects = 0 }) => ({
+      disconnects: disconnects + 1,
+    }));
 
-    // T3 has to hear of the first sign-in also when the second one cannot be forgotten.
-    const forgotten = yield* Effect.result(opened.forget);
-
-    yield* forget(server, token);
-
-    const isFollowing = yield* Effect.fromResult(forgotten);
-
-    yield* isFollowing ? Effect.fail(stillThere) : Effect.void;
+    return token === undefined && others === undefined ? undefined : yield* stillThere;
   });
 
   return {
     find: Effect.provideContext(find, services),
-    findOpened: Effect.provideContext(opened.find, services),
-    follow: (isOn, code) => Effect.provideContext(finish(opened.turn(isOn, code)), services),
     connect: (code) => Effect.provideContext(finish(connect(code)), services),
     disconnect: Effect.provideContext(finish(disconnect), services),
+    follow: (isFollowing) =>
+      Effect.provideContext(
+        finish(Effect.asVoid(change((saved) => ({ ...saved, isFollowing })))),
+        services,
+      ),
   };
 });

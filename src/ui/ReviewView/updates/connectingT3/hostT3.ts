@@ -1,7 +1,7 @@
 import { Clock, Effect, Layer, Schema } from 'effect';
 import { Command } from 'effect/ui';
 
-import { AwayBranch, FollowT3 as Asked } from '../../../../core/t3/work.ts';
+import { AwayBranch } from '../../../../core/t3/work.ts';
 import { Connections } from '../../../reload/connections.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { explain } from '../../host.ts';
@@ -29,7 +29,7 @@ export class ConnectT3 extends Command.Service<ConnectT3>()('lagotto/ui/ConnectT
       return ({ code }) =>
         apart((client) => client.connectT3({ code })).pipe(
           Effect.match({
-            onSuccess: () => ReviewMessage.AnsweredT3({ state: 'on' }),
+            onSuccess: (isHere) => ReviewMessage.AnsweredT3({ ...(isHere && { state: 'on' }) }),
             onFailure: (error) => ReviewMessage.AnsweredT3({ problem: explain(error) }),
           }),
         );
@@ -80,9 +80,9 @@ export class CheckOut extends Command.Service<CheckOut>()('lagotto/ui/CheckOut',
   );
 }
 
-/** Turns following on or off. A code is traded in first. */
+/** Turns following on or off. */
 export class FollowT3 extends Command.Service<FollowT3>()('lagotto/ui/FollowT3', {
-  args: Asked.fields,
+  args: { isOn: Schema.Boolean },
   success: ReviewMessage,
 }) {
   static readonly layer = this.toLayer(

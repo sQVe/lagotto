@@ -1,4 +1,4 @@
-# ADR 0052: Read T3 through its tools for other programs
+# ADR 0052: Read T3 through the list for its own apps
 
 **Date**: 2026-12-28\
 **Status**: Accepted
@@ -6,39 +6,36 @@
 ## Context
 
 The reader works with coding agents in T3 and reviews their branches in Lagotto. They want to see in
-Lagotto what T3 works on, also on their other computers. Lagotto needs a source for that which keeps
-working when T3 updates, and which cannot change anything in T3.
+Lagotto what T3 works on, also on their other computers, and to go to the thread that is open in T3.
+Lagotto needs a source for that which cannot change anything in T3.
 
 ## Decision
 
-Ask the T3 server on this computer through MCP, which it has for other programs. It passes questions
-on to the computers that are linked in T3, so Lagotto keeps no list of computers and needs no SSH.
+Read the list of threads that T3 has for its own apps. It is the only one that says which thread is
+open, and it also says where each thread works and what it does. So one sign-in is enough for all.
 
-The reader connects once in Settings. Lagotto never connects by itself. They make a code in T3 and
-paste it, and Lagotto trades it for a sign-in. It asks T3 for one that can only read, whatever the
-code allows, and gives back one that can do more.
+The reader connects once in Settings for each computer. Lagotto never connects by itself. They make
+a “Read only” link in T3 and paste it, and Lagotto trades its code for a sign-in. It asks T3 for one
+that can only read, whatever the code allows, and takes no other.
 
-Send the code the way T3's own page does. That page is private and can change with an update of T3,
-which then stops new sign-ins and leaves the ones that Lagotto has. Say so when it happens.
+Find the T3 on this computer in the file that it writes when it starts. A link for another computer
+says where that one is. Send its code and sign-in over an encrypted connection only. Follow no
+redirect, which could take them elsewhere.
 
-Find the server in the file that it writes when it starts. Use the code and the sign-in only on this
-computer, and follow no redirect, which could take them elsewhere. Following is the one exception:
-the reader can paste a link for another computer, and that link says where to use its code.
+Keep the sign-ins in a file of their own that only the reader's account can open. The page never
+gets them. Disconnecting deletes them all.
 
-Keep the sign-in in a file of its own that only the reader's account can open. The page never gets
-it. Disconnecting deletes it and tells T3 to forget it. When T3 cannot, say so.
-
-Show what T3 does under the branch on screen and in the list of branches: it needs the reader,
-works, or is idle. A thread that failed needs the reader too. When several work on a branch, show
-the first of these that applies. The state never moves a branch in the list or reloads a review.
+Show what T3 does under the branch on screen and in the list of branches: it works, or is idle. The
+reader wants no more states than these two, so an agent that waits for them or failed is idle too.
+When several work on a branch, one that works counts. The state never moves a branch in the list or
+reloads a review.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.
 
-Ask every three seconds while the window is visible, because T3 tells other programs nothing by
-itself. Its list of threads lacks the branch, so read a thread once for each state it is in. Leave
-out threads that are settled, which the reader is done with, and those of subagents: reading one
-tells T3 that its answer arrived.
+Ask every second while the window is visible, and less often when it takes long, because T3 tells
+others nothing by itself. Leave out threads that are settled or archived, which the reader is done
+with, and those that T3 shows inside another one, such as subagents.
 
 List the branches that T3 works on elsewhere and that have no worktree here after the others,
 because the reader wants to review those too. A review needs Git and the files on this computer, so
@@ -58,15 +55,8 @@ are edits or commits here that the pushed branch lacks, change nothing, say why 
 here. Never merge or rebase, also not after a push that replaced commits.
 
 Follow the thread that is open in T3 when the reader turns that on, because looking up a branch by
-its name is the work that this connection takes away. T3 saves when each thread was last opened, but
-gives that to its own apps alone, and refuses the sign-in of other programs there. So the reader
-pastes a second code, because each one works once. Lagotto trades it for a second sign-in, which can
-only read whatever the code allows, and keeps it apart from the first one.
-
-T3 saves when a thread was opened on the computer that the thread runs on, also when the reader
-opens it from elsewhere. So following threads on another computer needs a sign-in there. The reader
-pastes the link that T3 makes for that computer, which holds both the address and the code. Send
-them over an encrypted connection only.
+its name is the work that this connection takes away. T3 saves when a thread was opened on the
+computer that the thread runs on, also when the reader opens it from elsewhere.
 
 The clock of another computer can be wrong. Count its thread as opened between the last two looks
 there, by the clock here. A slow computer does not hold up the threads of this one.
@@ -81,8 +71,8 @@ Go at once, also in the middle of a review. The reader is in T3 then, and what t
 Stay when that cannot be saved. Never go to a project that they do not have in Lagotto, which could
 start its programs.
 
-Ask for that list every second, and less often when it takes long. When T3 answers in another way
-than Lagotto knows, stop following and say so beside the branch. The rest does not depend on it.
+When T3 answers in another way than Lagotto knows, show no states, stop following and say so.
+Reviews do not depend on it.
 
 Without T3, reviews work as before. Only Settings says what is wrong.
 
@@ -93,8 +83,8 @@ would be a guess. The code for T3 is one module instead.
 
 A sign-in lasts 30 days. After that, the reader connects again.
 
-T3 lets no program end a sign-in to follow it. After a disconnect, the reader has to revoke it in T3
-on each computer, or it ends after 30 days. Lagotto forgets it either way, and says so.
+T3 lets no program end such a sign-in. After a disconnect, the reader has to revoke it in T3 on each
+computer, or it ends after 30 days. Lagotto forgets it either way, and says so.
 
 T3 lists only the 25 threads that were settled last, so opening an older one does nothing. The whole
 list would grow without end, and is asked for every second.
@@ -104,27 +94,32 @@ also right after the reader adds it.
 
 One computer cannot be removed by itself. Disconnecting removes them all.
 
-Following can break with any update of T3. Every part of Lagotto that asks for the list is in one
-file for that reason.
+The list is private, so states and following can both break with any update of T3. Only one file of
+Lagotto knows its shape for that reason.
+
+Lagotto does not know the computers that are linked in T3. The reader connects each one.
 
 Other programs of the reader can open the file with the sign-in, as they can with that of most
 command line tools. All it allows is reading threads.
 
-A state can be a few seconds old. One of a computer that no longer answers goes away after 15
-seconds.
+States of another computer that no longer answers go away after 15 seconds.
 
 A remote is asked once for each load and each change of state, not every few seconds. A push while
 the agent goes on working shows when it stops. In a clone that lacks some objects, Git can fetch a
 few of them to answer.
 
-MCP cannot tell what is on the disk of another computer, such as edits or commits that are not
+The list cannot tell what is on the disk of another computer, such as edits or commits that are not
 pushed.
 
 ## Alternatives considered
 
-Following could use the tools for other programs instead, once T3 says there when a thread was
-opened. That needs a change in T3. The title of its window names the thread, but titles are not
-unique, and each desktop gives them in its own way.
+T3 has tools for other programs, through MCP. Those keep working when T3 updates, and pass questions
+on to linked computers. They do not say which thread is open, and T3 refuses their sign-in for the
+list that does. The reader would connect twice, which is more work than an update of Lagotto now and
+then.
+
+The title of T3's window names the open thread. Titles are not unique, and each desktop gives them
+in its own way.
 
 T3's own app gets each change at once over an internal connection. That one is private, can change
 with every update, and needs a connection to each computer.

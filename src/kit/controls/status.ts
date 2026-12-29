@@ -2,9 +2,9 @@ import type { Html } from 'effect/ui/html';
 
 import { tip } from '../overlays/Tooltip.ts';
 
-/** Something that goes on elsewhere, and whether the reader has to do anything about it. */
+/** Whether something goes on elsewhere. */
 export interface Status {
-  readonly kind: 'urgent' | 'busy' | 'done';
+  readonly kind: 'busy' | 'done';
   readonly says: string;
 }
 

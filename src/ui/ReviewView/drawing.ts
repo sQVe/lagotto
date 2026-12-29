@@ -17,7 +17,7 @@ import { drawSniffingDog } from '../Logo.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
-import { aboutFollow, aboutOther } from '../settingsDialog/drawT3.ts';
+import { about, aboutOther } from '../settingsDialog/drawT3.ts';
 import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { describeProblem } from './choicesProblem.ts';
@@ -466,26 +466,23 @@ export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, '
 
 /** Says that Lagotto does not follow T3 now, although the reader wants it to. */
 export const drawLost = (h: H, { t3 }: Ready): Drawn<HTMLDivElement, 'div'> | null => {
-  const { state = 'never', others } = t3.follow;
-  const isLost = !['never', 'off', 'on'].includes(state);
+  const { state = 'off', others, follow } = t3;
+
+  if (!follow.isOn) {
+    return null;
+  }
+
+  const isLost = state === 'stopped' || state === 'ended' || state === 'changed';
   // One that does not answer now can be asleep, and the reader can do nothing about it.
   const other = others.find((one) => one.state === 'ended' || one.state === 'changed');
-  const lost = isLost ? { name: 'T3', why: aboutFollow[state] } : undefined;
-
-  const lostOther =
-    other && state === 'on' ? { name: other.name, why: aboutOther(other) } : undefined;
-
-  const shown = lost ?? lostOther;
+  const lostOther = other && { name: other.name, why: aboutOther(other) };
+  const shown = isLost ? { name: 'T3', why: about[state] } : lostOther;
 
   if (shown === undefined) {
     return null;
   }
 
-  const open = button(
-    h,
-    'link',
-    ReviewMessage.RequestedSettings({ page: 't3', setting: 'followT3' }),
-  )
+  const open = button(h, 'link', ReviewMessage.RequestedSettings({ page: 't3', setting: 't3' }))
     .class('lostT3')
     .attrs(tip(shown.why))
     .children('Not following ' + shown.name);

@@ -368,7 +368,8 @@ it.effect('removes the project before it follows T3 to another one', () =>
       ReviewMessage.FoundT3({
         state: 'on',
         work: [],
-        follow: { state: 'on', opened: { folder, at } },
+        isFollowing: true,
+        opened: { folder, at },
       });
 
     story

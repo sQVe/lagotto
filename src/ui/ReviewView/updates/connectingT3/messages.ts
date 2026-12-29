@@ -8,16 +8,15 @@ export const t3Messages = {
   /** The code from T3 that connects Lagotto to it. */
   TypedT3Code: { code: Schema.String },
   PressedConnectT3: {},
-  /** T3 took the code or forgot the connection, or it went wrong. */
+  /** T3 took the code or Lagotto forgot the sign-ins, or it went wrong. */
   AnsweredT3: {
+    /** How it is on this computer now, unless the code was for another one. */
     state: Schema.optionalKey(T3State),
     problem: Schema.optionalKey(Schema.String),
   },
   PressedDisconnectT3: {},
   /** The reader went to a branch in Lagotto while it follows T3. */
   WentByHand: { at: Schema.Finite },
-  /** The code from T3 that lets Lagotto follow it. */
-  TypedFollowCode: { code: Schema.String },
   /** The reader wants the branch of the thread that is open in T3 from the computer that has it. */
   TookOffer: {},
   TurnedFollow: { isOn: Schema.Boolean },

@@ -13,12 +13,10 @@ const away = {
   remote: 'example.com/acme/shop',
 };
 
-it('says what matters most when several threads work on a branch', () => {
+it('says that somebody works on a branch, also when other threads there are idle', () => {
   const idle = { state: 'idle', ...here } as const;
   const works = { state: 'works', elsewhere: away } as const;
-  const asks = { state: 'asks', ...here } as const;
 
-  expect(workOn([idle, works, asks], place)?.says).toBe('Needs you');
   expect(workOn([idle, works], place)?.says).toBe('Working · laptop');
   expect(workOn([idle], place)?.says).toBe('Idle');
 });
@@ -50,7 +48,7 @@ it('gets a branch from where the state in the list comes from', () => {
 
   const work = [
     { state: 'idle', elsewhere: away },
-    { state: 'asks', elsewhere: fork },
+    { state: 'works', elsewhere: fork },
   ] as const;
 
   const [found] = awayBranches(work, [{ repository: away.repository, branches: [] }]);

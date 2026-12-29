@@ -39,36 +39,50 @@ export const withT3 = ({
   rootOf,
 }: Known): {
   readonly take: Away['take'];
-  readonly findT3: (asked: {
-    readonly repositories: readonly string[];
-  }) => FromGit<typeof FoundT3.Type>;
+  readonly findT3: (asked: { readonly repositories: readonly string[] }) => FromGit<FoundT3>;
   readonly findPushed: (
     pushed: PushedBranch,
     asking: Asking,
   ) => FromGit<string | null, ReviewError>;
   readonly checkOut: (away: AwayBranch) => FromGit<string, ReviewError>;
-  readonly connectT3: (asked: { readonly code: string }) => ReturnType<T3['connect']>;
+  readonly connectT3: (asked: {
+    readonly code: string;
+  }) => ReturnType<T3['connect']> | typeof withoutT3;
   readonly disconnectT3: () => T3['disconnect'] | typeof withoutT3;
   readonly followT3: (asked: {
     readonly isOn: boolean;
-    readonly code?: string;
   }) => ReturnType<T3['follow']> | typeof withoutT3;
 } => {
   const remotesOf = remoteReader(isAdded);
-  const findWork = workFinder(t3, remotesOf);
-  const findOpened = openedHere({ t3, opening, isAdded, remotesOf });
+  const findWork = workFinder(remotesOf);
+  const findOpened = openedHere({ opening, isAdded, remotesOf });
   const { take, checkOut, findNewer } = awayBranches({ opening, isAdded });
+
+  const findT3 = Effect.fnUntraced(function* (
+    known: T3,
+    repositories: readonly string[],
+  ): Effect.fn.Return<
+    FoundT3,
+    never,
+    FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+  > {
+    const { threads, opened, ...found } = yield* known.find;
+
+    const isWanted = opened !== undefined && found.isFollowing;
+    const finding = isWanted ? findOpened(opened, repositories) : Effect.undefined;
+
+    const [work, openedThread] = yield* Effect.all([findWork(threads, repositories), finding], {
+      concurrency: 'unbounded',
+    });
+
+    return { ...found, work, ...(openedThread && { opened: openedThread }) };
+  });
 
   return {
     take,
     checkOut,
     findT3: ({ repositories }) =>
-      Effect.zipWith(
-        findWork(repositories),
-        findOpened(repositories),
-        (found, open) => ({ ...found, ...open }),
-        { concurrent: true },
-      ),
+      t3 ? findT3(t3, repositories) : Effect.succeed({ state: 'missing', work: [] }),
     findPushed: (pushed, { client }) => {
       const root = rootOf(client.id);
 
@@ -76,6 +90,6 @@ export const withT3 = ({
     },
     connectT3: ({ code }) => t3?.connect(code) ?? withoutT3,
     disconnectT3: () => t3?.disconnect ?? withoutT3,
-    followT3: ({ isOn, code }) => t3?.follow(isOn, code) ?? withoutT3,
+    followT3: ({ isOn }) => t3?.follow(isOn) ?? withoutT3,
   };
 };

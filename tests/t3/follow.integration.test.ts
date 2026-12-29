@@ -1,272 +1,108 @@
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Fiber } from 'effect';
-import { HttpServerResponse } from 'effect/http';
+import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 import { openedHere } from '../../src/app/t3/openedHere.ts';
 import { remoteReader } from '../../src/app/t3/remotes.ts';
+import { withT3 } from '../../src/app/t3/withT3.ts';
+import type { T3 } from '../../src/core/t3/t3.ts';
 import { runGit } from '../runGit.ts';
 import { startT3 } from './fakeT3.ts';
-import type { FakeThread } from './fakeThreads.ts';
-import { platform, startLagotto } from './startLagotto.ts';
-
-const allOf = 0o777;
-const onlyOwner = 0o600;
-const code = 'READ-1';
+import type { FakeThread } from './fakeT3.ts';
+import { connectOther, platform, startLagotto } from './startLagotto.ts';
 
 const start = Effect.gen(function* () {
-  const { t3, make, makeSlow, server, files, data, connect } = yield* startLagotto;
+  const { t3, server, files, connect } = yield* startLagotto;
   const repository = yield* files.realPath(yield* files.makeTempDirectoryScoped());
   const git = repository + '/.git';
   const allowed: string[] = [];
   const added = new Set([git]);
 
   yield* runGit(repository, ['init', '--quiet']);
-  server.codes.add(code);
+  yield* connect(t3);
+  yield* t3.follow(true);
 
-  const isKnown = (asked: string) => Effect.sync(() => added.has(asked));
-
-  const find = openedHere({
+  const find = withT3({
     t3,
-    opening: { allow: ({ folder }) => allowed.push(folder) },
-    isAdded: isKnown,
-    remotesOf: remoteReader(isKnown),
-  })([git]);
+    opening: {
+      allow: ({ folder }) => allowed.push(folder),
+      repositoryIn: () => Effect.undefined,
+    },
+    isAdded: (asked) => Effect.sync(() => added.has(asked)),
+    rootOf: () => undefined,
+  }).findT3({ repositories: [git] });
 
   const open = (threads: readonly Partial<FakeThread>[], folder = repository) => {
-    server.computers = [
-      {
-        name: 'desktop',
-        projects: [{ id: 'lagotto', folder }],
-        threads: threads.map((thread, index) => ({
-          id: 'thread-' + index,
-          project: 'lagotto',
-          status: 'completed',
-          branch: 'main',
-          ...thread,
-        })),
-      },
-    ];
+    server.computer = {
+      name: 'desktop',
+      projects: [{ id: 'lagotto', folder }],
+      threads: threads.map((thread) => ({
+        project: 'lagotto',
+        status: 'completed',
+        branch: 'main',
+        ...thread,
+      })),
+    };
   };
 
-  return {
-    t3,
-    make,
-    makeSlow,
-    server,
-    files,
-    data,
-    repository,
-    allowed,
-    added,
-    find,
-    open,
-    connect,
-  };
+  return { t3, files, repository, allowed, added, find, open, connectOther };
 });
-
-it.live.each([
-  ['a code', code],
-  ['a link of this computer', ' http://127.0.0.1:9/pair#token=' + code + ' '],
-])('follows after the reader pastes %s, also after a restart', ([, pasted]) =>
-  Effect.gen(function* () {
-    const { t3, make, find, open, repository, allowed, files, data } = yield* start;
-
-    open([{ openedAt: 1 }]);
-    expect(yield* find).toEqual({ follow: { state: 'never' } });
-
-    yield* t3.follow(true, pasted);
-
-    expect(yield* find).toEqual({
-      follow: { state: 'on', opened: { folder: repository, at: 1 } },
-    });
-
-    expect(allowed).toEqual([repository]);
-    expect(yield* (yield* make).findOpened).toMatchObject({ state: 'on' });
-
-    const { mode } = yield* files.stat(data + '/t3-follow.json');
-
-    expect(mode & allOf).toBe(onlyOwner);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
 
 it.live('finds the thread that was opened last, once it has its worktree', () =>
   Effect.gen(function* () {
-    const { t3, find, open, repository, files } = yield* start;
+    const { find, open, repository, files } = yield* start;
     const folder = (yield* files.realPath(yield* files.makeTempDirectoryScoped())) + '/topic';
 
     yield* runGit(repository, ['worktree', 'add', '--quiet', '--orphan', '-b', 'topic', folder]);
-    yield* t3.follow(true, code);
 
     open([{ openedAt: 5 }, { openedAt: 9, folder }, {}]);
-    expect(yield* find).toMatchObject({ follow: { opened: { folder, at: 9 } } });
+    expect(yield* find).toMatchObject({ opened: { folder, at: 9 } });
 
     open([{ openedAt: 5 }, { openedAt: 9, status: 'preparing' }]);
-    expect(yield* find).toEqual({ follow: { state: 'on', opened: { at: 9 } } });
+    expect((yield* find).opened).toEqual({ at: 9 });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
 it.live('stays away from a project that the reader does not have, or a folder without Git', () =>
   Effect.gen(function* () {
-    const { t3, find, open, added, allowed, files } = yield* start;
+    const { find, open, added, allowed, files } = yield* start;
 
-    yield* t3.follow(true, code);
     added.clear();
     open([{ openedAt: 1 }]);
-    expect(yield* find).toEqual({ follow: { state: 'on', opened: { at: 1 } } });
+    expect((yield* find).opened).toEqual({ at: 1 });
 
     open([{ openedAt: 2 }], yield* files.makeTempDirectoryScoped());
-    expect(yield* find).toEqual({ follow: { state: 'on', opened: { at: 2 } } });
+    expect((yield* find).opened).toEqual({ at: 2 });
     expect(allowed).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
 it.live('leaves a project alone once the reader removed it, until they put it back', () =>
   Effect.gen(function* () {
-    const { t3, find, open, added, repository } = yield* start;
-    const there = { follow: { opened: { folder: repository, at: 1 } } };
+    const { find, open, added, repository } = yield* start;
+    const there = { opened: { folder: repository, at: 1 } };
 
-    yield* t3.follow(true, code);
     open([{ openedAt: 1 }]);
     expect(yield* find).toMatchObject(there);
 
     added.clear();
-    expect(yield* find).toEqual({ follow: { state: 'on', opened: { at: 1 } } });
+    expect((yield* find).opened).toEqual({ at: 1 });
 
     added.add(repository + '/.git');
     expect(yield* find).toMatchObject(there);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('keeps the sign-in while the reader turns it off', () =>
+it.live('says nothing about the open thread while the reader turns it off', () =>
   Effect.gen(function* () {
-    const { t3, find } = yield* start;
+    const { t3, find, open } = yield* start;
 
-    yield* t3.follow(true, code);
-    yield* t3.follow(false, undefined);
-    expect(yield* find).toEqual({ follow: { state: 'off' } });
-    yield* t3.follow(true, undefined);
-    expect(yield* find).toEqual({ follow: { state: 'on' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('looks again once the reader turns it back on', () =>
-  Effect.gen(function* () {
-    const { makeSlow, open } = yield* start;
-    const t3 = yield* makeSlow;
-
-    yield* t3.follow(true, code);
     open([{ openedAt: 1 }]);
-    expect(yield* t3.findOpened).toMatchObject({ opened: { at: 1 } });
-    yield* t3.follow(false, undefined);
-    open([{ openedAt: 2 }]);
-    yield* t3.follow(true, undefined);
-    expect(yield* t3.findOpened).toMatchObject({ opened: { at: 2 } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('says when T3 does not take a code', () =>
-  Effect.gen(function* () {
-    const { t3, find } = yield* start;
-
-    yield* t3.follow(true, code);
-
-    const { message } = yield* Effect.flip(t3.follow(true, code));
-
-    expect(message).toContain('Each one works once');
-    // The sign-in from before still works.
-    expect(yield* find).toEqual({ follow: { state: 'on' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live.each([
-  ['ended', HttpServerResponse.empty({ status: 401 })],
-  ['changed', HttpServerResponse.empty({ status: 404 })],
-  ['changed', HttpServerResponse.jsonUnsafe({ sessions: [] })],
-  ['stopped', HttpServerResponse.empty({ status: 503 })],
-] as const)('no longer follows when the list has %s', ([state, answer]) =>
-  Effect.gen(function* () {
-    const { t3, find, server } = yield* start;
-
-    yield* t3.follow(true, code);
-    server.instead.set('/api/orchestration/shell', answer);
-    expect(yield* find).toEqual({ follow: { state } });
-
-    server.instead.clear();
-    expect(yield* find).toEqual({ follow: { state: 'on' } });
-    yield* server.stop;
-    expect(yield* find).toEqual({ follow: { state: 'stopped' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('forgets its sign-in on a disconnect, and says that T3 still has one', () =>
-  Effect.gen(function* () {
-    const { t3, find, connect } = yield* start;
-
-    yield* connect(t3);
-    yield* t3.follow(true, code);
-    expect((yield* Effect.flip(t3.disconnect)).message).toContain('Revoke it there');
-    expect(yield* find).toEqual({ follow: { state: 'never' } });
-    yield* t3.disconnect;
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('ends the sign-in for the threads also when it cannot forget the one to follow', () =>
-  Effect.gen(function* () {
-    const { t3, server, files, data, connect } = yield* start;
-
-    yield* connect(t3);
-    yield* files.writeFileString(data + '/t3-follow.json', '{"version":3}');
-    yield* Effect.flip(t3.disconnect);
-    expect(server.tokens.size).toBe(0);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('keeps the code when it cannot save a sign-in', () =>
-  Effect.gen(function* () {
-    const { t3, server, files, data } = yield* start;
-
-    yield* files.writeFileString(data + '/t3-follow.json', '{"version":3}');
-    yield* Effect.flip(t3.follow(true, code));
-    expect(server.codes).toContain(code);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('does not follow when another Lagotto disconnects before T3 takes the code', () =>
-  Effect.gen(function* () {
-    const { t3, make, find, server } = yield* start;
-    const isAsked = yield* Deferred.make<true>();
-    const answers = yield* Deferred.make<true>();
-
-    server.waits.set(
-      '/oauth/token',
-      Effect.andThen(Deferred.succeed(isAsked, true), Deferred.await(answers)),
-    );
-
-    const turning = yield* Effect.forkChild(Effect.flip(t3.follow(true, code)));
-
-    yield* Deferred.await(isAsked);
-    yield* (yield* make).disconnect;
-    yield* Deferred.succeed(answers, true);
-
-    expect((yield* Fiber.join(turning)).message).toContain('Revoke it there');
-    expect(yield* find).toEqual({ follow: { state: 'never' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live.each([
-  ['damaged', '{"version":1,"token":1}'],
-  ['newer', '{"version":3,"token":"one"}'],
-] as const)('says when the saved sign-in is %s', ([state, text]) =>
-  Effect.gen(function* () {
-    const { find, files, data } = yield* start;
-
-    yield* files.writeFileString(data + '/t3-follow.json', text);
-
-    const { follow } = yield* find;
-
-    expect(follow?.state).toBe('never');
-    expect(follow?.problem).toContain(state);
+    yield* t3.follow(false);
+    expect(yield* find).toMatchObject({ state: 'on', isFollowing: false });
+    expect(yield* find).not.toHaveProperty('opened');
+    yield* t3.follow(true);
+    expect(yield* find).toMatchObject({ isFollowing: true, opened: { at: 1 } });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -281,30 +117,20 @@ const startBoth = Effect.gen(function* () {
   yield* runGit(repository, ['remote', 'add', 'origin', 'https://' + remote + '.git']);
 
   const openThere = (...threads: readonly Partial<FakeThread>[]) => {
-    other.computers = [
-      {
-        name: 'vps',
-        projects: [{ id: 'lagotto', folder: '/there', remote }],
-        threads: threads.map(({ branch = 'topic', openedAt = 0 }, index) => ({
-          id: 'there-' + index,
-          project: 'lagotto',
-          status: 'completed',
-          branch,
-          openedAt,
-        })),
-      },
-    ];
-  };
-
-  const link = (made: string) => {
-    other.codes.add(made);
-
-    return 'https://app.t3.codes/pair?host=' + encodeURIComponent(other.origin) + '#token=' + made;
+    other.computer = {
+      name: 'vps',
+      projects: [{ id: 'lagotto', folder: '/there', remote }],
+      threads: threads.map(({ branch = 'topic', openedAt = 0 }) => ({
+        project: 'lagotto',
+        status: 'completed',
+        branch,
+        openedAt,
+      })),
+    };
   };
 
   openThere();
-  yield* t3.follow(true, code);
-  yield* t3.follow(true, link('THERE-1'));
+  yield* connectOther(t3, other);
 
   const makeWorktree = Effect.gen(function* () {
     const folder = (yield* files.realPath(yield* files.makeTempDirectoryScoped())) + '/topic';
@@ -314,7 +140,7 @@ const startBoth = Effect.gen(function* () {
     return folder;
   });
 
-  return { ...started, other, openThere, link, makeWorktree };
+  return { ...started, other, openThere, makeWorktree };
 });
 
 const away = { computer: 'vps', branch: 'topic', remote };
@@ -326,16 +152,10 @@ it.live('goes to the worktree here of a thread that is opened on another compute
 
     open([{ openedAt: 5 }]);
 
-    expect(yield* find).toEqual({
-      follow: {
-        state: 'on',
-        opened: { folder: repository, at: 5 },
-        others: [{ name: 'vps', state: 'on' }],
-      },
-    });
+    expect(yield* find).toMatchObject({ opened: { folder: repository, at: 5 } });
 
     openThere({ openedAt: 9 });
-    expect(yield* find).toMatchObject({ follow: { opened: { folder } } });
+    expect(yield* find).toMatchObject({ opened: { folder } });
     expect(allowed).toContain(folder);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -348,11 +168,11 @@ it.live('says which branch only the other computer has', () =>
     openThere({ openedAt: 9 });
 
     expect(yield* find).toMatchObject({
-      follow: { opened: { away: { ...away, repository: repository + '/.git' } } },
+      opened: { away: { ...away, repository: repository + '/.git' } },
     });
 
     added.clear();
-    expect((yield* find).follow?.opened).not.toHaveProperty('away');
+    expect((yield* find).opened).not.toHaveProperty('away');
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -362,7 +182,7 @@ it.live('does not count what was open on the other computer before', () =>
 
     open([{ openedAt: 5 }]);
     openThere({ openedAt: 9 });
-    expect(yield* find).toMatchObject({ follow: { opened: { folder: repository, at: 5 } } });
+    expect(yield* find).toMatchObject({ opened: { folder: repository, at: 5 } });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -377,12 +197,12 @@ it.live.each([
     yield* find;
     openThere({ openedAt });
 
-    const at = (yield* find).follow?.opened?.at;
+    const at = (yield* find).opened?.at;
 
     expect(at).toBeGreaterThanOrEqual(before);
     expect(at).toBeLessThanOrEqual(Date.now());
     // The same thread is not opened again by the next look.
-    expect((yield* find).follow?.opened?.at).toBe(at);
+    expect((yield* find).opened?.at).toBe(at);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -393,10 +213,10 @@ it.live('stays when the thread that was opened last is gone from the other compu
     yield* find;
     openThere({ openedAt: 5, branch: 'earlier' }, { openedAt: 9 });
 
-    const at = (yield* find).follow?.opened?.at;
+    const at = (yield* find).opened?.at;
 
     openThere({ openedAt: 5, branch: 'earlier' });
-    expect((yield* find).follow?.opened).toEqual({ at });
+    expect((yield* find).opened).toEqual({ at });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -407,76 +227,7 @@ it.live('follows this computer while the other one does not answer', () =>
     open([{ openedAt: 5 }]);
     // Longer than Lagotto may wait, but not than a test does to stop the server.
     other.waits.set('/api/orchestration/shell', Effect.sleep('4 seconds'));
-    expect(yield* find).toMatchObject({ follow: { opened: { folder: repository } } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('says when the other computer ended the sign-in, until the reader adds it again', () =>
-  Effect.gen(function* () {
-    const { t3, find, other, link } = yield* startBoth;
-
-    other.appTokens.clear();
-
-    expect(yield* find).toMatchObject({
-      follow: { state: 'on', others: [{ name: 'vps', state: 'ended' }] },
-    });
-
-    yield* t3.follow(true, link('THERE-2'));
-    expect((yield* find).follow?.others).toEqual([{ name: 'vps', state: 'on' }]);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('forgets the other computer too on a disconnect', () =>
-  Effect.gen(function* () {
-    const { t3, find } = yield* startBoth;
-
-    expect((yield* Effect.flip(t3.disconnect)).message).toContain('Revoke it there');
-    expect(yield* find).toEqual({ follow: { state: 'never' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('sends no code to another computer without encryption', () =>
-  Effect.gen(function* () {
-    const { t3, find } = yield* start;
-    const { message } = yield* Effect.flip(t3.follow(true, 'http://vps.example/pair#token=A'));
-
-    expect(message).toContain('https');
-    expect(yield* find).toEqual({ follow: { state: 'never' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('takes a link of this computer by another address as one of this computer', () =>
-  Effect.gen(function* () {
-    const { t3, find, server } = yield* start;
-    const elsewhere = server.origin.replace('127.0.0.1', 'localhost');
-
-    yield* t3.follow(true, elsewhere + '/pair#token=' + code);
-    expect(yield* find).toEqual({ follow: { state: 'on' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('goes on with the sign-in from before other computers could be followed', () =>
-  Effect.gen(function* () {
-    const { t3, find, files, data } = yield* start;
-
-    yield* t3.follow(true, code);
-
-    const file = data + '/t3-follow.json';
-    const text = yield* files.readFileString(file);
-
-    expect(text).toContain('"version":2');
-    yield* files.writeFileString(file, text.replace('"version":2', '"version":1'));
-    expect(yield* find).toEqual({ follow: { state: 'on' } });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('says when a link is damaged, and keeps its code', () =>
-  Effect.gen(function* () {
-    const { t3, server } = yield* start;
-    const link = 'https://app.t3.codes/pair?host=#token=' + code;
-
-    expect((yield* Effect.flip(t3.follow(true, link))).message).toContain('damaged');
-    expect(server.codes).toContain(code);
+    expect(yield* find).toMatchObject({ opened: { folder: repository } });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -487,15 +238,22 @@ it.live('looks again where the branch is when the thread is opened again', () =>
 
     yield* find;
     openThere({ openedAt: 1 });
-    expect(yield* find).toMatchObject({ follow: { opened: { folder } } });
+    expect(yield* find).toMatchObject({ opened: { folder } });
 
     yield* runGit(folder, ['checkout', '--quiet', '--orphan', 'something-else']);
     openThere({ openedAt: 2 });
-    expect(yield* find).toMatchObject({ follow: { opened: { away } } });
+    expect(yield* find).toMatchObject({ opened: { away } });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
 const isAdded = () => Effect.succeed(true);
+
+/** Finds the thread that is open, in more or other projects. */
+const findIn = (t3: T3, known: Parameters<typeof openedHere>[0], repositories: string[]) => {
+  const findOpened = openedHere(known);
+
+  return Effect.flatMap(t3.find, ({ opened = { at: 0 } }) => findOpened(opened, repositories));
+};
 
 it.live('finds the clone that has the branch', () =>
   Effect.gen(function* () {
@@ -508,11 +266,11 @@ it.live('finds the clone that has the branch', () =>
 
     const opening = { allow: () => undefined };
     const both = [empty + '/.git', repository + '/.git'];
-    const find = openedHere({ t3, opening, isAdded, remotesOf: remoteReader(isAdded) })(both);
+    const find = findIn(t3, { opening, isAdded, remotesOf: remoteReader(isAdded) }, both);
 
     yield* find;
     openThere({ openedAt: 1 });
-    expect(yield* find).toMatchObject({ follow: { opened: { folder } } });
+    expect(yield* find).toMatchObject({ folder });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -524,9 +282,8 @@ it.live('neither runs Git in nor opens a project that is removed while it is loo
 
     yield* makeWorktree;
 
-    const find = openedHere({
-      t3,
-      opening: { allow: ({ folder }) => allowed.push(folder) },
+    const known = {
+      opening: { allow: ({ folder }: { folder: string }) => allowed.push(folder) },
       isAdded: () => Effect.sync(() => isThere),
       remotesOf: () =>
         Effect.sync(() => {
@@ -534,12 +291,14 @@ it.live('neither runs Git in nor opens a project that is removed while it is loo
 
           return [remote];
         }),
-    })([repository + '/.git']);
+    };
+
+    const find = findIn(t3, known, [repository + '/.git']);
 
     yield* find;
     openThere({ openedAt: 1 });
     isThere = true;
-    expect((yield* find).follow?.opened).not.toHaveProperty('folder');
+    expect(yield* find).not.toHaveProperty('folder');
     expect(allowed).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );

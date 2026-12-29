@@ -4,7 +4,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { findListed, findWorktree } from '../../core/git/worktrees/worktrees.ts';
 import type { T3 } from '../../core/t3/t3.ts';
-import type { FoundT3, OpenedThread } from '../../core/t3/work.ts';
+import type { OpenedThread } from '../../core/t3/work.ts';
 import type { Openings } from '../openings.ts';
 
 type FromGit<A> = Effect.Effect<
@@ -13,7 +13,7 @@ type FromGit<A> = Effect.Effect<
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 >;
 
-type OpenedPlace = NonNullable<Effect.Success<T3['findOpened']>['opened']>;
+type OpenedPlace = NonNullable<Effect.Success<T3['find']>['opened']>;
 
 interface FoundPlace {
   /** Nothing when it is in no project of the reader. */
@@ -22,7 +22,6 @@ interface FoundPlace {
 }
 
 interface Known {
-  readonly t3: Pick<T3, 'findOpened'> | undefined;
   readonly opening: Pick<Openings, 'allow'>;
   /** Whether the reader has a repository in Lagotto. They can remove it at any time. */
   readonly isAdded: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>;
@@ -34,11 +33,10 @@ const missingFor = 3000;
 
 /** Finds the thread that is open in T3, as long as it works in a project of the reader. */
 export const openedHere = ({
-  t3,
   opening,
   isAdded,
   remotesOf,
-}: Known): ((repositories: readonly string[]) => FromGit<Pick<typeof FoundT3.Type, 'follow'>>) => {
+}: Known): ((opened: OpenedPlace, repositories: readonly string[]) => FromGit<OpenedThread>) => {
   let last:
     | (FoundPlace & {
         /** Says which place in T3 it was found for. */
@@ -117,20 +115,10 @@ export const openedHere = ({
     return last;
   });
 
-  return Effect.fn('findOpenedHere')(function* (repositories) {
-    if (t3 === undefined) {
-      return {};
-    }
-
-    const { opened, ...follow } = yield* t3.findOpened;
-
-    if (opened === undefined) {
-      return { follow };
-    }
-
+  return Effect.fn('findOpenedHere')(function* (opened, repositories) {
     const { place, repository } = yield* findPlace(opened, repositories);
     const isHere = repository !== undefined && (yield* isAdded(repository));
 
-    return { follow: { ...follow, opened: { ...(isHere && place), at: opened.at } } };
+    return { ...(isHere && place), at: opened.at };
   });
 };

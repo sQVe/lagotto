@@ -1,1 +1,7 @@
-{ "version": 1, "token": "one" }
+{
+  "version": 1,
+  "token": "one",
+  "others": [{ "id": "vps", "name": "vps", "origin": "http://127.0.0.1:9", "token": "two" }],
+  "isFollowing": true,
+  "disconnects": 1
+}

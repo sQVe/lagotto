@@ -4,18 +4,16 @@ import { HttpServerResponse } from 'effect/http';
 import { expect } from 'vitest';
 
 import { startT3 } from './fakeT3.ts';
-import { platform, startLagotto } from './startLagotto.ts';
+import { connectOther, platform, startLagotto } from './startLagotto.ts';
 
 const code = 'READ-1';
+const list = '/api/orchestration/shell';
 const allOf = 0o777;
 const onlyOwner = 0o600;
 
-const cannotForget =
-  'T3 could not end a sign-in that Lagotto no longer has. It ends by itself within 30 days.';
-
 it.live.each([
   ['a code', code],
-  ['a link', ' https://t3.example/pair#token=' + code + ' '],
+  ['a link of this computer', ' http://127.0.0.1:9/pair#token=' + code + ' '],
 ] as const)(
   'connects after the reader pastes %s, and stays connected after a restart',
   ([, pasted]) =>
@@ -23,8 +21,8 @@ it.live.each([
       const { t3, make, data, files, server } = yield* startLagotto;
 
       server.codes.add(code);
-      expect(yield* t3.find).toMatchObject({ state: 'off' });
-      yield* t3.connect(pasted);
+      expect(yield* t3.find).toMatchObject({ state: 'off', others: [] });
+      expect(yield* t3.connect(pasted)).toBe(true);
       expect(yield* t3.find).toMatchObject({ state: 'on' });
       expect(yield* (yield* make).find).toMatchObject({ state: 'on' });
 
@@ -34,179 +32,152 @@ it.live.each([
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('gives the sign-in back when the reader disconnects or connects again', () =>
+it.live('takes a link of this computer by another address as one of this computer', () =>
+  Effect.gen(function* () {
+    const { t3, server } = yield* startLagotto;
+    const elsewhere = server.origin.replace('127.0.0.1', 'localhost');
+
+    server.codes.add(code);
+    expect(yield* t3.connect(elsewhere + '/pair#token=' + code)).toBe(true);
+    expect(yield* t3.find).toMatchObject({ state: 'on', others: [] });
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('connects to another computer, also when T3 is not connected on this one', () =>
+  Effect.gen(function* () {
+    const { t3 } = yield* startLagotto;
+    const other = yield* startT3;
+
+    other.computer = { ...other.computer, name: 'vps' };
+    expect(yield* connectOther(t3, other)).toBe(false);
+
+    expect(yield* t3.find).toMatchObject({ state: 'off', others: [{ name: 'vps', state: 'on' }] });
+
+    other.tokens.clear();
+
+    expect(yield* t3.find).toMatchObject({ others: [{ name: 'vps', state: 'ended' }] });
+
+    yield* connectOther(t3, other);
+    expect((yield* t3.find).others).toEqual([{ name: 'vps', state: 'on' }]);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('forgets all computers on a disconnect, and says that T3 still has the sign-ins', () =>
+  Effect.gen(function* () {
+    const { t3, connect } = yield* startLagotto;
+
+    yield* connect(t3);
+    yield* connectOther(t3, yield* startT3);
+    expect((yield* Effect.flip(t3.disconnect)).message).toContain('Revoke it there');
+    expect(yield* t3.find).toMatchObject({ state: 'off', others: [] });
+    // There is nothing left to revoke.
+    yield* t3.disconnect;
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('says when T3 does not take a code, and keeps the sign-in from before', () =>
+  Effect.gen(function* () {
+    const { t3, connect } = yield* startLagotto;
+
+    yield* connect(t3);
+    expect((yield* Effect.flip(t3.connect(code))).message).toContain('Each one works once');
+    expect(yield* t3.find).toMatchObject({ state: 'on' });
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('refuses a sign-in that may do more than read', () =>
   Effect.gen(function* () {
     const { t3, server, connect } = yield* startLagotto;
 
-    yield* connect(t3);
-    const [first] = server.tokens;
-
-    yield* connect(t3);
-    expect(server.tokens.size).toBe(1);
-    expect(server.tokens).not.toContain(first);
-
-    yield* t3.disconnect;
-    expect(server.tokens.size).toBe(0);
+    server.approves = 'orchestration:read orchestration:operate';
+    yield* Effect.flip(connect(t3));
     expect(yield* t3.find).toMatchObject({ state: 'off' });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('says when T3 does not take a code', () =>
+it.live('sends no code to another computer without encryption', () =>
   Effect.gen(function* () {
     const { t3 } = yield* startLagotto;
-    const { message } = yield* Effect.flip(t3.connect(code));
+    const { message } = yield* Effect.flip(t3.connect('http://vps.example/pair#token=A'));
 
-    expect(message).toContain('Each one works once');
-    expect(yield* t3.find).toMatchObject({ state: 'off' });
+    expect(message).toContain('https');
+    expect(yield* t3.find).toMatchObject({ others: [] });
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('says when a link is damaged, and keeps its code', () =>
+  Effect.gen(function* () {
+    const { t3, server } = yield* startLagotto;
+    const link = 'https://app.t3.codes/pair?host=#token=' + code;
+
+    server.codes.add(code);
+    expect((yield* Effect.flip(t3.connect(link))).message).toContain('damaged');
+    expect(server.codes).toContain(code);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
 it.live.each([
-  HttpServerResponse.empty({ status: 404 }),
-  HttpServerResponse.jsonUnsafe({ redirectTo: 'elsewhere' }),
-  HttpServerResponse.jsonUnsafe({ redirectTo: 'http://127.0.0.1:9/?error=access_denied' }),
-])('says when T3 answers a code in another way', (answer) =>
-  Effect.gen(function* () {
-    const { t3, server, connect } = yield* startLagotto;
-
-    server.instead.set('/oauth/mcp/decision', answer);
-    expect((yield* Effect.flip(connect(t3))).message).toContain('does not know');
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live.each(['orchestration:read orchestration:operate', undefined])(
-  'refuses a sign-in that may do “%s”',
-  (scope) =>
-    Effect.gen(function* () {
-      const { t3, server, connect } = yield* startLagotto;
-
-      server.approves = scope;
-
-      const { message } = yield* Effect.flip(connect(t3));
-
-      expect(message).toContain('can only read');
-      expect(server.tokens.size).toBe(0);
-      expect(yield* t3.find).toMatchObject({ state: 'off' });
-    }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('says when the sign-in is over, and when T3 does not run', () =>
+  ['ended', HttpServerResponse.empty({ status: 401 })],
+  ['changed', HttpServerResponse.empty({ status: 404 })],
+  ['changed', HttpServerResponse.jsonUnsafe({ sessions: [] })],
+  ['stopped', HttpServerResponse.empty({ status: 503 })],
+] as const)('says that T3 has %s, until it answers again', ([state, answer]) =>
   Effect.gen(function* () {
     const { t3, server, connect } = yield* startLagotto;
 
     yield* connect(t3);
-    server.tokens.clear();
-    expect(yield* t3.find).toMatchObject({ state: 'ended' });
+    server.instead.set(list, answer);
+    expect(yield* t3.find).toMatchObject({ state });
 
-    yield* server.stop;
-    expect(yield* t3.find).toMatchObject({ state: 'stopped' });
-    expect(yield* Effect.flip(t3.disconnect)).toMatchObject({ message: cannotForget });
-    expect(yield* t3.find).toMatchObject({ state: 'missing' });
-
-    const { message } = yield* Effect.flip(connect(t3));
-
-    expect(message).toBe('T3 is not running on this computer.');
+    server.instead.clear();
+    expect(yield* t3.find).toMatchObject({ state: 'on' });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('keeps one sign-in when two windows connect at the same time', () =>
+it.live('says when T3 does not run', () =>
   Effect.gen(function* () {
     const { t3, server, connect } = yield* startLagotto;
 
-    yield* Effect.all([connect(t3), connect(t3)], { concurrency: 'unbounded' });
-    expect(server.tokens.size).toBe(1);
-    expect(yield* t3.find).toMatchObject({ state: 'on' });
-
-    yield* t3.disconnect;
-    expect(server.tokens.size).toBe(0);
+    yield* connect(t3);
+    yield* server.stop;
+    expect(yield* t3.find).toMatchObject({ state: 'stopped' });
+    yield* Effect.flip(t3.disconnect);
+    expect(yield* t3.find).toMatchObject({ state: 'missing' });
+    expect((yield* Effect.flip(connect(t3))).message).toBe('T3 is not running on this computer.');
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('stays apart when another Lagotto connects and disconnects before T3 takes the code', () =>
+it.live('stays apart when another Lagotto disconnects before T3 takes the code', () =>
   Effect.gen(function* () {
-    const { t3: other, make, server, connect } = yield* startLagotto;
-    const t3 = yield* make;
+    const { t3, make, server, connect } = yield* startLagotto;
     const isAsked = yield* Deferred.make<true>();
     const answers = yield* Deferred.make<true>();
 
     server.waits.set(
-      '/token',
+      '/oauth/token',
       Effect.andThen(Deferred.succeed(isAsked, true), Deferred.await(answers)),
     );
 
     const connecting = yield* Effect.forkChild(Effect.flip(connect(t3)));
 
     yield* Deferred.await(isAsked);
-    server.waits.clear();
-    yield* connect(other);
-    yield* other.disconnect;
+    yield* (yield* make).disconnect;
     yield* Deferred.succeed(answers, true);
 
-    expect(yield* Fiber.join(connecting)).toMatchObject({
-      message: 'You disconnected T3 meanwhile.',
-    });
-
-    expect(server.tokens.size).toBe(0);
+    expect((yield* Fiber.join(connecting)).message).toContain('Revoke it there');
     expect(yield* t3.find).toMatchObject({ state: 'off' });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('stays apart when the answer to a code from before a disconnect comes late', () =>
-  Effect.gen(function* () {
-    const { t3, server, connect } = yield* startLagotto;
-    const isAsked = yield* Deferred.make<true>();
-    const answers = yield* Deferred.make<true>();
-
-    server.waits.set(
-      '/token',
-      Effect.andThen(Deferred.succeed(isAsked, true), Deferred.await(answers)),
-    );
-
-    const late = yield* Effect.forkChild(Effect.flip(connect(t3)));
-
-    yield* Deferred.await(isAsked);
-    server.waits.clear();
-    yield* connect(t3);
-    yield* t3.disconnect;
-    yield* Deferred.succeed(answers, true);
-
-    expect(yield* Fiber.join(late)).toMatchObject({ message: 'You disconnected T3 meanwhile.' });
-    expect(server.tokens.size).toBe(0);
-    expect(yield* t3.find).toMatchObject({ state: 'off' });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('takes the sign-in nowhere else, and says when T3 did not forget it', () =>
+it.live('takes the sign-in nowhere else', () =>
   Effect.gen(function* () {
     const { t3, server, connect } = yield* startLagotto;
     const other = yield* startT3;
 
     yield* connect(t3);
-    // The other server takes the same request, so it would forget this one.
+    // The other server takes the same request.
     server.tokens.forEach((token) => other.tokens.add(token));
-
-    server.instead.set(
-      '/revoke',
-      HttpServerResponse.redirect(other.origin + '/revoke', { status: 307 }),
-    );
-
-    expect(yield* Effect.flip(t3.disconnect)).toMatchObject({ message: cannotForget });
-    expect(other.tokens.size).toBe(1);
-    expect(yield* t3.find).toMatchObject({ state: 'off' });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('is not connected when T3 answers with an error', () =>
-  Effect.gen(function* () {
-    const { t3, server, connect } = yield* startLagotto;
-
-    yield* connect(t3);
-
-    server.instead.set(
-      '/mcp',
-      HttpServerResponse.jsonUnsafe({ jsonrpc: '2.0', id: 0, error: { code: -32_600 } }),
-    );
-
+    server.instead.set(list, HttpServerResponse.redirect(other.origin + list, { status: 307 }));
     expect(yield* t3.find).toMatchObject({ state: 'stopped' });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -244,44 +215,32 @@ it.live('reads a sign-in from the first version', () =>
 
     server.tokens.add('one');
     yield* files.copyFile('tests/t3/fixtures/t3Version1.json', data + '/t3.json');
-    expect(yield* t3.find).toMatchObject({ state: 'on' });
+    expect(yield* t3.find).toMatchObject({ state: 'on', isFollowing: true });
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('keeps the new sign-in when T3 cannot forget the one before', () =>
+it.live('goes on to connect when the window closes', () =>
   Effect.gen(function* () {
     const { t3, server, connect } = yield* startLagotto;
-
-    yield* connect(t3);
-    server.instead.set('/revoke', HttpServerResponse.empty({ status: 503 }));
-
-    expect(yield* Effect.flip(connect(t3))).toMatchObject({ message: cannotForget });
-    expect(yield* t3.find).toMatchObject({ state: 'on' });
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('goes on to disconnect when the window closes', () =>
-  Effect.gen(function* () {
-    const { t3, server, connect } = yield* startLagotto;
-
-    yield* connect(t3);
-
     const reached = yield* Deferred.make<true>();
     const closed = yield* Deferred.make<true>();
 
     server.waits.set(
-      '/.well-known/oauth-authorization-server',
+      '/oauth/token',
       Effect.andThen(Deferred.succeed(reached, true), Deferred.await(closed)),
     );
 
-    const disconnecting = yield* Effect.forkChild(t3.disconnect);
+    const connecting = yield* Effect.forkChild(connect(t3));
 
     yield* Deferred.await(reached);
-    yield* Fiber.interrupt(disconnecting);
+    yield* Fiber.interrupt(connecting);
     yield* Deferred.succeed(closed, true);
 
-    yield* Effect.sync(() => server.tokens.size).pipe(
-      Effect.repeat({ until: (size) => size === 0, schedule: Schedule.spaced('20 millis') }),
+    yield* t3.find.pipe(
+      Effect.repeat({
+        until: ({ state }) => state === 'on',
+        schedule: Schedule.spaced('20 millis'),
+      }),
       Effect.timeout('5 seconds'),
     );
   }).pipe(Effect.scoped, Effect.provide(platform)),

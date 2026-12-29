@@ -8,20 +8,17 @@ interface Branch {
   readonly name: string | undefined;
 }
 
-/** The first one that applies counts when several threads work on a branch. */
-const order: readonly WorkState[] = ['asks', 'works', 'idle'];
-
-export const urgentFirst = (work: readonly Work[]): readonly Work[] =>
-  work.toSorted((one, other) => order.indexOf(one.state) - order.indexOf(other.state));
+/** One that works says more than the others on the same branch. */
+export const workingFirst = (work: readonly Work[]): readonly Work[] =>
+  work.toSorted((one, other) => Number(other.state === 'works') - Number(one.state === 'works'));
 
 const looks: Record<WorkState, Status> = {
-  asks: { kind: 'urgent', says: 'Needs you' },
   works: { kind: 'busy', says: 'Working' },
   idle: { kind: 'done', says: 'Idle' },
 };
 
 const threadsOn = (work: readonly Work[], { repository, folder, name }: Branch) =>
-  urgentFirst(work).filter(({ folder: place, elsewhere }) =>
+  workingFirst(work).filter(({ folder: place, elsewhere }) =>
     elsewhere === undefined
       ? place === folder
       : elsewhere.repository === repository && elsewhere.branch === name,

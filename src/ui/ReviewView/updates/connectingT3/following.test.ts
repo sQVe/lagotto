@@ -8,15 +8,18 @@ import { expect } from 'vitest';
 import { loaded, marks, review } from '../../../../../tests/reviewStories.ts';
 import type { FoundT3 } from '../../../../core/t3/work.ts';
 import { ResizePanel } from '../../../../kit/controls/resizer.ts';
-import { FadeSwitcher, FocusDiff, RefocusSetting } from '../../browser.ts';
+import { FadeSwitcher, FocusDiff } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { FindBranches, ReadAgain, ReadReview, SaveComments, UseVersion } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 import { CheckOut, FollowT3, NoteChoice } from './hostT3.ts';
 
-type Follow = NonNullable<(typeof FoundT3.Type)['follow']>;
+type Follow = Partial<FoundT3>;
 
 const other = '/work/other';
+
+const foundT3 = (found: Follow) =>
+  ReviewMessage.FoundT3({ state: 'on', work: [], isFollowing: true, ...found });
 
 /** Names the question that the page asks T3 every second, after so many answers of the reader. */
 const asking = (answers: number) => 't3:' + JSON.stringify(answers + '\n/work/.git');
@@ -29,8 +32,8 @@ const start = Effect.gen(function* () {
 
   scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
-  const answer = (follow: Follow, answers = 0) =>
-    scene.subscription(asking(answers), ReviewMessage.FoundT3({ state: 'on', work: [], follow }));
+  const answer = (found: Follow, answers = 0) =>
+    scene.subscription(asking(answers), foundT3(found));
 
   const openSettings = () => {
     scene.click(buttonOf('Settings'));
@@ -91,8 +94,7 @@ const startStory = Effect.gen(function* () {
 
   story.resolve(ReadReview, loaded);
 
-  const answer = (follow: Follow) =>
-    story.send(ReviewMessage.FoundT3({ state: 'on', work: [], follow }));
+  const answer = (found: Follow) => story.send(foundT3(found));
 
   /** Takes what goes with leaving the review on screen. */
   const leave = () =>
@@ -195,53 +197,31 @@ it.effect('stays when the thread works on the branch on screen', () =>
 it.effect('cannot be turned on before Lagotto is connected to T3', () =>
   Effect.gen(function* () {
     const { scene, openSettings } = yield* start;
-    const follow = { state: 'never' } as const;
 
-    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'off', work: [], follow }));
+    scene.subscription(asking(0), foundT3({ state: 'off' }));
     openSettings();
     scene.expect(turner).toBeDisabled();
   }),
 );
 
-it.effect('takes a code once, and goes to what is open now', () =>
+it.effect('goes to what is open now once the reader turns it on', () =>
   Effect.gen(function* () {
     const { scene, answer, openSettings, expectOpening } = yield* start;
 
-    answer({ state: 'never' });
+    answer({ isFollowing: false });
     openSettings();
-    scene.type(HtmlLocator.role('textbox', { name: 'Code from T3 to follow it' }), ' READ-1 ');
-    scene.click(buttonOf('Follow'));
-    scene.expectExact(FollowT3.make({ isOn: true, code: 'READ-1' }));
-    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ problem: 'T3 did not take the code.' }));
-    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.expect(Locator.text('T3 did not take the code.')).toExist();
-
-    scene.click(buttonOf('Follow'));
+    scene.click(turner);
+    scene.expectExact(FollowT3.make({ isOn: true }));
+    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ problem: 'Not saved.' }));
+    scene.expect(Locator.text('Not saved.')).toExist();
+    scene.click(turner);
     scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: true }));
-    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.expect(turner).toExist();
     answer(on(other, 1), 1);
     expectOpening(other);
   }),
 );
 
-it.effect('takes a code with Enter, but not an empty one', () =>
-  Effect.gen(function* () {
-    const { scene, answer, openSettings } = yield* start;
-    const field = HtmlLocator.role('textbox', { name: 'Code from T3 to follow it' });
-
-    answer({ state: 'never' });
-    openSettings();
-    scene.keydown(field, 'Enter').expectIgnored();
-    scene.type(field, 'READ-1');
-    scene.keydown(field, 'Enter');
-    scene.expectExact(FollowT3.make({ isOn: true, code: 'READ-1' }));
-    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: true }));
-    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-  }),
-);
-
-it.effect('turns off without a code', () =>
+it.effect('turns off', () =>
   Effect.gen(function* () {
     const { scene, answer, openSettings } = yield* start;
 
@@ -250,7 +230,7 @@ it.effect('turns off without a code', () =>
     scene.click(turner);
     scene.expectExact(FollowT3.make({ isOn: false }));
     scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: false }));
-    answer({ state: 'off' }, 1);
+    answer({ isFollowing: false }, 1);
     scene.expect(buttonOf('Not following T3')).toBeAbsent();
   }),
 );
@@ -336,25 +316,6 @@ it.effect('no longer offers a branch once the reader goes to another one', () =>
   }),
 );
 
-it.effect('adds another computer, and stays where the reader is', () =>
-  Effect.gen(function* () {
-    const { scene, answer, openSettings } = yield* start;
-    const link = 'https://vps.example/pair#token=A';
-
-    answer(on(other, 1));
-    openSettings();
-
-    scene.type(HtmlLocator.role('textbox', { name: 'Link from T3 on another computer' }), link);
-    scene.click(buttonOf('Add'));
-    scene.expectExact(FollowT3.make({ isOn: true, code: link }));
-    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: true }));
-    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    answer({ ...on(other, 1), others: [{ name: 'vps', state: 'on' }] }, 1);
-    scene.expect(Locator.text('Follows vps.')).toExist();
-    scene.expect(Locator.text('Opening ')).toBeAbsent();
-  }),
-);
-
 it.effect('names the other computer that it no longer follows, but not one that is asleep', () =>
   Effect.gen(function* () {
     const { scene, answer } = yield* start;
@@ -369,7 +330,7 @@ it.effect('names the other computer that it no longer follows, but not one that 
 it.effect.each([
   ['the thread is gone', { state: 'on', opened: { at: 1 } }],
   ['its branch got a worktree here', on(other, 1)],
-  ['the reader disconnects', { state: 'never' }],
+  ['the reader disconnects', { state: 'off', isFollowing: false }],
 ] as const)('takes the offer back when %s', ([, next]) =>
   Effect.gen(function* () {
     const { scene, answer } = yield* start;
@@ -432,19 +393,5 @@ it.effect('stays after the reader opens a thread of an unknown project during a 
     answer({ state: 'on', opened: { at: 2 } });
     story.resolve(CheckOut, ReviewMessage.CheckedOut({ ...away, folder: other }));
     expect(story.model).toMatchObject({ load: { step: 'none' } });
-  }),
-);
-
-it.effect('can be turned off when T3 ended the sign-in here, but not on another computer', () =>
-  Effect.gen(function* () {
-    const { scene, answer, openSettings } = yield* start;
-
-    answer({ state: 'ended', others: [{ name: 'vps', state: 'on' }] });
-    scene.resolve(NoteChoice, ReviewMessage.WentByHand({ at: 1 }));
-    openSettings();
-    scene.expect(HtmlLocator.role('textbox', { name: 'Code from T3 to follow it' })).toExist();
-    scene.click(turner);
-    scene.expectExact(FollowT3.make({ isOn: false }));
-    scene.resolve(FollowT3, ReviewMessage.AnsweredFollow({ isOn: false }));
   }),
 );

@@ -587,9 +587,9 @@ it('has no menu for the open project before its folder is known', () => {
 
 it('says what T3 does on a branch, and keeps the order', () => {
   const work = [
-    { state: 'works', folder: '/work/fix-three' },
+    { state: 'idle', folder: '/work/fix-three' },
     {
-      state: 'asks',
+      state: 'works',
       elsewhere: { computer: 'laptop', repository: lagotto.folder, remote, branch: 'feat/one' },
     },
   ] as const;
@@ -603,8 +603,8 @@ it('says what T3 does on a branch, and keeps the order', () => {
   expect(marked?.map(({ name }) => name)).toEqual(plain?.map(({ name }) => name));
 
   expect(marked?.flatMap(({ name, status }) => (status ? [[name, status.says]] : []))).toEqual([
-    ['feat/one', 'Needs you · laptop'],
-    ['fix/three', 'Working'],
+    ['feat/one', 'Working · laptop'],
+    ['fix/three', 'Idle'],
   ]);
 });
 

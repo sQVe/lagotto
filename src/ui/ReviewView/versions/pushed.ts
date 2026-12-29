@@ -42,7 +42,7 @@ export const pushedAfter = (
   notTaken: string | undefined,
 ): Ready['pushed'] => (notTaken === undefined ? undefined : pushed);
 
-/** Asks the remote once for each load, and again when the work elsewhere starts, stops or waits. */
+/** Asks the remote once for each load, and again when the work elsewhere starts or stops. */
 export const askingPushed = (
   model: Ready,
 ): readonly Subscription.Subscription<typeof ReviewMessage.Type, Connections>[] => {

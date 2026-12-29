@@ -4,13 +4,12 @@ import { expect } from 'vitest';
 
 import { remoteReader } from '../../src/app/t3/remotes.ts';
 import { workFinder } from '../../src/app/t3/workFinder.ts';
-import type { WorkState } from '../../src/core/t3/work.ts';
 import { runGit } from '../runGit.ts';
-import type { FakeComputer, FakeThread } from './fakeThreads.ts';
-import { platform, startLagotto } from './startLagotto.ts';
+import { startT3 } from './fakeT3.ts';
+import type { FakeComputer, FakeThread } from './fakeT3.ts';
+import { connectOther, platform, startLagotto } from './startLagotto.ts';
 
-/** Longer than Lagotto may wait, but not than a test does to stop the server. */
-const longWait = Effect.sleep('4 seconds');
+const remote = 'github.com/sqve/lagotto';
 
 const start = Effect.gen(function* () {
   const { t3, server, files, connect } = yield* startLagotto;
@@ -21,17 +20,13 @@ const start = Effect.gen(function* () {
   yield* connect(t3);
 
   const git = repository + '/.git';
-
-  const find = workFinder(
-    t3,
-    remoteReader(() => Effect.succeed(true)),
-  )([git]);
+  const findWork = workFinder(remoteReader(() => Effect.succeed(true)));
+  const find = Effect.flatMap(t3.find, ({ threads }) => findWork(threads, [git]));
 
   const here = (threads: readonly Partial<FakeThread>[]): FakeComputer => ({
     name: 'desktop',
-    projects: [{ id: 'lagotto', folder: repository, remote: 'github.com/sqve/lagotto' }],
-    threads: threads.map((thread, index) => ({
-      id: 'here-' + index,
+    projects: [{ id: 'lagotto', folder: repository, remote }],
+    threads: threads.map((thread) => ({
       project: 'lagotto',
       status: 'completed',
       branch: 'main',
@@ -39,13 +34,23 @@ const start = Effect.gen(function* () {
     })),
   });
 
-  return { t3, server, git, repository, find, here };
+  const connectVps = Effect.gen(function* () {
+    const other = yield* startT3;
+
+    other.computer = { ...here([{ status: 'running', branch: 'topic' }]), name: 'vps' };
+    yield* connectOther(t3, other);
+
+    return other;
+  });
+
+  return { t3, server, git, repository, find, here, connectVps };
 });
 
 it.live.each([
-  ['asks', { status: 'running', waitingForInput: true }],
-  ['asks', { status: 'failed' }],
-  ['works', { status: 'preparing' }],
+  ['idle', { status: 'running', asks: 'waits' }],
+  ['works', { status: 'running', asks: 'goes on' }],
+  ['idle', { status: 'failed' }],
+  ['works', { status: 'preparing', folder: '/work/topic' }],
   ['works', { status: 'queued' }],
   ['works', { status: 'starting' }],
   ['works', { status: 'running' }],
@@ -55,80 +60,67 @@ it.live.each([
   ['idle', { status: 'one that Lagotto does not know' }],
 ] as const)('%s for a thread with %o', ([state, thread]) =>
   Effect.gen(function* () {
+    const { server, find, here } = yield* start;
+
+    server.computer = here([thread]);
+    expect(yield* find).toMatchObject([{ state }]);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('finds a thread without a worktree of its own in the folder of the project', () =>
+  Effect.gen(function* () {
     const { server, find, here, repository } = yield* start;
 
-    server.computers = [here([thread])];
-    // Without a worktree of its own, it works in the folder of the project.
-    expect(yield* find).toEqual({ state: 'on', work: [{ state, folder: repository }] });
+    server.computer = here([{}, { folder: '/work/topic' }]);
+
+    expect(yield* find).toEqual([
+      { state: 'idle', folder: repository },
+      { state: 'idle', folder: '/work/topic' },
+    ]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('leaves out settled threads and never reads those of subagents', () =>
+it.live('leaves out what T3 does not list itself, and threads that the reader is done with', () =>
   Effect.gen(function* () {
     const { server, find, here } = yield* start;
 
-    server.computers = [
-      here([
-        { settled: true },
-        { relationship: 'subagent' },
-        { delegatedFrom: { environmentId: 'laptop' } },
-        { relationship: 'fork' },
-      ]),
-    ];
+    server.computer = here([
+      { settled: true },
+      { archived: true },
+      { lineage: { relationshipToParent: 'subagent' } },
+      { lineage: { sideChat: true } },
+      { lineage: { workflowStep: true } },
+      { delegatedFrom: { environmentId: 'laptop' } },
+      { lineage: { relationshipToParent: 'fork' }, status: 'running' },
+    ]);
 
-    expect((yield* find).work).toHaveLength(1);
-    expect(server.read).toEqual(['here-3']);
+    expect(yield* find).toMatchObject([{ state: 'works' }]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('reads a thread again only once its status changes', () =>
+it.live('finds the same repository on another computer', () =>
   Effect.gen(function* () {
-    const { server, find, here } = yield* start;
+    const { find, connectVps, git, server, here, repository } = yield* start;
+    const other = yield* connectVps;
+    const [thread] = other.computer.threads;
 
-    server.computers = [here([{ status: 'running' }, {}, {}])];
-    yield* find;
-    yield* find;
-    expect(server.read.toSorted()).toEqual(['here-0', 'here-1', 'here-2']);
+    server.computer = here([{}]);
 
-    server.computers = [here([{ folder: '/work/new' }, {}, {}])];
-    expect((yield* find).work[0]).toEqual({ state: 'idle', folder: '/work/new' });
-    expect(server.read.slice(3)).toEqual(['here-0']);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('finds the same repository on another computer, and does without one that is away', () =>
-  Effect.gen(function* () {
-    const { server, find, here, git, repository } = yield* start;
-    const branch = 'feat/one';
-
-    const laptop: FakeComputer = {
-      name: 'laptop',
+    other.computer = {
+      ...other.computer,
       projects: [
-        { id: 'one', folder: '/there', remote: 'github.com/sqve/lagotto' },
+        ...other.computer.projects,
         { id: 'two', folder: '/other', remote: 'github.com/sqve/other' },
         { id: 'three', folder: '/none' },
       ],
-      threads: ['one', 'two', 'three'].map((project) => ({
-        id: project,
-        project,
-        status: 'running',
-        branch,
-      })),
+      threads: ['lagotto', 'two', 'three'].flatMap((project) =>
+        thread ? [{ ...thread, project }] : [],
+      ),
     };
 
-    server.computers = [here([{}]), laptop, { ...laptop, name: 'gone', isAway: true }];
-
-    expect((yield* find).work).toEqual([
+    expect(yield* find).toEqual([
       { state: 'idle', folder: repository },
-      {
-        state: 'works',
-        elsewhere: {
-          computer: 'laptop',
-          repository: git,
-          branch,
-          remote: 'github.com/sqve/lagotto',
-        },
-      },
+      { state: 'works', elsewhere: { computer: 'vps', repository: git, branch: 'topic', remote } },
     ]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
@@ -137,65 +129,25 @@ it.live('has no states once T3 stops', () =>
   Effect.gen(function* () {
     const { server, find, here } = yield* start;
 
-    server.computers = [here([{}])];
+    server.computer = here([{}]);
     yield* find;
     yield* server.stop;
-    expect(yield* find).toEqual({ state: 'stopped', work: [] });
+    expect(yield* find).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-it.live('shows this computer at once while another one is slow or links are off', () =>
+it.live('shows this computer at once while another one is slow', () =>
   Effect.gen(function* () {
-    const { server, find, here } = yield* start;
+    const { server, find, here, connectVps } = yield* start;
+    const other = yield* connectVps;
 
-    server.computers = [here([{ status: 'running' }]), { ...here([{}]), name: 'slow' }];
-    server.waits.set('slow', longWait);
-    server.waits.set('t3_environment_links', longWait);
+    server.computer = here([{ status: 'running' }]);
+    // Longer than Lagotto may wait, but not than a test does to stop the server.
+    other.waits.set('/api/orchestration/shell', Effect.sleep('4 seconds'));
 
-    const [duration, { work }] = yield* Effect.timed(find);
+    const [duration, work] = yield* Effect.timed(find);
 
     expect(work).toHaveLength(1);
     expect(Duration.toMillis(duration)).toBeLessThan(2500);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('shows the threads that it read while it reads the others', () =>
-  Effect.gen(function* () {
-    const { server, find, here } = yield* start;
-
-    server.computers = [here([{}, {}, {}])];
-    server.waits.set('here-1', longWait);
-    expect((yield* find).work).toHaveLength(2);
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('reads a thread again that changed twice while others were read', () =>
-  Effect.gen(function* () {
-    const { server, find, here } = yield* start;
-
-    const findUntil = (state: WorkState, folder: string) =>
-      Effect.repeat(find, {
-        until: ({ work }) => work.some((one) => one.state === state && one.folder === folder),
-      }).pipe(Effect.timeout('10 seconds'));
-
-    server.computers = [here([{ status: 'running', folder: '/work/old' }, {}])];
-    server.waits.set('here-1', longWait);
-    yield* findUntil('works', '/work/old');
-    server.computers = [here([{ folder: '/work/new' }, {}])];
-    yield* findUntil('idle', '/work/old');
-    server.computers = [here([{ status: 'running', folder: '/work/new' }, {}])];
-    yield* findUntil('works', '/work/new');
-  }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
-it.live('finds other computers also when T3 takes long to name them', () =>
-  Effect.gen(function* () {
-    const { server, find, here } = yield* start;
-
-    server.computers = [here([]), { ...here([{ status: 'running' }]), name: 'laptop' }];
-    server.waits.set('t3_environment_links', Effect.sleep('1500 millis'));
-    yield* find;
-    yield* find;
-    expect((yield* find).work).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );

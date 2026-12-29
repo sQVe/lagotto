@@ -68,7 +68,7 @@ export const findComputer = Effect.fn('findComputer')(function* (
   // The code and the sign-in would be readable on the way.
   if (address.protocol !== 'https:' && !isLocal(address)) {
     return yield* new ReviewError({
-      message: 'Lagotto only follows another computer over https. Copy its https link in T3.',
+      message: 'Lagotto only connects to another computer over https. Copy its https link in T3.',
     });
   }
 

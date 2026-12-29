@@ -1,13 +1,10 @@
 import type { FoundT3, OpenedThread } from '../../../../core/t3/work.ts';
-import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import { nextFolder } from '../../versions/loading.ts';
 import { openFolder } from '../switching/goTo.ts';
 import type { goTo } from '../switching/goTo.ts';
 import { CheckOut, FollowT3, NoteChoice } from './hostT3.ts';
-
-type Follow = NonNullable<(typeof FoundT3.Type)['follow']>;
 
 export const changeFollow = (model: Ready, changes: Partial<Ready['t3']['follow']>): Ready => ({
   ...model,
@@ -18,7 +15,7 @@ const forgetOffer = (model: Ready): Ready =>
   model.t3.follow.offer === undefined ? model : changeFollow(model, { offer: undefined });
 
 /** Takes back an offer that no longer holds, such as when the thread is gone. */
-export const dropOffer = (model: Ready, found: Follow | undefined): Ready => {
+export const dropOffer = (model: Ready, found: FoundT3): Ready => {
   const { offer } = model.t3.follow;
 
   // Its worktree is there before the answer that it was checked out.
@@ -26,7 +23,7 @@ export const dropOffer = (model: Ready, found: Follow | undefined): Ready => {
     return model;
   }
 
-  const { away } = found?.opened ?? {};
+  const { away } = found.opened ?? {};
   const holds = away?.repository === offer.repository && away.branch === offer.branch;
 
   return holds ? model : forgetOffer(model);
@@ -44,8 +41,11 @@ const offerAway = (model: Ready, { at, away }: OpenedThread): Ready =>
 const nothing: OpenedThread = { at: 0 };
 
 /** T3 can have stopped on this computer while the reader opens threads on another one. */
-const isFollowing = ({ state, others = [] }: Follow) =>
-  state === 'on' || others.some((other) => other.state === 'on');
+const canFollow = ({ state, others = [], isFollowing }: FoundT3) => {
+  const isAnswering = state === 'on' || others.some((other) => other.state === 'on');
+
+  return isFollowing === true && isAnswering;
+};
 
 /**
  * Goes to the thread that the reader opened in T3 since the last answer. The first answer only says
@@ -53,11 +53,11 @@ const isFollowing = ({ state, others = [] }: Follow) =>
  */
 export const goToOpened = (
   model: Ready,
-  found: Follow | undefined,
+  found: FoundT3,
 ): { readonly model: Ready; readonly run: ReturnType<typeof goTo>['run'] } => {
   const { followed } = model.t3.follow;
 
-  if (found === undefined || !isFollowing(found)) {
+  if (!canFollow(found)) {
     return { model, run: [] };
   }
 
@@ -113,9 +113,6 @@ export const followingUpdates = {
       .set(changeFollow(model, { offer: { ...offer, isTaken: true, problem: undefined } }))
       .run(CheckOut.make({ repository, branch, remote }));
   }),
-  TypedFollowCode: ReviewDefinition.update('TypedFollowCode', ({ model }, { code }) =>
-    model.state === 'ready' ? changeFollow(model, { code }) : model,
-  ),
   TurnedFollow: ReviewDefinition.update('TurnedFollow', (context, { isOn }) => {
     const { model } = context;
 
@@ -123,42 +120,23 @@ export const followingUpdates = {
       return model;
     }
 
-    const code = model.t3.follow.code.trim();
-    const asked = code === '' || !isOn ? { isOn } : { isOn, code };
-
     return context
       .set(changeFollow(model, { isAsking: true, problem: undefined }))
-      .run(FollowT3.make(asked));
+      .run(FollowT3.make({ isOn }));
   }),
-  AnsweredFollow: ReviewDefinition.update('AnsweredFollow', (context, { isOn, problem }) => {
-    const { model } = context;
-
+  AnsweredFollow: ReviewDefinition.update('AnsweredFollow', ({ model }, { isOn, problem }) => {
     if (model.state !== 'ready') {
       return model;
     }
 
-    const answered = { isAsking: false, problem };
-    // The field gives way to the switch, and its button could not hold the focus meanwhile.
-    const focus = model.t3.follow.code === '' ? [] : [RefocusSetting.make({ setting: 'followT3' })];
-
     if (isOn === undefined) {
-      return context.set(changeFollow(model, answered)).run(...focus);
+      return changeFollow(model, { isAsking: false, problem });
     }
 
-    const state = isOn ? 'on' : 'off';
-    const isAdding = isOn && model.t3.follow.state === 'on';
+    // Turning it on goes to what is open now.
+    const turned = { isAsking: false, problem, isOn, followed: 0, offer: undefined };
+    const next = changeFollow(model, turned);
 
-    const turned = changeFollow(model, {
-      ...answered,
-      code: '',
-      state,
-      offer: undefined,
-      // Turning it on goes to what is open now.
-      ...(!isAdding && { followed: 0 }),
-    });
-
-    return context
-      .set({ ...turned, t3: { ...turned.t3, answers: model.t3.answers + 1 } })
-      .run(...focus);
+    return { ...next, t3: { ...next.t3, answers: model.t3.answers + 1 } };
   }),
 };

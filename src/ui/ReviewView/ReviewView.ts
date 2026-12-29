@@ -513,7 +513,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           typedT3Code: (code) => ReviewMessage.TypedT3Code({ code }),
           connectedT3: ReviewMessage.PressedConnectT3(),
           disconnectedT3: ReviewMessage.PressedDisconnectT3(),
-          typedFollowCode: (code) => ReviewMessage.TypedFollowCode({ code }),
           turnedFollow: (isOn) => ReviewMessage.TurnedFollow({ isOn }),
           focusedFont: ReviewMessage.FocusedFont(),
           bases: model.bases,

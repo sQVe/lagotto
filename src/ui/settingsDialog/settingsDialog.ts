@@ -89,7 +89,6 @@ interface SettingsDialog<M> {
   readonly typedT3Code: (code: string) => M;
   readonly connectedT3: M;
   readonly disconnectedT3: M;
-  readonly typedFollowCode: (code: string) => M;
   readonly turnedFollow: (isOn: boolean) => M;
   readonly focusedFont: M;
   /** The branches of the project on screen to suggest, once they are known. */
@@ -642,7 +641,6 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         connected: settings.connectedT3,
         disconnected: settings.disconnectedT3,
         followId: controlOf('followT3'),
-        typedFollowCode: settings.typedFollowCode,
         turnedFollow: settings.turnedFollow,
       }),
   };

@@ -1,24 +1,17 @@
-import { Effect, Equal, Option, Schedule, Stream } from 'effect';
+import { Effect, Equal, Option, Schedule, Stream, Struct } from 'effect';
 import { Subscription } from 'effect/ui';
 
-import type { FoundT3 } from '../../../../core/t3/work.ts';
 import type { Connections } from '../../../reload/connections.ts';
+import { isSignedIn } from '../../../settingsDialog/drawT3.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewDefinition } from '../../definition.ts';
 import type { Ready, ReviewMessage } from '../../definition.ts';
-import { changeFollow, dropOffer, goToOpened } from './following.ts';
+import { dropOffer, goToOpened } from './following.ts';
 import { ConnectT3, DisconnectT3, findT3 } from './hostT3.ts';
 
 const change = (model: Ready, changes: Partial<Ready['t3']>): Ready => ({
   ...model,
   t3: { ...model.t3, ...changes },
-});
-
-/** What the page shows about following, from an answer. */
-const readFollowing = (follow: (typeof FoundT3.Type)['follow']) => ({
-  state: follow?.state,
-  fileProblem: follow?.problem,
-  others: follow?.others ?? [],
 });
 
 /** The repositories to ask T3 about. */
@@ -48,7 +41,7 @@ export const followingT3 = (
 
 /** Connects Lagotto to T3 in Settings. */
 export const connectingT3Updates = {
-  FoundT3: ReviewDefinition.update('FoundT3', (context, { state, problem, work, follow }) => {
+  FoundT3: ReviewDefinition.update('FoundT3', (context, { _tag, ...found }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
@@ -56,22 +49,17 @@ export const connectingT3Updates = {
     }
 
     const { t3 } = model;
-    const isKnown = t3.state === state && t3.fileProblem === problem;
-    const following = readFollowing(follow);
-    const { state: followed, fileProblem, others: known } = t3.follow;
-    const isFollowKnown = Equal.equals({ state: followed, fileProblem, others: known }, following);
-
-    const isSame = isKnown && isFollowKnown && Equal.equals(model.work, work);
+    const { state, problem: fileProblem, others = [], work, isFollowing = false } = found;
+    const read = { state, fileProblem, others };
+    const isRead = Equal.equals(Struct.pick(t3, ['state', 'fileProblem', 'others']), read);
+    const isSame = isRead && t3.follow.isOn === isFollowing && Equal.equals(model.work, work);
 
     // The answer comes every second, and is most often the same.
-    const found = isSame
+    const known = isSame
       ? model
-      : {
-          ...changeFollow(change(model, { state, fileProblem: problem }), following),
-          work,
-        };
+      : { ...change(model, { ...read, follow: { ...t3.follow, isOn: isFollowing } }), work };
 
-    const next = goToOpened(dropOffer(found, follow), follow);
+    const next = goToOpened(dropOffer(known, found), found);
 
     return next.model === model ? model : context.set(next.model).run(...next.run);
   }),
@@ -94,13 +82,26 @@ export const connectingT3Updates = {
       return model;
     }
 
-    const answered = { isConnecting: false, problem, ...(state && { state, code: '' }) };
+    const { t3 } = model;
+    const isTaken = problem === undefined || state !== undefined;
 
-    // What the reader pressed or typed in is gone, or could not hold the focus meanwhile. T3 is
-    // asked again at once, and says what still holds.
-    return context
-      .set({ ...change(model, { ...answered, answers: model.t3.answers + 1 }), work: [] })
-      .run(RefocusSetting.make({ setting: 't3' }));
+    const answered = change(model, {
+      isConnecting: false,
+      problem,
+      answers: t3.answers + 1,
+      ...(isTaken && { code: '' }),
+      ...(state && { state }),
+      ...(state === 'off' && { others: [] }),
+    });
+
+    // The button that the reader pressed is gone, or could not hold the focus meanwhile. After
+    // another computer was added, the one for this computer would disconnect it.
+    const setting = isSignedIn(t3) && state !== 'off' ? 'followT3' : 't3';
+
+    const work = state === 'off' ? [] : model.work;
+
+    // T3 is asked again at once, and says what still holds.
+    return context.set({ ...answered, work }).run(RefocusSetting.make({ setting }));
   }),
   PressedDisconnectT3: ReviewDefinition.update('PressedDisconnectT3', (context) => {
     const { model } = context;

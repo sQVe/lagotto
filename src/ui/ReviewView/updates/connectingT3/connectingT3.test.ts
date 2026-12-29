@@ -32,7 +32,7 @@ const openPage = Effect.fn('openPage')(function* (state: T3State, work: readonly
   return scene;
 });
 
-const field = HtmlLocator.role('textbox', { name: 'Code from T3' });
+const field = HtmlLocator.role('textbox', { name: 'Link from T3' });
 const code = 'READ-1';
 
 it.effect('connects with a code from T3, and disconnects', () =>
@@ -85,14 +85,53 @@ it.effect('says beside the branch what T3 does on it, for as long as it is conne
   }),
 );
 
-it.effect('shows no old states when T3 could not be told about a disconnect', () =>
+it.effect('shows no old states after a disconnect, and says what is left to do', () =>
   Effect.gen(function* () {
     const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
 
     scene.click(buttonOf('Disconnect'));
-    scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ problem: 'T3 still knows Lagotto.' }));
+
+    scene.resolve(
+      DisconnectT3,
+      ReviewMessage.AnsweredT3({ state: 'off', problem: 'T3 still lists it.' }),
+    );
+
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
     scene.expect(Locator.text('Working')).toBeAbsent();
+    scene.expect(Locator.text('T3 still lists it.')).toExist();
+  }),
+);
+
+it.effect('adds another computer with its link, and stays connected', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('on');
+    const link = 'https://vps.example/pair#token=A';
+    const others = [{ name: 'vps', state: 'on' }] as const;
+
+    scene.type(HtmlLocator.role('textbox', { name: 'Link from T3 on another computer' }), link);
+    scene.click(buttonOf('Add'));
+    scene.expectExact(ConnectT3.make({ code: link }));
+    scene.expect(buttonOf('Disconnect')).toExist();
+    scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({}));
+    // The button to disconnect could be pressed by mistake.
+    scene.expectExact(RefocusSetting.make({ setting: 'followT3' }));
+    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
+    scene.subscription(asking(1), ReviewMessage.FoundT3({ state: 'on', work: [], others }));
+    scene.expect(Locator.text('Connected to vps.')).toExist();
+  }),
+);
+
+it.effect('can disconnect other computers when T3 is not connected on this one', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('off');
+    const others = [{ name: 'vps', state: 'ended' }] as const;
+
+    scene.expect(buttonOf('Disconnect')).toBeAbsent();
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'off', work: [], others }));
+    scene.expect(field).toExist();
+    scene.click(buttonOf('Disconnect'));
+    scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ state: 'off' }));
+    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
   }),
 );
 

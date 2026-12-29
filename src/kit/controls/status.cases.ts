@@ -7,9 +7,6 @@ import { drawStatus } from './status.ts';
 const example = examplesOf('Status', Schema.String);
 
 export const examples: readonly Example[] = [
-  example('urgent', 'An orange dot, with strong text.', 'Needs you', (h, says) =>
-    drawStatus(h, { kind: 'urgent', says }),
-  ),
   example('busy', 'A filled gray dot.', 'Working', (h, says) =>
     drawStatus(h, { kind: 'busy', says }),
   ),

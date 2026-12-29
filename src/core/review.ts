@@ -6,7 +6,7 @@ import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
 import { LineRanges, Lines } from './lineRanges.ts';
 import { OpenedLast } from './opened/last.ts';
-import { AwayBranch, FollowT3, FoundT3, PushedBranch } from './t3/work.ts';
+import { AwayBranch, FoundT3, PushedBranch } from './t3/work.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
@@ -746,9 +746,14 @@ export class Reviews extends RpcGroup.make(
   /** Fetches a pushed branch and makes a worktree of it. Answers with its folder. */
   Rpc.make('checkOut', { payload: AwayBranch, success: Schema.String, error: ReviewError }),
   /** Takes a code that the reader made in T3. */
-  Rpc.make('connectT3', { payload: { code: Schema.String }, error: ReviewError }),
+  Rpc.make('connectT3', {
+    payload: { code: Schema.String },
+    /** Whether the code is for this computer. */
+    success: Schema.Boolean,
+    error: ReviewError,
+  }),
   Rpc.make('disconnectT3', { error: ReviewError }),
-  Rpc.make('followT3', { payload: FollowT3, error: ReviewError }),
+  Rpc.make('followT3', { payload: { isOn: Schema.Boolean }, error: ReviewError }),
   /** Runs the reader's saved editor command. The page never says which program or path. */
   Rpc.make('openInEditor', { payload: FileLine, error: ReviewError }),
   /**
