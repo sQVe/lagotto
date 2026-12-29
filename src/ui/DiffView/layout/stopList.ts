@@ -16,6 +16,17 @@ interface Context {
   readonly rowsOn: RowsOn;
 }
 
+/** A change as one, also when it is viewed in part. */
+interface WholeChange {
+  readonly start: Stop;
+  /** The change below it. */
+  readonly end: Stop | undefined;
+  /** The numbers that its parts have in the file. */
+  readonly parts: readonly number[];
+  /** The number of what comes after it in the file, or of the first change there. */
+  readonly after: number;
+}
+
 /**
  * The changes of the review as it is laid out now, from the top down. One that is viewed in part
  * counts as several.
@@ -33,6 +44,8 @@ export interface StopList {
   readonly again: (place: Pick<Stop, 'block' | 'row'>) => Stop | undefined;
   /** The number that the change at a row has now, also after the review was laid out again. */
   readonly numberAt: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** The change at a row before marks parted it, also after the review was laid out again. */
+  readonly wholeAt: (place: Pick<Stop, 'block' | 'row'>) => WholeChange | undefined;
   /** Reads the changes again, because lines are drawn beside others now. */
   readonly renew: () => void;
   /** The number of the change with the lines of one from another layout, or that those are in. */
@@ -40,6 +53,14 @@ export interface StopList {
   /** The changes in a block that have a line. */
   readonly ofBlock: (block: Block) => readonly Stop[];
 }
+
+/** How many of some changes start at or above a row. */
+const countTo = (stops: readonly Stop[], { block, row }: Pick<Stop, 'block' | 'row'>) =>
+  firstStop(stops, (stop) => {
+    const isHere = stop.block.top === block.top && stop.row <= row;
+
+    return isHere || stop.block.top < block.top;
+  });
 
 export const stopList = ({ blocks, startOf, layout, parts, rowsOn }: Context): StopList => {
   let known:
@@ -92,15 +113,7 @@ export const stopList = ({ blocks, startOf, layout, parts, rowsOn }: Context): S
     return firstStop(all(), ({ block }) => block.top < start);
   };
 
-  const at = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
-    const place = firstStop(all(), (stop) => {
-      const isHere = stop.block.top === block.top && stop.row <= row;
-
-      return isHere || stop.block.top < block.top;
-    });
-
-    return all()[place - 1];
-  };
+  const at = (place: Pick<Stop, 'block' | 'row'>) => all()[countTo(all(), place) - 1];
 
   const numberOf = (stop: Stop) => all().indexOf(stop) - firstIn(stop.block.index);
 
@@ -111,8 +124,33 @@ export const stopList = ({ blocks, startOf, layout, parts, rowsOn }: Context): S
     return stop?.block.index === block.index ? stop : undefined;
   };
 
+  const wholeAt = ({ block, row }: Pick<Stop, 'block' | 'row'>): WholeChange | undefined => {
+    const now = blocks();
+    const here = now.find((other) => blockKey(other) === blockKey(block));
+    const wholes = stopsIn(now, layout());
+    const place = here ? countTo(wholes, { block: here, row }) : 0;
+    const start = wholes[place - 1];
+
+    if (start?.block.index !== block.index) {
+      return undefined;
+    }
+
+    const end = wholes[place];
+    const own = all().filter((stop) => stop.block.index === block.index);
+    const first = countTo(own, start) - 1;
+    const last = end?.block.index === block.index ? countTo(own, end) - 1 : own.length;
+
+    return {
+      start,
+      end,
+      parts: own.flatMap((_, number) => (number >= first && number < last ? number : [])),
+      after: last % own.length,
+    };
+  };
+
   return {
     all,
+    wholeAt,
     firstIn,
     numberOf,
     after: (stop) => all()[all().indexOf(stop) + 1],

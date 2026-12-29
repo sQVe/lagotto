@@ -49,6 +49,7 @@ test('letters and signs are not in the picture while they are turned off', () =>
   expect(names(false)).toContain('Mark change as viewed');
   expect(names(false)).toContain('Go back in diff');
   expect(names(false)).not.toContain('Next change');
+  expect(names(false)).not.toContain('Select lines');
   expect(names(false)).not.toContain('Next file');
   expect(names(false)).not.toContain('These keys');
 });

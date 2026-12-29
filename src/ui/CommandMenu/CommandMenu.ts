@@ -489,6 +489,7 @@ export const CommandMenu = Html.component({
       start: runHotkey('start', icons.farUp),
       end: runHotkey('end', icons.farDown),
       viewedChange: { ...runHotkey('viewedChange', icons.lines), guarded: true },
+      selectLines: runHotkey('selectLines', icons.lines),
       comment: runHotkey('comment', icons.comment),
       fileComment: runHotkey('fileComment', icons.comment),
       undo: { ...runHotkey('undo', icons.undo, !h.props.undo), note: h.props.undo },

@@ -5,7 +5,7 @@ import { pickLines } from './picks.ts';
 import type { Pick } from './picks.ts';
 
 /** A line of one version. */
-type LineOf = Line & { readonly side: Side };
+export type LineOf = Line & { readonly side: Side };
 
 interface Context {
   readonly node: HTMLElement;
@@ -23,10 +23,19 @@ interface Context {
 export interface Stretching {
   /** Selects from one line to another line of the same version, also when they are not drawn yet. */
   readonly selectLines: (first: LineOf, last: LineOf) => void;
-  /** Selects the first line of the first of these that has one, and says which that is. */
-  readonly selectLine: (ranges: readonly CodeRange[]) => LineOf | undefined;
+  /** Selects one line, unless the reader is dragging. */
+  readonly selectLine: (line: LineOf) => LineOf | undefined;
   /** Moves the end of the last selected lines one line up or down, and says where it is then. */
   readonly stretch: (direction: number) => LineOf | undefined;
+  /** Selects only the line above or below that end, and says where it is. */
+  readonly step: (direction: number) => LineOf | undefined;
+  /** Selects only the line of the other version beside that end, if it has one there. */
+  readonly cross: (side: Side) => LineOf | undefined;
+  /**
+   * Moves that end to the last line that is all between two heights of the window, or the first one
+   * when it goes up. It never comes back from beyond them.
+   */
+  readonly stretchTo: (direction: number, top: number, bottom: number) => void;
 }
 
 /** Selected lines that the keyboard makes longer or shorter. */
@@ -124,8 +133,12 @@ const lineAfter = (
   return undefined;
 };
 
-/** The first line that starts below a height of the window, in the new version if it is there. */
-export const firstBelow = (node: HTMLElement, top: number): CodeRange | undefined => {
+/** The first line that starts between two heights of the window, in the new version if it is there. */
+export const firstBetween = (
+  node: HTMLElement,
+  top: number,
+  bottom: number,
+): LineOf | undefined => {
   for (const host of node.querySelectorAll('diffs-container')) {
     const root = host.shadowRoot;
 
@@ -134,12 +147,12 @@ export const firstBelow = (node: HTMLElement, top: number): CodeRange | undefine
     }
 
     for (const side of ['right', 'left'] as const) {
-      const line = linesOf(root, side).findIndex((row) => row.getBoundingClientRect().top >= top);
+      const lines = linesOf(root, side);
+      const line = lines.findIndex((row) => row.getBoundingClientRect().top >= top);
+      const start = lines[line]?.getBoundingClientRect().top ?? bottom;
 
-      if (line !== -1) {
-        const place = { page: pageOf(host), line };
-
-        return wholeLines(side, place, place);
+      if (start < bottom) {
+        return { side, page: pageOf(host), line };
       }
     }
   }
@@ -148,59 +161,138 @@ export const firstBelow = (node: HTMLElement, top: number): CodeRange | undefine
 };
 
 /**
- * The first line of a range. The range of a version without lines in a change can start at the end of
- * a page, and has no line then.
+ * The line of the other version beside a line. Beside the end of a longer version there is none, so
+ * that is the last changed line above it.
  */
-const firstIn = (
-  node: HTMLElement,
-  { side, first, last }: CodeRange,
-  pages: readonly number[],
-): CodeRange | undefined => {
-  if (!drawnLines(node, first.page, side)) {
-    return wholeLines(side, first, first);
+const lineBesideIn = (node: HTMLElement, from: LineOf, side: Side): Line | undefined => {
+  const top = elementAt(node, from.side, from)?.getBoundingClientRect().top;
+  const lines = drawnLines(node, from.page, side) ?? [];
+
+  if (top === undefined) {
+    return undefined;
   }
 
-  const start = lineAfter(node, side, { page: first.page, line: first.line - 1 }, 1, pages);
-  const isIn = start !== undefined && !isBefore(last, start, pages);
+  const line = lines.findLastIndex((other) => other.getBoundingClientRect().top <= top);
+  const found = lines[line];
+  const isLevel = found?.getBoundingClientRect().top === top;
+  const isChange = found?.dataset.lineType?.startsWith('change-') === true;
 
-  return isIn ? wholeLines(side, start, start) : undefined;
+  return isLevel || isChange ? { page: from.page, line } : undefined;
 };
 
-export const stretching = ({ node, pages, selected, show }: Context): Stretching => ({
-  selectLines(first, last) {
-    const start = wholeLines(first.side, first, first);
-    const end = wholeLines(first.side, last, last);
+/** The first or last line of a version that is all between two heights of the window. */
+const lineAtEdge = (
+  node: HTMLElement,
+  side: Side,
+  direction: number,
+  [top, bottom]: readonly [number, number],
+  pages: readonly number[],
+): Line | undefined => {
+  const isInside = (row: HTMLElement) => {
+    const place = row.getBoundingClientRect();
 
-    show([pickLines(start, end, pages())], start);
-  },
-  selectLine(ranges) {
-    const line = ranges.map((range) => firstIn(node, range, pages())).find((one) => one);
+    return place.top >= top && place.bottom <= bottom;
+  };
 
-    if (!line || selected().isDragging) {
-      return undefined;
+  for (const page of direction > 0 ? pages.toReversed() : pages) {
+    const lines = drawnLines(node, page, side) ?? [];
+    const line = direction > 0 ? lines.findLastIndex(isInside) : lines.findIndex(isInside);
+
+    if (line !== -1) {
+      return { page, line };
     }
+  }
 
-    show([pickLines(line, line, pages())], line);
+  return undefined;
+};
 
-    return { side: line.side, ...line.first };
-  },
-  stretch(direction) {
-    const { picks, anchor: started, isDragging } = selected();
-    const from = isDragging ? undefined : stretchOf(picks, started);
+export const stretching = ({ node, pages, selected, show }: Context): Stretching => {
+  const now = () => {
+    const { picks, anchor, isDragging } = selected();
+    const from = isDragging ? undefined : stretchOf(picks, anchor);
 
-    if (!from) {
-      return undefined;
-    }
+    return from && { ...from, picks };
+  };
 
-    const { anchor, end, put } = from;
-    const next = lineAfter(node, anchor.side, end, direction, pages());
+  const selectOne = ({ side, page, line }: LineOf): LineOf => {
+    const one = wholeLines(side, { page, line }, { page, line });
 
-    if (next) {
-      const line = wholeLines(anchor.side, next, next);
+    show([pickLines(one, one, pages())], one);
 
-      show([...picks.slice(0, -1), put(spanOf(anchor, line, pages()))], anchor);
-    }
+    return { side, page, line };
+  };
 
-    return { side: anchor.side, ...(next ?? end) };
-  },
-});
+  /** Selects from the line where the selection started to another one. */
+  const selectTo = ({ picks, anchor, put }: Stretch & { picks: readonly Pick[] }, next: Line) => {
+    const line = wholeLines(anchor.side, next, next);
+
+    show([...picks.slice(0, -1), put(spanOf(anchor, line, pages()))], anchor);
+  };
+
+  return {
+    selectLines(first, last) {
+      const start = wholeLines(first.side, first, first);
+      const end = wholeLines(first.side, last, last);
+
+      show([pickLines(start, end, pages())], start);
+    },
+    selectLine: (line) => (selected().isDragging ? undefined : selectOne(line)),
+    stretch(direction) {
+      const from = now();
+
+      if (!from) {
+        return undefined;
+      }
+
+      const { side } = from.anchor;
+      const next = lineAfter(node, side, from.end, direction, pages());
+
+      if (next) {
+        selectTo(from, next);
+      }
+
+      return { side, ...(next ?? from.end) };
+    },
+    step(direction) {
+      const from = now();
+
+      if (!from) {
+        return undefined;
+      }
+
+      const { side } = from.anchor;
+      const next = lineAfter(node, side, from.end, direction, pages());
+
+      // Off screen, the lines around it are not drawn. The next press goes on once they are.
+      return next || elementAt(node, side, from.end)
+        ? selectOne({ side, ...(next ?? from.end) })
+        : { side, ...from.end };
+    },
+    cross(side) {
+      const from = now();
+
+      if (!from || from.anchor.side === side) {
+        return undefined;
+      }
+
+      const line = lineBesideIn(node, { side: from.anchor.side, ...from.end }, side);
+
+      return line && selectOne({ side, ...line });
+    },
+    stretchTo(direction, top, bottom) {
+      const from = now();
+      const line = from && lineAtEdge(node, from.anchor.side, direction, [top, bottom], pages());
+
+      if (!from || !line) {
+        return;
+      }
+
+      const isFurther =
+        direction > 0 ? isBefore(from.end, line, pages()) : isBefore(line, from.end, pages());
+
+      if (isFurther) {
+        selectTo(from, line);
+      }
+    },
+  };
+};

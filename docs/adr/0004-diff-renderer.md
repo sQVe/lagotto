@@ -27,8 +27,12 @@ change.
 
 Keep whole lines as a list of picks, because Ctrl+click adds and removes them one by one. Mark only
 the selected version of a line as viewed, so that Space does what the highlight shows. An unchanged
-line is one line in two places, so it leaves a change in both. After marking a selection, go on to
-the next change that is not viewed and select nothing, as after marking the current change.
+line is one line in two places, so it leaves a change in both. After marking a selection, select
+only the next line of the change that is not viewed, also when marks part that change, because one
+more press on a whole change could mark code that nobody read. After the last lines of one version
+go to the other version, when nothing in that is viewed yet, because it is easy to leave behind. A
+line above the selection was skipped on purpose, so go on to the next change instead of back to it,
+and select nothing there, as after marking the current change.
 
 Space marks what the reader sees marked: the selection, or else the current change. It marks a whole
 file only when that shows no changes, and M marks any file. Space never takes back the mark of a

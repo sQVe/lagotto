@@ -7,6 +7,7 @@ export const Act = Schema.Literals([
   'pick',
   'file',
   'part',
+  'select',
   'step',
   'first',
   'last',

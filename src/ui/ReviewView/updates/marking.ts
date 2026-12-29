@@ -107,6 +107,9 @@ export const markingUpdates = {
 
     return stayPlaced(model, moveTo(model, 'part', model.selected));
   }),
+  PickedSelectLines: ReviewDefinition.update('PickedSelectLines', ({ model }) =>
+    model.state === 'ready' ? stayPlaced(model, moveTo(model, 'select', model.selected)) : model,
+  ),
   FoundNoChange: ReviewDefinition.update('FoundNoChange', (context) =>
     context.model.state === 'ready'
       ? tell(context.model, 'No change to mark here.')

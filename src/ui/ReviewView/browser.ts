@@ -320,9 +320,27 @@ const isWaitingBeside = () => document.querySelector('.beside [data-waiting]') !
 /** About a second. */
 const mostFrames = 60;
 
-/** Goes into the area beside the diff once it is drawn. */
+const hasSelected = () => document.querySelector('.diff[data-menu="selection"]') !== null;
+
+/** Whether a key or the pointer was pressed since this was asked for. */
+const watchPresses = Effect.map(Effect.abortSignal, (signal) => {
+  let hasPressed = false;
+
+  const press = () => {
+    hasPressed = true;
+  };
+
+  document.addEventListener('keydown', press, { signal, capture: true });
+  document.addEventListener('pointerdown', press, { signal, capture: true });
+
+  return () => hasPressed;
+});
+
+/** Goes into the area beside the diff once it is drawn, unless the reader selects lines first. */
 export const EnterBeside = Command.make('EnterBeside', { args: {}, mode: 'switch' }, () =>
   Effect.gen(function* () {
+    const hasPressed = yield* watchPresses;
+
     yield* nextFrame;
     yield* nextFrame;
 
@@ -331,10 +349,13 @@ export const EnterBeside = Command.make('EnterBeside', { args: {}, mode: 'switch
       yield* nextFrame;
     }
 
-    enter(besidePlaces);
+    // The keys that go on from the selected lines work only where the focus is.
+    if (!hasPressed() || !hasSelected()) {
+      enter(besidePlaces);
+    }
 
     return ReviewMessage.MovedFocus();
-  }),
+  }).pipe(Effect.scoped),
 );
 
 /** Goes on to what the area shows once that is read, unless the reader went elsewhere since. */

@@ -18,7 +18,17 @@ export const updatedAfter = (
 
 export const moveTo = (
   model: Ready,
-  act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
+  act:
+    | 'visit'
+    | 'open'
+    | 'match'
+    | 'pick'
+    | 'file'
+    | 'part'
+    | 'select'
+    | 'first'
+    | 'last'
+    | 'comment',
   index: number,
 ): Ready => ({
   // What the reader does at the current file must not move it.

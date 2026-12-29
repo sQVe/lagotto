@@ -20,9 +20,17 @@ const openPage = () => {
     focus,
   };
 
+  let hasSelected = false;
+
+  const find = (place: string) => {
+    const isSelection = hasSelected && place.includes('selection');
+
+    return isSelection || place === '.beside .diff' ? file : null;
+  };
+
   const page = Object.assign(new EventTarget(), {
     documentElement: { dataset },
-    querySelector: (place: string) => (place === '.beside .diff' ? file : null),
+    querySelector: find,
   });
 
   vi.stubGlobal('document', page);
@@ -32,6 +40,9 @@ const openPage = () => {
   return {
     click: () => page.dispatchEvent(new Event('pointerdown')),
     press: (key: string) => page.dispatchEvent(Object.assign(new Event('keydown'), { key })),
+    select: () => {
+      hasSelected = true;
+    },
     dataset,
     focus,
   };
@@ -51,5 +62,25 @@ it.effect('a file beside the diff asks for an outline, and only a key ends the p
     expect(page.focus).toHaveBeenCalledTimes(2);
     expect(page.focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: true });
     expect(page.dataset['pointing']).toBeUndefined();
+  }),
+);
+
+it.effect('lines selected while a file opens beside the diff keep the focus', () =>
+  Effect.gen(function* () {
+    const page = openPage();
+
+    vi.stubGlobal('requestAnimationFrame', (then: () => void) => {
+      page.press('v');
+      page.select();
+      setImmediate(then);
+    });
+
+    yield* EnterBeside.make({}).effect;
+    expect(page.focus).not.toHaveBeenCalled();
+
+    // Lines that were selected before it opened are no reason to stay.
+    vi.stubGlobal('requestAnimationFrame', setImmediate);
+    yield* EnterBeside.make({}).effect;
+    expect(page.focus).toHaveBeenCalledTimes(1);
   }),
 );

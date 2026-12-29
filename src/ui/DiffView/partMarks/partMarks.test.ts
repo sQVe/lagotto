@@ -185,6 +185,35 @@ const openCode = () => {
   return { cache, marks, stops };
 };
 
+test('says which changed lines of a change are viewed, also on its other page', async () => {
+  const { marks, stops } = openCode();
+
+  marks.set(new Set(), [{ index: 0, lines: { old: [], new: [[2, 3]] }, left: 2 }]);
+
+  const [first] = stops.all();
+  const whole = first && stops.wholeAt(first);
+  const changed = whole ? await marks.changedBetween(whole.start, whole.end) : [];
+
+  expect(changed.map(({ page, line, isViewed }) => [page, line, isViewed])).toEqual([
+    [0, 1, true],
+    [0, 2, true],
+    [1, 0, false],
+  ]);
+});
+
+test('finds the change of a line once its page is here, and none for a line that did not change', async () => {
+  const { cache, marks } = openCode();
+  const four = { side: 'right', page: 1, line: 0 } as const;
+
+  expect(marks.changeAt(four)).toBeUndefined();
+
+  await cache.load(1);
+
+  expect(marks.changeAt(four)?.block.page).toBe(1);
+  expect(marks.changeAt(four)?.row).toBe(0);
+  expect(marks.changeAt({ ...four, line: 1 })).toBeUndefined();
+});
+
 test('finds the last row of a change that goes on to another page, once that page is here', async () => {
   const { cache, marks, stops } = openCode();
 
@@ -341,6 +370,27 @@ test('marks a change only up to a viewed line that its next page shows', async (
     [1, 1],
     [1, 2],
   ]);
+});
+
+test('knows the whole change that marks parted, and what comes after it', async () => {
+  const { marks, stops } = openPaired({ new: [[4, 4]] });
+  const [first] = stops.all();
+
+  expect(first && (await marks.changedIn(first))).toHaveLength(6);
+
+  const parts = stops.all();
+  const wholes = parts.map((part) => stops.wholeAt(part));
+
+  expect(parts).toHaveLength(3);
+  expect(wholes.map((whole) => whole?.parts)).toEqual(parts.map(() => [0, 1, 2]));
+  expect(wholes[2]?.start.row).toBe(0);
+  expect(wholes[2]?.after).toBe(0);
+
+  const [whole] = wholes;
+  const lines = whole ? await marks.changedBetween(whole.start, whole.end) : [];
+
+  expect(lines).toHaveLength(9);
+  expect(lines.filter(({ isViewed }) => isViewed)).toHaveLength(1);
 });
 
 test('finds what is left when a page moves where that starts', async () => {

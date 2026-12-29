@@ -1,13 +1,20 @@
 import { Equal } from 'effect';
 
-import { addLines, countLines, everyLine, noLines, removeLines } from '../../../core/lineRanges.ts';
+import {
+  addLines,
+  countLines,
+  everyLine,
+  holdsLine,
+  noLines,
+  removeLines,
+} from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
 import type { Part } from '../../../core/review.ts';
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
-import type { Layout } from '../layout/place.ts';
+import type { Layout, Side } from '../layout/place.ts';
 import { locate } from '../layout/reviewLayout.ts';
 import type { Block, Documents } from '../layout/reviewLayout.ts';
 import { isToView } from '../layout/rowLines.ts';
@@ -30,6 +37,7 @@ import {
   readRows,
   selectedRows,
 } from './changedRows.ts';
+import type { ChangedLine } from './leftLines.ts';
 
 export interface Picked {
   readonly index: number;
@@ -83,6 +91,14 @@ export interface PartMarks {
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly hunkOf: (stop: Stop) => Promise<Hunk | undefined>;
+  /** The changed lines of a change in code, down the screen. A rendered document has none. */
+  readonly changedIn: (stop: Stop) => Promise<readonly ChangedLine[]>;
+  /** The changed lines in code from the start of a change up to another one in its file. */
+  readonly changedBetween: (start: Stop, end: Stop | undefined) => Promise<readonly ChangedLine[]>;
+  /** Where a changed line is, once its page is here. */
+  readonly changeAt: (
+    line: Pick<ChangedLine, 'side' | 'page' | 'line'>,
+  ) => Pick<Stop, 'block' | 'row'> | undefined;
   /** The last row that Space marks of a change, unless one of its pages is not here. */
   readonly endOf: (stop: Stop) => Pick<Stop, 'block' | 'row'> | undefined;
   readonly linesIn: (selected: readonly Selected[]) => Promise<PickedLines | undefined>;
@@ -212,10 +228,8 @@ export const partMarks = ({
       : linesBetween(readRows(diffOf(block, text), drawn), from, to, block.file.commented);
   };
 
-  const stretchesOf = (stop: Stop): readonly Stretch[] => {
+  const stretchesBetween = (stop: Stop, next: Stop | undefined): readonly Stretch[] => {
     const all = blocks();
-    const listed = stops.all();
-    const next = listed[listed.indexOf(stop) + 1];
     const stretches: Stretch[] = [];
 
     for (let place = locate(all, stop.block.top); place < all.length; place++) {
@@ -240,6 +254,12 @@ export const partMarks = ({
     }
 
     return stretches;
+  };
+
+  const stretchesOf = (stop: Stop) => {
+    const listed = stops.all();
+
+    return stretchesBetween(stop, listed[listed.indexOf(stop) + 1]);
   };
 
   /** Where a change is once its pages are here, because those can say that it ends sooner. */
@@ -343,6 +363,59 @@ export const partMarks = ({
     const stretches = await readStretches(stop);
 
     return stop.block.row ? hunkInProse(stretches) : hunkInCode(stretches);
+  };
+
+  const changedOn = ({ block, from, to }: Stretch, rows: ReturnType<typeof readRows>) => {
+    const known = viewed(block.index);
+    const count = { left: 0, right: 0 };
+
+    return rows.flatMap((row): ChangedLine[] => {
+      const side: Side = row.new === undefined ? 'left' : 'right';
+      const line = count[side];
+
+      count.left += Number(row.old !== undefined);
+      count.right += Number(row.new !== undefined);
+
+      if (!isChanged(row) || row.row < from || row.row >= to) {
+        return [];
+      }
+
+      const [lines, number] = side === 'left' ? [known.old, row.old] : [known.new, row.new];
+
+      return [
+        {
+          side,
+          page: block.page,
+          line,
+          top: block.top,
+          row: row.row,
+          isViewed: number !== undefined && holdsLine(lines, number),
+        },
+      ];
+    });
+  };
+
+  const changedOf = async (stretches: readonly Stretch[]) => {
+    const coded = stretches.filter(({ block }) => block.rows !== undefined);
+
+    const read = coded.map(async (stretch) => changedOn(stretch, await rowsIn(stretch.block)));
+
+    const changed = await Promise.all(read);
+
+    return changed.flat();
+  };
+
+  const changeAt = ({ side, page, line }: Pick<ChangedLine, 'side' | 'page' | 'line'>) => {
+    const text = cache.peek(page);
+    const block = blocks().find((other) => other.page === page && other.rows !== undefined);
+
+    if (!block || text === undefined) {
+      return undefined;
+    }
+
+    const row = linesOn(readRows(diffOf(block, text), layout()), side)[line];
+
+    return row && isChanged(row) ? { block, row: row.row } : undefined;
   };
 
   const endOf = (stop: Stop) => {
@@ -465,6 +538,9 @@ export const partMarks = ({
     isStopViewed,
     linesOf,
     hunkOf,
+    changedIn: async (stop) => changedOf(await readStretches(stop)),
+    changedBetween: (start, end) => changedOf(stretchesBetween(start, end)),
+    changeAt,
     endOf,
     linesIn: async (selected) => {
       const read = await Promise.all(selected.map(linesInPart));

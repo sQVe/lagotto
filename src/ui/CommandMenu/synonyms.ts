@@ -53,6 +53,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   putOff: 'put off, later, postpone, defer, snooze, delay, not now, come back',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
+  selectLines:
+    'visual mode, visual line, highlight lines, choose lines, pick lines, line by line, range, cursor, part of change',
   fileComment: 'whole file, file note, feedback',
   comment:
     'note, annotate, remark, write feedback, add comment, review comment, leave note, message, ask question, reply',

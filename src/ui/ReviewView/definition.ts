@@ -348,6 +348,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     aside: Schema.optionalKey(Schema.Boolean),
   },
   PickedLines: {},
+  PickedSelectLines: {},
   SavedMarks: { ...changesToSave },
   FailedMarks: { ...changesToSave, message: Schema.String },
   ClosedMarksProblem: {},

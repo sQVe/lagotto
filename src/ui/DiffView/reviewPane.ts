@@ -99,6 +99,8 @@ export interface ReviewPane {
   readonly turnFile: () => void;
   /** Does what Space does. */
   readonly part: () => void;
+  /** Does what V does. */
+  readonly toggleLines: () => void;
   /** Whether Space stays where it is, at a place that a list led to. */
   readonly stay: (stays: boolean) => void;
   readonly step: (direction: 1 | -1) => void;
