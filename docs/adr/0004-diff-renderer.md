@@ -31,7 +31,7 @@ line is one line in two places, so it leaves a change in both. After marking a s
 the next change that is not viewed and select nothing, as after marking the current change.
 
 Space marks what the reader sees marked: the selection, or else the current change. It marks a whole
-file only when that shows no changes, and V marks any file. Space never takes back the mark of a
+file only when that shows no changes, and M marks any file. Space never takes back the mark of a
 whole file, because one press too many would undo work that is off screen. Going elsewhere with a
 key clears the selection, so there is only one target. Ctrl+Space would clash with switching the
 keyboard language on macOS and with selecting in the file tree.

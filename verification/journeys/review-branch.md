@@ -190,7 +190,7 @@ Use the fixture from the previous section, with a few more source files.
    Expect another file, and the same line as before once the field is empty. Change the same file in
    an editor, load while the field still hides it, and expect that line again. Pick a short file
    near the end of the diff, so that it cannot reach the top. Type something else and press Escape.
-   Expect the picked file to be the current one, and V to mark it. Type again, press the cross in
+   Expect the picked file to be the current one, and M to mark it. Type again, press the cross in
    the field and expect an empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
    other kinds to fade, the button to turn orange and say how many files are hidden, a check at the
@@ -234,18 +234,18 @@ Use a review with folders and enough files to scroll the tree.
    After each click on a file or folder, also with Ctrl, Shift or the right button, expect no
    outline in the tree, the down arrow to scroll the code, and J to go to the next change.
 4. Tab to the tree, move with the arrow keys and with J and K, and expect the diff to follow. Press
-   Space on a file and expect its current change marked, and V to mark the file. Press Q and expect
-   the outlined file to move, and the outline on the next one. Go to a folder, press V and expect
+   Space on a file and expect its current change marked, and M to mark the file. Press Q and expect
+   the outlined file to move, and the outline on the next one. Go to a folder, press M and expect
    nothing. Press Q and expect all its files in the queue. Press Q on a heading and expect nothing.
-   Go to a folder again and press Shift+J, then V. Expect the outline to go along and that file
-   marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in the
+   Go to a folder again and press Shift+J, then M. Expect the outline to go along and that file
+   marked. Close a folder, go to the file above it and press M. Expect M and Space to go on in the
    closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an open
    folder and expect to skip it. Press Escape and expect every file, and the outline back on the
-   current one. Press V and expect that file marked. From a file several folders deep, select with
+   current one. Press M and expect that file marked. From a file several folders deep, select with
    Shift and an arrow until that file is out of sight. Press Escape. Select the same files again,
    press the cross in the bar and tab to the tree. Expect the outline on that file both times, in
    sight.
-5. Select several files. Press Shift+J, Shift+K, J, K, V and Space and expect to stay within them.
+5. Select several files. Press Shift+J, Shift+K, J, K, M and Space and expect to stay within them.
    Show only one file. Expect each of those keys to go on to the next or previous file in the list,
    J and K only after its last or first change. Space with lines selected marks only the lines.
 6. Scroll to the middle of a selected file. Press the cross in the bar, and then Escape in the diff
@@ -253,7 +253,7 @@ Use a review with folders and enough files to scroll the tree.
 7. With files selected, search for a name. Expect the diff to stay, and add a match. Press Escape
    twice: first the search goes, then the selection. Search the text and expect matches only in the
    selected files, and the count to name only those.
-8. Press V until every selected file is viewed. Expect them in Done, and still in the diff. Press
+8. Press M until every selected file is viewed. Expect them in Done, and still in the diff. Press
    the cross and expect to go on at the next file. Hold Ctrl and click a file in Done, and expect it
    in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
    Press Show all files and expect every file that is left.
@@ -276,7 +276,7 @@ Use the same review.
 1. Turn on One file at a time in the View menu, from the middle of a file. Expect only that file in
    the diff, the line at the top to stay, no bar and every file still in the tree. Turn it off with
    Ctrl+K and on in Settings, and expect the same line each time.
-2. Click files, and press Shift+J, Shift+K and V. Expect one file in place of another, from its top.
+2. Click files, and press Shift+J, Shift+K and M. Expect one file in place of another, from its top.
    Press J and K past the last and first change and expect the next and previous file, at its first
    and last change. Space with lines selected marks only the lines.
 3. Hold Ctrl and click another file. Expect both in the diff and the bar. Press Escape and expect
@@ -285,7 +285,7 @@ Use the same review.
 4. Search the text. Expect matches from every file, and Enter to show the file of each match. Scroll
    into a file and filter by kind until it is left out. Expect the next one that matches. Scroll
    there, show all files and expect the first file at the same line as before. Filter again, click
-   another file, show all files and expect to stay in that one. Press V until no file is left. Open
+   another file, show all files and expect to stay in that one. Press M until no file is left. Open
    one in Done and expect it alone. Go to a generated file with Shift+J and expect it open. Close it
    with its header and expect it to stay closed until you come back to it.
 5. Start again with no file viewed. Mark another file as viewed from its menu in the tree and expect
@@ -297,7 +297,7 @@ Use the same review.
 Use a review with several files and comments in more than one of them.
 
 1. Press O at a file. Expect it beside the diff, with the focus on it and the diff still in place.
-   Press J and K there and expect only that file to move. Press V and C and expect nothing.
+   Press J and K there and expect only that file to move. Press M and C and expect nothing.
 2. Press Ctrl+B twice. Expect the area gone and the focus in the diff, then the same file again.
    Press O at a lock file and at a viewed file. Expect the code of each, also after a load, and
    where you left it after Escape and O.
@@ -463,7 +463,7 @@ Use the same fixture, with a word that is in several files, on added, removed an
    list, and expect the same as closing it. Run it from Ctrl+K too. Go to a match deep in a long
    change and close the search. Expect the diff to stay and that change to stay marked, K to go to
    its start and Space to mark it. Do it again, but type other text before you close it. Press
-   Ctrl+F, type a word and press Enter at once. Expect the diff at the match, and J, V and Backspace
+   Ctrl+F, type a word and press Enter at once. Expect the diff at the match, and J, M and Backspace
    to act on it. Do it again with a word that is not there, and expect to stay in the field.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
@@ -721,9 +721,9 @@ Read Ctrl as ⌘ on macOS.
    the last of them and press Shift+J. Expect to stay, with “End of queue” and Shift+J again for
    Files at the bottom of the diff for some seconds. Press Shift+J again and expect the first of
    Files. Press Shift+K twice and expect the same on the way back, with “Start of Files”. Expect J,
-   K, V and Space to go on without a stop. Read down a file, press Shift+J twice, then Backspace
+   K, M and Space to go on without a stop. Read down a file, press Shift+J twice, then Backspace
    twice, and expect the line you were at. Read down a file, hold Shift+J past several files, then
-   press Backspace once, and expect the line you were at. Press Shift+V and P and expect nothing.
+   press Backspace once, and expect the line you were at. Press Shift+M and P and expect nothing.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
    selected. Type j, k, n and p and expect them in the field. Press / in the diff, in the tree and
    in the area beside it. Expect the focus in the field that filters the files each time, with its
@@ -743,9 +743,9 @@ Read Ctrl as ⌘ on macOS.
 5. Press J to a change, then Ctrl+D and Ctrl+U. Expect the diff to move half a page, and the same
    change highlighted while a part of it is on screen. Press Ctrl+D until it is gone and expect the
    first change on screen. Press Shift+G and expect the real end of a long review, and Backspace to
-   go back to the line you were at. Do the same with G G. Press G once, then V, and expect nothing.
+   go back to the line you were at. Do the same with G G. Press G once, then M, and expect nothing.
    Press G and D and expect the definition. Press J to a change near the bottom, then Z Z. Expect
-   the change in the middle, and the next J to scroll only if it has to. Press Z once, then V, and
+   the change in the middle, and the next J to scroll only if it has to. Press Z once, then M, and
    expect nothing. Do it at a match of a search, also with the keyboard in the list, and expect that
    line in the middle. Do it at the first change and expect the start of the review, and at a change
    longer than the screen and expect its start near the top. Go to a comment, a match and a file
@@ -824,7 +824,7 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    the list to follow, and no more steps once you let go, also with the page slowed down. Do the
    same with Shift+J, Shift+K, Ctrl+D and Ctrl+U, and with N and Shift+N after a search. With files
    in the queue, hold Shift+J and expect a stop at the end of the queue until you press it again.
-   Hold N at the end of a list of comments and expect a steady notice. Hold V and expect one file
+   Hold N at the end of a list of comments and expect a steady notice. Hold M and expect one file
    marked.
 9. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
    where lines are only removed.
@@ -834,22 +834,22 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 Use the repository from Go from change to change, with a pure rename and a changed picture. Start
 the browser and Electron with the same empty `XDG_DATA_HOME`.
 
-1. Press V. Expect the file to leave the diff and the tree, the next one at the top, and a closed
+1. Press M. Expect the file to leave the diff and the tree, the next one at the top, and a closed
    Done below Files that counts one. Open Done and click the file. Expect it alone in the diff,
    open, with “Viewed” in its header and a check mark on its row, and a bar “Showing 1 file from
    Done” with a cross. Press Space, and expect the file that you came from and the mark still there.
    Do it again with Escape, the cross, Shift+J and Shift+K, and after picking the file with Ctrl+P.
-   Go from it to another file and expect it to leave the diff. Go to it again, press V and expect it
+   Go from it to another file and expect it to leave the diff. Go to it again, press M and expect it
    back in its folder, in the full diff, without its mark. Expect the same from its right-click
-   menu. Hold V and expect one file marked. Press V until every file is viewed. Expect the review to
+   menu. Hold M and expect one file marked. Press M until every file is viewed. Expect the review to
    go on in the order of the tree, the bottom of the sidebar to count along, and the diff to say
    that nothing is left to view. Two files with the same name should show their folders in Done,
-   also while only one of them is there. Mark a few lines of a file, then the whole file with V, and
+   also while only one of them is there. Mark a few lines of a file, then the whole file with M, and
    take that mark back. Expect the lines still marked, also after a reload. Mark the file again,
    change another file, load with R and take the mark back. Expect the same lines.
 2. Mark a file in the middle of the screen from its right-click menu. Expect it to leave without a
    scroll and the next file to be the current one, filled in the tree. When that one is off screen,
-   expect the first V to go there and the next one to mark it. Do the same with the last file, and
+   expect the first M to go there and the next one to mark it. Do the same with the last file, and
    expect the one above it to be the current one. Scroll and expect the current file to follow.
 3. Make the last three files short enough to fit on the screen together. Scroll slowly to the end
    and expect each of them to become the current file in turn, the last one at the end, with the
@@ -857,14 +857,14 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    End, Shift+G and Ctrl+D, also when you are there already with another file marked, and expect the
    last file marked. Show the whole of that file from Ctrl+K and expect it to stay marked. Reload at
    the end and expect the same file marked. Scroll to the end and click in a file that does not
-   reach the top. Press V and expect that file marked.
-4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
+   reach the top. Press M and expect that file marked.
+4. Click a file header, a row in the tree and the View button, closing its menu, and press M after
    each. Expect the file marked. Do the same with Space on a closed file. Reach a header with Tab
    and expect Space to press it instead. Type a space and a v in the search field and in the command
    menu. Press Ctrl+F, type “viewed” and expect the word there and no file marked.
-5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
+5. Pick a kind, then press M at its last file. Expect to go on at its first file that is not viewed.
    The count still covers every file, and Done only those of the kind. Mark a file from its
-   right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
+   right-click menu and with Ctrl+K. Close a folder while the filter is on, press M and expect it to
    stay closed. Search for the name of a viewed file. Expect to find it open under Done, and in the
    diff. Click it, clear the search with Escape and expect that file alone. Do it again with the
    cross in the field, with Backspace and, while a filter hides other files, with Show all. Then
@@ -909,7 +909,7 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    another press. Click a viewed Markdown file, a picture and a binary file under Done. Expect the
    current block, picture or text gray, but easy to find. Expect Shift+Space to mark nothing. Press
    Space at the end, with every file viewed, and expect nothing to change. Take one mark back with
-   V, reload at a viewed file and press Space. Expect the review to go to the file that is left, and
+   M, reload at a viewed file and press Space. Expect the review to go to the file that is left, and
    no mark gone. Do the same after Shift+K and after a scroll.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
    solid box at the right edge, over the code of a long line that reaches it, in light and dark.
@@ -920,7 +920,7 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    selected too, expect the first Escape to keep them and the second to clear them. Select viewed
    lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
    the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
-   one file into the next. With only unchanged lines selected, expect Space to mark nothing and V to
+   one file into the next. With only unchanged lines selected, expect Space to mark nothing and M to
    mark the file. Side by side, select a changed line in one version and press Space. Expect the
    line beside it in the other version to stay as it was. Mark a few lines in the middle of a long
    change. Press K twice and expect the frame around the viewed lines alone, and then around what is
@@ -984,7 +984,7 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
     queue. View the first and reload. Expect it viewed.
 
 11. Mark the only change of a file with Space and quickly do something else before the file closes.
-    After J or Shift+J, expect the next file. After V, expect the mark gone. After C, expect the
+    After J or Shift+J, expect the next file. After M, expect the mark gone. After C, expect the
     comment at the change you marked. After a letter that does nothing, Escape or a short scroll,
     expect the file to stay open, and another Space to go on. Click a file in the list and expect to
     stay there. Click in the next file, on its code and on its header, and expect nothing to move
@@ -1009,9 +1009,9 @@ its right-click menu.
    next one at the top of the diff. Press Shift+Q on the last file in the queue and on one in Files.
    Expect nothing to happen. Press Q on a file in the queue and expect it back in its folder, still
    at the top.
-3. Go to a file in Files and press V. Expect the next file in Files. Go to one in the queue and
-   press V. Expect the first one left there. Mark the last change of a file in each list with Space
-   and expect the same. View the last file in Files with V and expect the first file in the queue.
+3. Go to a file in Files and press M. Expect the next file in Files. Go to one in the queue and
+   press M. Expect the first one left there. Mark the last change of a file in each list with Space
+   and expect the same. View the last file in Files with M and expect the first file in the queue.
    Put one back in Files from its right-click menu, which should say “Move back to Files” and show
    Q. Mark a file in Files as viewed from its menu and press Q. Expect the file that took its place
    on screen in the queue. View the rest of the queue and expect the list to go and the review to go
@@ -1090,7 +1090,7 @@ again from Ctrl+K.
    and expect only the viewed ones left. Clear again. Expect a check on viewed files and a
    crossed-out eye on the others, in line at the right edge with the letters before them. Click one
    that is not read and expect it open and alone in the diff. Press Q and expect it in the queue.
-   Press V on another and expect its check, and the file that you came from. Press Space in one with
+   Press M on another and expect its check, and the file that you came from. Press Space in one with
    several changes. Expect it in Files and the review at its next change.
 5. Reload, and open another worktree on the same branch. Expect the same files in Done.
 6. Edit a file that is not read and reload. Expect it in Files, with “Changed since cleared” in its
@@ -1231,7 +1231,7 @@ change files that match on the branch.
 2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
    View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
    and the focus on the setting. Reload and expect what you chose. Turn Letter keys off. Press J,
-   Shift+J, V, G G, / and ? and expect nothing, in the diff, the tree and the area beside. Expect
+   Shift+J, M, G G, / and ? and expect nothing, in the diff, the tree and the area beside. Expect
    Ctrl+D, Space, the arrows and Backspace to work, letters in a text field, and no tooltip or menu
    to show a letter. Run Next file from Ctrl+K. Reload and expect the letters still off.
 3. On Projects, expect what to hide in all projects above a list of every project by name. Hide a
@@ -1324,7 +1324,7 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
    Expect it beside what it is for, with its first action marked. Go through every group with the
    arrow keys. In the menu of the file, type `path` and expect Path marked. Wait a second between
-   letters from here. Type O, E and V, and expect the row that shows the letter marked and nothing
+   letters from here. Type O, E and M, and expect the row that shows the letter marked and nothing
    run. Type C twice and expect Path and then File name. Collapse the file, open its menu again,
    type E and expect In editor marked, not Expand file. Press Escape and expect the focus back where
    it was. Select the start of a long line, scroll it out of view sideways and expect the menu
@@ -1657,7 +1657,7 @@ end, the link destination and the comment. Run both hosts as above.
    this file to the rendered view and reload again. Expect the source. Then scroll to a lower change
    of a long Markdown file with no file below it and pick Show preview. Expect the same change at
    the top. Repeat with a last file whose preview is shorter than the window but whose source is
-   not. Expect V to mark that file, although the one above is at the top.
+   not. Expect M to mark that file, although the one above is at the top.
 4. End a branch with three long Markdown files and a short file of code. Click in the code of the
    first file, press End once and expect the last line of the review at the bottom edge. Scroll up
    at once after End on a fresh load, and expect the diff to stay where you scrolled to.
@@ -1685,5 +1685,5 @@ pixels, and empty an SVG. Run both hosts as above.
 5. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.
 6. Click the old, the new and the marked picture of a file. Expect each as large as the window, and
    a very long one as wide as it is, with the rest below. Close them with Escape, Enter and a click.
-   Press V while one is open and expect no file marked. Close it, press Space and expect the change
+   Press M while one is open and expect no file marked. Close it, press Space and expect the change
    marked and no picture open. Open one with Tab and Enter too.

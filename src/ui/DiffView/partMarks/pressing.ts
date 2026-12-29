@@ -26,7 +26,7 @@ interface Context {
     /** Lines were marked, or their marks were taken away. */
     readonly lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
     readonly turned: (index: number) => void;
-    /** The review goes on from a viewed file, which only V takes back. */
+    /** The review goes on from a viewed file, which only M takes back. */
     readonly skipped: (index: number) => void;
     /** There is no change to mark at the place that a list led to. */
     readonly unchanged: () => void;

@@ -123,7 +123,7 @@ export const commands = {
     key: ' ',
     modified: false,
   },
-  viewed: { name: 'Mark file as viewed', short: 'File viewed', key: 'v', modified: false },
+  viewed: { name: 'Mark file as viewed', short: 'File viewed', key: 'm', modified: false },
   fileComment: {
     name: 'Comment on file',
     short: 'Comment on file',

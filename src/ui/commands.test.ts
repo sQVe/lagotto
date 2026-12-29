@@ -84,7 +84,7 @@ test('after G, only another G or D means something', () => {
   expect(find('g')?.message).toBe('start');
   expect(find('D')?.message).toBe('definition');
 
-  for (const key of ['v', 'q', 'j', 'u']) {
+  for (const key of ['m', 'q', 'j', 'u']) {
     expect(find(key)?.message).toBe('nothing');
   }
 });

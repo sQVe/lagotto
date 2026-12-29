@@ -351,7 +351,7 @@ it.effect.each([
     [
       ['Open', ['Beside diffO', 'In editorE']],
       ['Copy', ['Path', 'File name']],
-      ['Review', ['Mark as viewedV', 'Comment on fileShiftC', 'Add to queueQ']],
+      ['Review', ['Mark as viewedM', 'Comment on fileShiftC', 'Add to queueQ']],
       ['Display', ['Collapse file', 'Show the whole file', 'Show source']],
       ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
     ],

@@ -67,6 +67,10 @@ Backspace takes back each step to another file, because reading goes on from the
 left. While Shift+J or Shift+K is held down nobody reads the files on the way, so one Backspace goes
 back to where the hold began. P does nothing.
 
+Mark a file with M, for mark, and not with V. V selects in Vim, so a hand used to that would mark a
+whole file that nobody read. Enter would do the same after one press too many, because it opens
+files and goes to matches. So would Shift+Space, when Shift is held too long after Shift+J.
+
 N goes to the next place in the list beside the diff and Shift+N to the previous one, as N goes to
 the next match in Vim. It is one key for every list, because the reader does the same in each. A
 closed list first shows again, so that the reader sees where they are in it. A search starts again
