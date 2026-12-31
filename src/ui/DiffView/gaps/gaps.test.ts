@@ -594,11 +594,28 @@ test('only the gap that hides the comment of a changed function gives its senten
 
   expect(edgeOf(0)).toEqual({ name: 'outer', from: 'below', lines: 41, sentence, comment });
   expect(edgeOf(1)).toBeUndefined();
-  expect(headingOf(1)).toEqual({ text: 'outer()', comment });
+  expect(headingOf(1)).toEqual({ text: 'outer', comment });
   expect(edgeOf(2)).toEqual({ name: 'outer', from: 'above', lines: 16, comment });
 
   gaps.open(0, 0, 'below', 40);
   expect(edgeOf(0)).toBeUndefined();
+});
+
+test('a gap inside a nested function names that one and not what Git found', async () => {
+  const outer = { name: 'outer', start: 10, first: 12, last: 95, about: about('outer') };
+  const inner = { name: 'inner', start: 30, first: 31, last: 90, about: about('inner') };
+  const { gaps, headingOf } = await scopedStore([outer, inner], [[0, 54, 1, 54, 1]]);
+
+  expect(headingOf(1)).toEqual({ text: 'inner', comment: inner.about.comment });
+  gaps.open(0, 0, 'below', 21);
+  expect(headingOf(1)).toBeUndefined();
+});
+
+test('a gap after a function keeps what Git found, without the comment', async () => {
+  const outer = { name: 'outer', start: 10, first: 12, last: 40, about: about('outer') };
+  const { headingOf } = await scopedStore([outer], [[0, 54, 1, 54, 1]]);
+
+  expect(headingOf(1)).toEqual({ text: 'outer()' });
 });
 
 test('a comment just above the visible start of its function is what a press opens', async () => {

@@ -458,22 +458,25 @@ export const gapStore = (
         ...(sentence === undefined ? {} : { sentence }),
       };
     },
-    headingOf: ({ index, gap }) => {
+    headingOf: ({ index, gap, old, lines }) => {
+      const around = scopes
+        .get(index)
+        ?.findLast(({ first, last }) => first < old && last >= old + lines);
+
+      // Git can name another function than the one around the lines.
+      if (around) {
+        const isHidden = hides(index, around.first, around.first);
+
+        return isHidden ? { text: around.name, ...hiddenComment(index, around) } : undefined;
+      }
+
       const { headings = [], quietHeadings = [] } = known.get(index) ?? {};
       const own = isQuiet(index) ? quietHeadings : headings;
       const heading = own.find((other) => other.gap === gap);
 
-      if (!heading) {
-        return undefined;
-      }
-
-      if (!hides(index, heading.line, heading.line)) {
-        return undefined;
-      }
-
-      const scope = scopes.get(index)?.find(({ first }) => first === heading.line);
-
-      return { text: heading.text, ...(scope ? hiddenComment(index, scope) : {}) };
+      return heading && hides(index, heading.line, heading.line)
+        ? { text: heading.text }
+        : undefined;
     },
     open,
     openAll,
