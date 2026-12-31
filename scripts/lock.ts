@@ -33,6 +33,16 @@ const missing = (error: PlatformError.PlatformError) =>
 const exists = (error: PlatformError.PlatformError) =>
   Predicate.isTagged(error.reason, 'AlreadyExists');
 
+/** Whether a runner that still runs holds a lock. */
+export const isHeld = Effect.fn('isHeld')(function* (
+  lock: string,
+): Effect.fn.Return<boolean, never, FileSystem.FileSystem> {
+  const files = yield* FileSystem.FileSystem;
+  const text = yield* Effect.orElseSucceed(files.readFileString(lock), () => '');
+
+  return Option.exists(owner(text), alive);
+});
+
 const takeOver = Effect.fn('takeOver')(function* (
   lock: string,
   create: Effect.Effect<void, PlatformError.PlatformError>,

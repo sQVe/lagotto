@@ -1,4 +1,4 @@
-import { Effect, Fiber, Layer } from 'effect';
+import { Effect, Fiber, Layer, Schedule } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
@@ -34,16 +34,35 @@ watchTerminalKeys();
 
 declare global {
   interface Window {
-    /** Only the desktop app can say where a dropped folder is. */
-    readonly lagotto?: { readonly dropFolder: (file: File) => Promise<unknown> };
+    /** Only the desktop app can say where a dropped folder is, or gets one from another program. */
+    readonly lagotto?: {
+      readonly dropFolder: (file: File) => Promise<unknown>;
+      /** Waits until another program sends a folder. */
+      readonly nextFolder: () => Promise<unknown>;
+    };
   }
 }
 
-const openDropped = async (file: File) => {
-  const detail = await globalThis.window.lagotto?.dropFolder(file);
+/** Whether the page took the folder, which it cannot before it is drawn. */
+const openFolder = (detail: unknown) =>
+  !document.dispatchEvent(new CustomEvent(dropsFolder, { detail, cancelable: true }));
 
-  document.dispatchEvent(new CustomEvent(dropsFolder, { detail }));
+const openDropped = async (file: File) => {
+  openFolder(await globalThis.window.lagotto?.dropFolder(file));
 };
+
+const openSent = Effect.gen(function* () {
+  const folder = yield* Effect.tryPromise(async () => globalThis.window.lagotto?.nextFolder());
+
+  // Only the desktop app gives one.
+  if (typeof folder !== 'string') {
+    return false;
+  }
+
+  return yield* Effect.sync(() => openFolder(folder)).pipe(
+    Effect.repeat({ until: (isTaken) => isTaken, schedule: Schedule.spaced('50 millis') }),
+  );
+}).pipe(Effect.repeat({ while: (goesOn) => goesOn }), Effect.ignore);
 
 // The browser would open a file that is dropped beside a comment, in place of the review.
 for (const type of ['dragover', 'drop'] as const) {
@@ -68,6 +87,8 @@ const main = BrowserHost.mount(ReviewView, { picksFolders: isDesktop }, app).pip
 );
 
 const fiber = Effect.runFork(main);
+
+Effect.runFork(openSent);
 
 window.addEventListener('pagehide', () => {
   // The last text has to be sent before the connection closes.

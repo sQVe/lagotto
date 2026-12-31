@@ -8,9 +8,16 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, utilityProcess 
 import { rowHeights } from '../kit/style/rowHeights.ts';
 import { allowBuiltPage, serveBuiltPage } from './desktop/builtPage.ts';
 import { pageUrl } from './desktop/pageFile.ts';
+import { takeFolder } from './desktop/sentFolder.ts';
 import { HostQuestion } from './hostMessages.ts';
 import type { HostRequest } from './hostMessages.ts';
 import { textFieldMenu } from './textFieldMenu.ts';
+
+/**
+ * How long to wait between two looks for a folder that another program left, in milliseconds. Linux
+ * can run out of watches for files, so a watch could miss it.
+ */
+const betweenLooks = 500;
 
 const decodeQuestion = Schema.decodeUnknownSync(HostQuestion);
 
@@ -71,7 +78,9 @@ const main = Effect.gen(function* () {
   const isTrial = root !== undefined;
   const dropped = new Set<string>();
 
-  app.setPath('userData', resolvePath('.lagotto-dev/userData'));
+  const runFolder = resolvePath('.lagotto-dev');
+
+  app.setPath('userData', join(runFolder, 'userData'));
   yield* Effect.promise(() => app.whenReady());
 
   if (served === undefined) {
@@ -112,7 +121,8 @@ const main = Effect.gen(function* () {
     const { id } = question;
 
     if (question.kind === 'dropped') {
-      const folder = dropped.has(question.folder) ? question.folder : undefined;
+      // Another repository can take its place later, so it counts once.
+      const folder = dropped.delete(question.folder) ? question.folder : undefined;
 
       send({ kind: 'answer', id, folder });
 
@@ -168,6 +178,60 @@ const main = Effect.gen(function* () {
 
     return folder;
   });
+
+  let answerPage: ((folder: string) => void) | undefined;
+
+  /** Another program can leave a folder at any time, so it waits until the page asks for one. */
+  const passFolder = () => {
+    const folder = answerPage && takeFolder(runFolder);
+
+    if (folder === undefined) {
+      return;
+    }
+
+    dropped.add(folder);
+    answerPage?.(folder);
+    answerPage = undefined;
+
+    if (window.isMinimized()) {
+      window.restore();
+    }
+
+    window.show();
+    window.focus();
+  };
+
+  ipcMain.handle('nextFolder', (event) => {
+    if (!isFromPage(event)) {
+      return undefined;
+    }
+
+    return new Promise<string>((resolve) => {
+      answerPage = resolve;
+      passFolder();
+    });
+  });
+
+  const forgetPage = () => {
+    answerPage = undefined;
+  };
+
+  // A page that reloads or closes no longer hears the answer.
+  window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) {
+      forgetPage();
+    }
+  });
+
+  window.once('close', forgetPage);
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => setInterval(passFolder, betweenLooks)),
+    (looking) =>
+      Effect.sync(() => {
+        clearInterval(looking);
+      }),
+  );
 
   // Electron quits once the window closes. Wait for the host to end first.
   app.on('will-quit', (event) => {

@@ -42,6 +42,10 @@ imports = ["app/desktop/pageFile"]
 path = "src/app/desktop/pageFile.ts"
 imports = []
 
+[modules."app/desktop/sentFolder"]
+path = "src/app/desktop/sentFolder.ts"
+imports = []
+
 [modules."app/filesLeft"]
 path = "src/app/filesLeft.ts"
 imports = [
@@ -97,6 +101,7 @@ path = "src/app/main.ts"
 imports = [
   "app/desktop/builtPage",
   "app/desktop/pageFile",
+  "app/desktop/sentFolder",
   "app/hostMessages",
   "app/textFieldMenu",
   "kit/style/rowHeights",

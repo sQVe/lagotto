@@ -4,7 +4,7 @@ import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { loaded } from '../../../../../tests/reviewStories.ts';
-import { FadeSwitcher, FocusDiff } from '../../browser.ts';
+import { EnterStart, FadeSwitcher, FocusDiff } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { FindProject, ReadAgain, ReadReview } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
@@ -42,6 +42,39 @@ it.effect('opens the folder that the reader picks, or stays when they pick none'
       .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
       .resolve(FocusDiff, ReviewMessage.FocusedDiff())
       .resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'Gone' }));
+  }),
+);
+
+it.effect('opens a folder that came while the review loaded, the last one only', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story
+      .keepPending(ReadReview)
+      .send(ReviewMessage.DroppedProject({ folder: '/work/notes' }))
+      .send(ReviewMessage.DroppedProject({ folder }))
+      .resolve(ReadReview, loaded)
+      .expectExact(FindProject.make({ dropped: folder }))
+      .resolve(FindProject, ReviewMessage.FailedProject({ message: 'Gone' }));
+
+    expect(story.model).toMatchObject({ state: 'ready', loadProblem: 'Gone' });
+  }),
+);
+
+it.effect('opens a folder that came while there was nothing to go back to', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story
+      .keepPending(ReadReview)
+      .send(ReviewMessage.DroppedProject({ folder }))
+      .resolve(ReadReview, ReviewMessage.FoundNothing({ reviews: [], now: 0 }))
+      .resolve(EnterStart, ReviewMessage.MovedFocus())
+      .resolve(FindProject, ReviewMessage.FoundProject({ folder }))
+      .expectExact(ReadReview.make({ folder }))
+      .resolve(ReadReview, loaded);
+
+    expect(story.model).toMatchObject({ state: 'ready' });
   }),
 );
 
