@@ -37,6 +37,7 @@ test.for([
   '// eslint-disable-next-line max-lines -- It is a table.',
   '/* eslint-disable */',
   '/* eslint no-console: 0 */',
+  '/* global window, document: writable */',
   '// oxlint-disable-next-line no-console',
   '// biome-ignore lint: needed',
   '// prettier-ignore',
@@ -56,7 +57,7 @@ test.for([
   expect(descriptionIn([comment])).toBeUndefined();
 });
 
-test.for(['eslint reads this list.', 'prettier-like output.'])(
+test.for(['eslint reads this list.', 'global names, read once.', 'prettier-like output.'])(
   'a comment about a tool is not one for it: %s',
   (words) => {
     expect(descriptionIn(['// ' + words])?.sentence).toBe(words);

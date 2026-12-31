@@ -102,7 +102,7 @@ const commentsAbove = (node: Node) => {
 };
 
 const isFunction = (node: Node) => {
-  const { type } = node.childForFieldName('value') ?? node;
+  const { type } = assignments.has(node.type) ? (node.childForFieldName('value') ?? node) : node;
 
   return type.includes('function') || type === 'method_definition';
 };

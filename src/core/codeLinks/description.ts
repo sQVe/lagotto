@@ -7,6 +7,7 @@ export interface Description {
 const toolNames = [
   '(?:eslint|oxlint|stylelint|biome|prettier|dprint|deno)-(?:disable|enable|ignore|lint-|env)',
   '(?:eslint|jshint) [\\w@/-]+:',
+  'globals? [\\w$]+(?:: ?\\w+)?(?:, ?[\\w$]+(?:: ?\\w+)?)*\\s*$',
   '(?:cspell|tslint|jscs|spell-checker|node:coverage)\\b[: ]',
   '(?:istanbul|c8|v8) ignore',
   '@ts-[a-z-]+',

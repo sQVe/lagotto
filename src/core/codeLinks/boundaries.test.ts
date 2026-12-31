@@ -83,6 +83,10 @@ it.effect('describes only functions, each with the comment directly above it', (
       '// Holds one.',
       'type Name = {',
       '};',
+      '// Reads one.',
+      'type Read = (',
+      '  name: string,',
+      ') => void;',
       '// Checks it.',
       "it('reads', () => {",
       '});',
@@ -97,6 +101,7 @@ it.effect('describes only functions, each with the comment directly above it', (
       ['Names', undefined],
       ['add', 'Adds a name.'],
       ['Name', undefined],
+      ['Read', undefined],
       ['reads', undefined],
     ]);
   }),
