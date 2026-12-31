@@ -66,6 +66,8 @@ interface Context {
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block a row ends, without the comment below it. */
   readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** Whether no row starts above an earlier one. */
+  readonly isLevel: () => boolean;
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly viewHeight: () => number;
@@ -137,6 +139,7 @@ export const currentStop = ({
   rangeIn,
   depthOf,
   bottomOf,
+  isLevel,
   rowHeight,
   scrollPosition,
   viewHeight,
@@ -205,6 +208,10 @@ export const currentStop = ({
 
   /** Where a row ends, with the comment below it. */
   const rowEnd = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+    if (!isLevel() && block.rows !== undefined) {
+      return block.top + bottomOf({ block, row });
+    }
+
     const isLast = block.rows === undefined || row + 1 >= block.rows;
 
     return block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
@@ -412,7 +419,10 @@ export const currentStop = ({
   const fromScreen = (direction: number) => {
     // Near the end, the active file can start further down than the top of the screen.
     const top = Math.max(scrollPosition(), startOf(active()));
-    const below = firstStop(stops.all(), (stop) => topOf(stop) < top - 1);
+    const all = stops.all();
+    const next = all.findIndex((stop) => topOf(stop) >= top - 1);
+    const last = next === -1 ? all.length : next;
+    const below = isLevel() ? firstStop(all, (stop) => topOf(stop) < top - 1) : last;
 
     return direction > 0 ? below : below - 1;
   };
@@ -456,8 +466,22 @@ export const currentStop = ({
 
   const startsOnScreen = (stop: Stop) => topOf(stop) >= scrollPosition() - 1;
 
+  /** Goes through all changes of the blocks on screen, because only blocks are sure to be in order. */
+  const shownUnlevel = () => {
+    const all = stops.all();
+    const start = scrollPosition();
+    const first = firstStop(all, ({ block }) => block.top + block.height <= start);
+    const end = firstStop(all, ({ block }) => block.top < start + viewHeight());
+
+    return all.slice(Math.max(0, first - 1), end).filter(isPartlyShown);
+  };
+
   /** The changes of which some is on screen, from the top down. */
   const shownStops = () => {
+    if (!isLevel()) {
+      return shownUnlevel();
+    }
+
     const all = stops.all();
     const first = firstStop(all, (stop) => topOf(stop) < scrollPosition() - 1);
     const end = firstStop(all, (stop) => !isBelowScreen(stop));

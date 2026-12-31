@@ -80,7 +80,7 @@ const prepare = async ({ selected = [{}], viewed = false }: Given = {}) => {
     stops: { again: ({ row }) => (row === now.stop.row ? now.stop : stopAt(row)) },
     aboutHere: () => Promise.resolve({ first: { block: {}, row: 0 } } as never),
     noteName: () => false,
-    depthOf: () => 0,
+    lineDepthOf: () => 0,
     rowHeight: () => 0,
     scrollPosition: () => 0,
     physicalScrollTop: () => 0,

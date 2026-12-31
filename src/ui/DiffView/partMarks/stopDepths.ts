@@ -1,5 +1,5 @@
 import { connectedRows } from '../layout/connectedRows.ts';
-import type { Layout } from '../layout/place.ts';
+import type { Layout, Side } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { rowBox, rowDepths } from '../layout/stops.ts';
@@ -26,8 +26,10 @@ export interface StopDepths {
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block a row ends, without the comment below it. */
   readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
-  /** How far below the top of its block a line in a row is. Connected columns prefer the new one. */
-  readonly lineDepthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** How far below the top of its block the line of one version in a row is. */
+  readonly lineDepthOf: (place: Pick<Stop, 'block' | 'row'>, side: Side | undefined) => number;
+  /** Whether no row starts above an earlier one. The lines of connected columns are not level. */
+  readonly isLevel: () => boolean;
   readonly measure: (items: Iterable<Mounted>) => void;
   /** Whether every line has one row, so that nothing has to be measured. */
   readonly isUnwrapped: (item: Mounted) => boolean;
@@ -165,12 +167,12 @@ export const stopDepths = ({
       : depthOf({ block, row }) + rowHeight();
   };
 
-  const lineDepthOf = (place: Pick<Stop, 'block' | 'row'>): number => {
+  const lineDepthOf: StopDepths['lineDepthOf'] = (place, side) => {
     const { block, row } = place;
     const item = mounted.get(blockKey(block));
     const isApart = drawing().connected && block.rows !== undefined && !isDrawing();
     const drawn = isApart ? drawnIn(mounted, block.page) : undefined;
-    const line = drawn && connectedRows(drawn).lineIn(row);
+    const line = drawn && connectedRows(drawn).lineIn(row, side);
 
     return item && line
       ? line.getBoundingClientRect().top - item.element.getBoundingClientRect().top
@@ -181,6 +183,7 @@ export const stopDepths = ({
     depthOf,
     bottomOf,
     lineDepthOf,
+    isLevel: () => !drawing().connected,
     measure(items): void {
       for (const item of items) {
         item.stopDepths = undefined;

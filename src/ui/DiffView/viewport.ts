@@ -384,7 +384,7 @@ export const viewport = (
     current: reading.here,
     aboutHere: subjects.aboutHere,
     noteName: names.note,
-    depthOf: depths.lineDepthOf,
+    lineDepthOf: depths.lineDepthOf,
     presses: () => presses,
     comment: report.pressedComment,
   });

@@ -4,51 +4,55 @@ import { connectedRows } from './connectedRows.ts';
 
 const height = 20;
 
-/** The lines of one column, each with its row, below each other without empty rows. */
-const column = (isOld: boolean, rows: readonly number[]) =>
+/** The lines of one column below each other without empty rows, each with its row. */
+const column = (isOld: boolean, rows: readonly number[], shared: ReadonlySet<number>) =>
   rows.map((row, place) => ({
-    dataset: { lineIndex: `${row},${row}` },
+    dataset: { lineIndex: `${row},${row}`, lineType: shared.has(row) ? 'context' : 'change-' },
     closest: () => (isOld ? {} : null),
     getBoundingClientRect: () => ({ top: place * height, bottom: (place + 1) * height }),
   }));
 
-const page = (old: readonly number[], next: readonly number[]) => {
-  const lines = [...column(true, old), ...column(false, next)];
+/** Rows in both columns are unchanged, unless they are among the edited ones. */
+const page = (old: readonly number[], next: readonly number[], edited: readonly number[] = []) => {
+  const both = old.filter((row) => next.includes(row) && !edited.includes(row));
+  const shared = new Set(both);
+  const lines = [...column(true, old, shared), ...column(false, next, shared)];
 
   return connectedRows({ querySelectorAll: () => lines } as unknown as ShadowRoot);
 };
 
-test('a row reaches from its highest line to its lowest one', () => {
-  // Row 1 to 3 are only new, so the old line of row 4 is three lines higher.
+test('an unchanged row reaches from its highest line to its lowest one', () => {
   const { extentOf } = page([0, 4, 5], [0, 1, 2, 3, 4, 5]);
 
   expect(extentOf(0)).toEqual({ top: 0, bottom: 20 });
   expect(extentOf(4)).toEqual({ top: 20, bottom: 100 });
 });
 
-test('a row without an old line starts where that line would be', () => {
-  const { extentOf } = page([0, 1, 2, 4], [0, 3, 4]);
+test('an added line is where it is drawn, and not where the old version lacks it', () => {
+  // Row 1 to 3 are only new, so the old column goes on three lines higher.
+  const { extentOf } = page([0, 4, 6], [0, 1, 2, 3, 4, 5, 6]);
 
-  expect(extentOf(3)).toEqual({ top: 20, bottom: 60 });
+  expect(extentOf(5)).toEqual({ top: 100, bottom: 120 });
 });
 
-test('a row below the last line of a column has its place at the end of that', () => {
-  const { extentOf } = page([0], [0, 1, 2]);
+test('a change reaches over the lines of both columns, up to its last row', () => {
+  // Three old lines became one, below two that were only removed.
+  const { extentOf } = page([0, 1, 2, 3, 4, 5, 6], [0, 3, 4, 6], [4]);
 
-  expect(extentOf(2)).toEqual({ top: 20, bottom: 60 });
+  expect(extentOf(4)).toEqual({ top: 40, bottom: 100 });
+  expect(extentOf(5)).toEqual({ top: 100, bottom: 120 });
 });
 
-test('no row starts above the one before it', () => {
-  const { extentOf } = page([0, 1, 2, 3, 8, 9], [0, 4, 5, 6, 7, 8, 9]);
-  const tops = Array.from({ length: 10 }, (_, row) => extentOf(row)?.top ?? -1);
+test('a row has the line of the version that is asked for, or the only one', () => {
+  const { lineIn, left, right } = page([0, 1, 2], [0, 1], [1]);
 
-  expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+  expect(lineIn(1)).toBe(right[1]?.element);
+  expect(lineIn(1, 'left')).toBe(left[1]?.element);
+  expect(lineIn(2, 'right')).toBe(left[2]?.element);
 });
 
-test('a page with one column has the rows of that', () => {
-  const one = page([], [0, 1]);
-  const none = page([], []);
+test('a page without lines has no place for a row', () => {
+  const { extentOf } = page([], []);
 
-  expect(one.extentOf(1)).toEqual({ top: 20, bottom: 40 });
-  expect(none.extentOf(0)).toBeUndefined();
+  expect(extentOf(0)).toBeUndefined();
 });

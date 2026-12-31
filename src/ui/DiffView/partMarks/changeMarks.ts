@@ -51,7 +51,16 @@ export const changeMarks = ({
   isDrawing,
 }: Context): ChangeMarks => {
   const frame = changeFrame({ canvas, mounted, marks, stops, depths });
-  const bands = changeBands(signal);
+
+  const bands = changeBands(signal, (root) => {
+    const page = root.host.closest<HTMLElement>('[data-page]')?.dataset.page;
+    const item = mounted.get(Number(page));
+
+    if (item) {
+      item.stopDepths = undefined;
+    }
+  });
+
   let viewedVersion = 1;
   const unmeasured = new Set<Mounted>();
 

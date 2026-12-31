@@ -74,7 +74,6 @@ export const stretchesIn = ({ left, right }: Pick<ConnectedRows, 'left' | 'right
 
   for (const part of [...partsOf(left, true), ...partsOf(right, false)]) {
     const beside = rows.get(part.from);
-
     const joined = beside ? join(beside, part) : part;
 
     rows.set(part.from, joined);
@@ -183,7 +182,11 @@ const drawPage = (root: ShadowRoot) => {
   root.append(bands);
 };
 
-export const changeBands = (signal: AbortSignal): ChangeBands => {
+/** `moved` hears of each page whose lines can be somewhere else, though its marks are the same. */
+export const changeBands = (
+  signal: AbortSignal,
+  moved: (root: ShadowRoot) => void,
+): ChangeBands => {
   const expected = new Set<ShadowRoot>();
   const watched = new WeakSet<Element>();
   let observer: ResizeObserver | undefined;
@@ -202,7 +205,10 @@ export const changeBands = (signal: AbortSignal): ChangeBands => {
       }
     }
 
-    roots.forEach(drawPage);
+    for (const root of roots) {
+      moved(root);
+      drawPage(root);
+    }
   };
 
   /** Lines move when a column gets another width or a comment, which changes no mark. */

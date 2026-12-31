@@ -1,3 +1,4 @@
+import type { Side } from './place.ts';
 import { rowsOf } from './stops.ts';
 
 export interface Extent {
@@ -7,17 +8,18 @@ export interface Extent {
 
 type Column = ReturnType<typeof rowsOf>;
 
-/**
- * The rows of a page whose two columns each have only their own lines. The lines of a row can be at
- * different heights there, so a row has the lines that are in it and the place for those that are not.
- */
+/** The rows of a page whose two columns each have only their own lines, at heights of their own. */
 export interface ConnectedRows {
   readonly left: Column;
   readonly right: Column;
-  /** From the highest start of a row to its lowest end. Both only go down from row to row. */
+  /**
+   * From where the change in a row goes on to where it ends so far, in both columns. A column that has
+   * none of its lines does not count, because its place there can be far from them. An unchanged row
+   * has only its own lines.
+   */
   readonly extentOf: (row: number) => Extent | undefined;
-  /** The line in a row, the new one if there are two. */
-  readonly lineIn: (row: number) => HTMLElement | undefined;
+  /** The line in a row, the new one if there are two and no version is asked for. */
+  readonly lineIn: (row: number, side?: Side) => HTMLElement | undefined;
 }
 
 const isOld = ({ element }: Column[number]) => element.closest('[data-deletions]') !== null;
@@ -47,30 +49,46 @@ export const connectedRows = (root: ShadowRoot, selector = '[data-line]'): Conne
     left,
     right,
     extentOf(row): Extent | undefined {
-      const extents = [left, right].flatMap((column) => extentIn(column, row, row) ?? []);
+      const isIn = (line: Column[number] | undefined) =>
+        line?.row === row || line?.element.dataset.lineType?.startsWith('change-') === true;
 
-      return extents.length === 0
+      const columns = [left, right];
+      const below = columns.map((column) => column.find((line) => line.row >= row));
+      const above = columns.map((column) => column.findLast((line) => line.row <= row));
+      const tops = below.filter(isIn).flatMap((line) => boxOf(line)?.top ?? []);
+      const bottoms = above.filter(isIn).flatMap((line) => boxOf(line)?.bottom ?? []);
+
+      return tops.length === 0 || bottoms.length === 0
         ? undefined
-        : {
-            top: Math.min(...extents.map(({ top }) => top)),
-            bottom: Math.max(...extents.map(({ bottom }) => bottom)),
-          };
+        : { top: Math.min(...tops), bottom: Math.max(...bottoms) };
     },
-    lineIn: (row) => [...right, ...left].find((line) => line.row === row)?.element,
+    lineIn(row, side): HTMLElement | undefined {
+      const own = (column: Column) => column.find((line) => line.row === row)?.element;
+
+      return side === 'left' ? (own(left) ?? own(right)) : (own(right) ?? own(left));
+    },
   };
 };
 
-/** The row of the line or the line number under the pointer. */
-export const pointedRow = (event: Pick<Event, 'composedPath'>): number | undefined => {
-  const element = event
-    .composedPath()
-    .find((item) => item instanceof HTMLElement && item.dataset.lineIndex !== undefined);
-
-  const root = element instanceof HTMLElement ? element.getRootNode() : undefined;
+/** The row of a drawn line or line number. */
+export const rowOf = (element: HTMLElement): number | undefined => {
+  const root = element.getRootNode();
 
   return root instanceof ShadowRoot
     ? rowsOf(root, '[data-line], [data-column-number]', 'split').find(
         (line) => line.element === element,
       )?.row
     : undefined;
+};
+
+/** The row of the line or the line number under the pointer. */
+export const pointedRow = (event: Pick<Event, 'composedPath'>): number | undefined => {
+  const element = event
+    .composedPath()
+    .find(
+      (item): item is HTMLElement =>
+        item instanceof HTMLElement && item.dataset.lineIndex !== undefined,
+    );
+
+  return element && rowOf(element);
 };

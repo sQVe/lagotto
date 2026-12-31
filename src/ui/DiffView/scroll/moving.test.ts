@@ -88,6 +88,7 @@ const loadAgain = (
     searching: () => undefined,
     rangeIn: () => undefined,
     depthOf: ({ row }) => row * rowHeight,
+    isLevel: () => true,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,

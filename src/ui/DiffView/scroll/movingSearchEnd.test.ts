@@ -75,6 +75,7 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
     searching: () => ({ query: 'total', lines: [found], row: 0, nth: 0 }),
     rangeIn: () => undefined,
     depthOf: ({ row }) => row * rowHeight,
+    isLevel: () => true,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,

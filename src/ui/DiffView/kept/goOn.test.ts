@@ -28,7 +28,7 @@ const goOnFrom = (line: number, holdsCurrent = true, findsChange = false, rows =
     blocks: () => [],
     spot: { checkHeld: () => held, returned: undefined },
     stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
-    depths: { depthOf: ({ row }) => row * rowHeight },
+    depths: { depthOf: ({ row }) => row * rowHeight, isLevel: () => true },
     scrollPosition: () => 0,
     move: { pickAgain, toChange },
   })();
@@ -87,7 +87,7 @@ test.for([
     blocks: () => blocks,
     spot: { checkHeld: () => undefined, returned: rows[at] },
     stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
-    depths: { depthOf: () => 0 },
+    depths: { depthOf: () => 0, isLevel: () => true },
     scrollPosition: () => 0,
     move: { pickAgain: vi.fn<() => void>(), toChange },
   })();

@@ -121,6 +121,7 @@ const goPast = (
 
       return (row + inMarked + afterMarked + inNext + afterNext) * rowHeight;
     },
+    isLevel: () => true,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
