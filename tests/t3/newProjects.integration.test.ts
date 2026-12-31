@@ -26,6 +26,8 @@ const start = Effect.gen(function* () {
 
   yield* runGit(garden, ['remote', 'add', 'origin', 'git@example.com:acme/garden.git']);
   yield* files.makeDirectory(root + '/scratch');
+  yield* files.makeDirectory(root + '/broken');
+  yield* files.writeFileString(root + '/broken/.git', 'nothing that Git wrote');
   // What is left of a worktree that was deleted.
   yield* files.makeDirectory(root + '/deleted');
   yield* connect(t3);
@@ -67,6 +69,7 @@ it.live('finds the projects of T3 that Lagotto does not have, without Git in the
           { id: 'two', folder: shed, remote: shedRemote },
           { id: 'three', folder: root + '/scratch' },
           { id: 'four', folder: root + '/gone', remote: 'example.com/acme/gone' },
+          { id: 'five', folder: root + '/broken' },
         ],
         threads: [
           { ...thread, id: 'a', project: 'two', title: 'Here', folder: shed },
@@ -145,6 +148,10 @@ it.live('offers the folders of a project only while T3 is connected', () =>
     yield* findT3({ repositories: [] });
     expect(isOffered(shed)).toBe(true);
     expect(isOffered(root)).toBe(false);
+
+    // A window that has the project already must not take it from one that still lists it.
+    yield* findT3({ repositories: [shed + '/.git'] });
+    expect(isOffered(shed)).toBe(true);
 
     const asking = yield* Effect.forkChild(findT3({ repositories: [] }));
 

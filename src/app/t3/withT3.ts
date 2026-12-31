@@ -55,7 +55,7 @@ export const withT3 = ({
   readonly disconnectT3: () => T3['disconnect'] | typeof withoutT3;
 } => {
   const findWork = workFinder(t3, isAdded, home);
-  let offered: ReadonlySet<string> = new Set();
+  const offered = new Set<string>();
   let connection = 0;
   const { take, checkOut, findNewer } = awayBranches({ opening, isAdded });
 
@@ -70,7 +70,12 @@ export const withT3 = ({
         return Effect.tap(findWork(repositories), ({ newProjects = [] }) =>
           Effect.sync(() => {
             // An answer from before the reader disconnected says nothing any more.
-            offered = asked === connection ? new Set(foldersOf(newProjects)) : offered;
+            if (asked === connection) {
+              // Another window can know more projects, and still list what this one does not.
+              for (const folder of foldersOf(newProjects)) {
+                offered.add(folder);
+              }
+            }
           }),
         );
       }),
@@ -81,7 +86,7 @@ export const withT3 = ({
     },
     connectT3: ({ code }) => t3?.connect(code) ?? withoutT3,
     disconnectT3: () => {
-      offered = new Set();
+      offered.clear();
       connection += 1;
 
       return t3?.disconnect ?? withoutT3;

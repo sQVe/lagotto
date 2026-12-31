@@ -419,8 +419,8 @@ export const followThreads = (
       return yield* files.realPath(place);
     }
 
-    const [, gitFolder = ''] = /^gitdir: (.+)/.exec(yield* files.readFileString(place)) ?? [];
-    const git = resolve(folder, gitFolder);
+    const [, gitFolder] = /^gitdir: (.+)/.exec(yield* files.readFileString(place)) ?? [];
+    const git = resolve(folder, yield* Effect.fromNullishOr(gitFolder));
 
     // A submodule has no such file, and neither has the only worktree of a bare folder.
     const shared = yield* Effect.orElseSucceed(
