@@ -8,7 +8,7 @@
     "src/**/*.cases.ts",
     "src/app/{hostProcess,main,preload,renderer}.ts",
     "tests/uiLibrary/browser.config.ts",
-    "tools/uiLibrary/uiLibrary.ts"
+    "tools/uiLibrary/setUp.ts"
   ],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "tools/**/*.ts"]
 }

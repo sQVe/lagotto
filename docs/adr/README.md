@@ -47,7 +47,7 @@ enough to understand the choice and why in one reading.
 ### UI verification
 
 - [0010: Build repeatable UI scenes with real components and controlled data](./0010-ui-scenes.md)
-- [0050: Show our components in our own library page](./0050-ui-library.md)
+- [0050: Show our components in a library page](./0050-ui-library.md)
 
 ### Host and development environment
 

@@ -1,0 +1,39 @@
+.library-stage {
+  background: var(--color-surface);
+}
+
+.libraryBeside {
+  display: flex;
+  align-items: center;
+}
+
+.libraryIcons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-code);
+  list-style: none;
+}
+
+/* As wide as its box, like a part that fills the diff. */
+.libraryWhole {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.libraryTarget {
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-inset);
+}
+
+.libraryDialog {
+  --dialog-width: 480px;
+}
+
+.libraryDialogText {
+  padding: var(--space-6) var(--space-5);
+}

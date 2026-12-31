@@ -1,9 +1,10 @@
+import type { Example } from '@sqve/stomme-ui-library';
+import { examplesOf } from '@sqve/stomme-ui-library/effect-ui';
 import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { HtmlLocator } from 'effect/ui/html/testing';
 
-import { exampleOf } from '../example.ts';
-import type { Example } from '../example.ts';
 import { icons } from '../icons/icons.ts';
 import { optionMenu } from './optionMenu.ts';
 
@@ -67,10 +68,16 @@ const menuExample = Html.component({
     }),
 });
 
+const example = examplesOf(menuExample);
+
 export const examples: readonly Example[] = [
-  exampleOf(
-    menuExample,
-    'standard',
-    'Press the button. A choice has a check, and a switch shows when it is off too. The last action is pale.',
-  ),
+  {
+    ...example(
+      'standard',
+      {},
+      'Press the button. A choice has a check, and a switch shows when it is off too. The last action is pale.',
+      HtmlLocator.role('button', { name: 'View, Automatic' }),
+    ),
+    opens: { click: 'button' },
+  },
 ];
