@@ -125,23 +125,6 @@
   min-width: 0;
 }
 
-/* On a line of its own, in line with the views below it. */
-.goingOn {
-  display: grid;
-  flex: 0 0 100%;
-  min-width: 0;
-  padding-left: calc(var(--space-5) + var(--space-4) - var(--corner));
-}
-
-.pushedOnly {
-  overflow: hidden;
-  color: var(--color-text-quiet);
-  font-size: var(--text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  -webkit-app-region: no-drag;
-}
-
 .base {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -235,6 +218,13 @@
   > .base {
     flex: 0 1 auto;
     min-width: 0;
+  }
+
+  /* Without room for both, the base gives way first. Its tooltip has the rest. */
+  > .status {
+    flex-shrink: 0;
+    max-width: 65%;
+    margin-left: var(--space-3);
   }
 }
 
@@ -583,11 +573,6 @@
     grid-template-rows: var(--files-height) minmax(0, 1fr);
 
     --files-height: max(32%, 200px);
-  }
-
-  /* What T3 does takes room above the files, which would hide all of them. */
-  .review:has(.goingOn) {
-    --files-height: max(32%, 240px);
   }
 
   .fileEdge {

@@ -1543,7 +1543,11 @@ imports = [
 
 [modules."ui/branchWork"]
 path = "src/ui/branchWork"
-public = ["src/ui/branchWork/awayBranches.ts", "src/ui/branchWork/branchWork.ts"]
+public = [
+  "src/ui/branchWork/activeBranches.ts",
+  "src/ui/branchWork/awayBranches.ts",
+  "src/ui/branchWork/branchWork.ts",
+]
 imports = ["core/review", "core/t3/work", "kit/controls/status"]
 
 [modules."ui/commands"]

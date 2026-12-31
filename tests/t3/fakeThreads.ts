@@ -1,10 +1,13 @@
 export interface FakeThread {
   readonly id: string;
   readonly project: string;
+  readonly title?: string;
+  readonly updatedAt?: string;
   readonly status: string;
   readonly branch: string | null;
   readonly folder?: string;
   readonly waitingForInput?: boolean;
+  readonly run?: string;
   readonly relationship?: 'fork' | 'subagent';
   readonly delegatedFrom?: object;
   readonly settled?: boolean;
@@ -84,9 +87,12 @@ export const threadTools = (
         const threads = items.map(({ id, project, status, waitingForInput, ...others }) => ({
           threadId: id,
           projectId: project,
+          title: others.title ?? 'Topic',
+          updatedAt: others.updatedAt ?? '2026-01-01T00:00:00.000Z',
           status,
           // T3 leaves it out when it does not know.
           waitingForInput,
+          latestRunId: others.run ?? null,
           relationshipToParent: others.relationship ?? null,
           delegatedFrom: others.delegatedFrom ?? null,
         }));

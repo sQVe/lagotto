@@ -53,7 +53,6 @@ import {
   drawHiddenBelow,
   drawListState,
   drawLoad,
-  drawWork,
   drawNoMatches,
   drawOpening,
   drawOtherBase,
@@ -382,7 +381,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             ),
             load.inSidebar,
             commentsButton(h, model),
-            drawWork(h, model),
           ),
           drawViews(h, model),
           h.div.class('fileTools').children(

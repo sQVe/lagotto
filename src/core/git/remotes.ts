@@ -42,6 +42,11 @@ export const readRemotes = (
     '--get-regexp',
     String.raw`^remote\..*\.url$`,
   ]).pipe(
+    // Git answers with 1 when there are none.
+    Effect.filterOrFail(
+      ({ code }) => code === 0 || code === 1,
+      () => new ReviewError({ message: 'Git could not read the remotes.' }),
+    ),
     Effect.map(({ output }) =>
       output
         .split('\0')

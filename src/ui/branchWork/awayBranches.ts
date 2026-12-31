@@ -3,7 +3,7 @@ import { Schema } from 'effect';
 import type { ListedBranches } from '../../core/review.ts';
 import { AwayBranch } from '../../core/t3/work.ts';
 import type { Work } from '../../core/t3/work.ts';
-import { urgentFirst } from './branchWork.ts';
+import { workingFirst } from './branchWork.ts';
 
 type Listed = Pick<typeof ListedBranches.Type, 'branches'> & { readonly repository: string };
 
@@ -25,7 +25,7 @@ export const awayBranches = (
     const named = branches.filter(({ isDetached }) => !isDetached);
     const here = new Set(named.map(({ name }) => name));
 
-    return urgentFirst(work).flatMap(({ elsewhere }) =>
+    return workingFirst(work).flatMap(({ elsewhere }) =>
       elsewhere?.repository === repository && !here.has(elsewhere.branch) ? [elsewhere] : [],
     );
   });

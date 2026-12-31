@@ -18,7 +18,15 @@ interface Place {
 /** What T3 does in one thread, and where. */
 export interface Thread {
   readonly state: WorkState;
+  readonly title: string;
   readonly place: Place;
+}
+
+/** What goes on in T3. The thread whose state changed last comes first. */
+interface Followed {
+  readonly threads: readonly Thread[];
+  /** The other computers that answer, by name. */
+  readonly computers: readonly string[];
 }
 
 /** One that is linked in T3. */
@@ -32,6 +40,11 @@ interface Known {
   readonly computer: Computer | undefined;
   threads: readonly (typeof Listed.Type)[];
   readonly places: Map<string, Place>;
+  /** What each thread does, and since when, in milliseconds by the clock here. */
+  states: ReadonlyMap<
+    string,
+    { readonly state: WorkState; readonly run: string | undefined; readonly since: number }
+  >;
   /** The new threads, and those that changed status. One can go to another branch as it works. */
   readonly unread: Set<string>;
   /** When the last look began, and when the last one that worked did, in milliseconds. */
@@ -62,9 +75,12 @@ const Projects = Schema.Struct({ projects: Schema.Array(Project), nextCursor });
 
 const Listed = Schema.Struct({
   threadId: Schema.String,
+  title: Schema.String,
+  updatedAt: Schema.String,
   projectId: Schema.String,
   status: Schema.String,
   waitingForInput: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  latestRunId: Schema.optional(Schema.NullOr(Schema.String)),
   relationshipToParent: Schema.optional(Schema.NullOr(Schema.String)),
   /** Set for a thread that an agent on another computer started. */
   delegatedFrom: Schema.optional(Schema.Unknown),
@@ -90,11 +106,7 @@ const longestWait = '1 second';
 const working = new Set(['preparing', 'queued', 'starting', 'running', 'waiting']);
 
 const stateOf = ({ status, waitingForInput }: typeof Listed.Type): WorkState => {
-  if (waitingForInput === true || status === 'failed') {
-    return 'asks';
-  }
-
-  return working.has(status) ? 'works' : 'idle';
+  return working.has(status) && waitingForInput !== true ? 'works' : 'idle';
 };
 
 /** Another agent waits for the answer of such a thread. Reading it would tell T3 that it arrived. */
@@ -130,6 +142,7 @@ const nothingKnown = (computer?: Computer): Known => ({
   computer,
   threads: [],
   places: new Map(),
+  states: new Map(),
   unread: new Set(),
   asked: -Infinity,
   found: -Infinity,
@@ -142,12 +155,39 @@ const inEnvironment = (computer: Computer | undefined) =>
   computer === undefined ? {} : { environmentId: computer.id };
 
 /** Lists the threads of a computer, and where they work. */
-const threadsOf = ({ threads, places }: Known): readonly Thread[] =>
-  threads.flatMap((thread) => {
-    const place = places.get(thread.threadId);
+const threadsOf = ({ threads, places, states }: Known) =>
+  threads.flatMap(({ threadId, title }) => {
+    const place = places.get(threadId);
+    const known = states.get(threadId);
 
-    return place ? [{ state: stateOf(thread), place }] : [];
+    return place && known ? [{ state: known.state, since: known.since, title, place }] : [];
   });
+
+/**
+ * Finds since when each thread does what it does, or last did something. The clocks of two computers can differ, so a change
+ * counts from when Lagotto saw it. One from before that has only the time that T3 gives.
+ */
+const statesOf = (
+  threads: readonly (typeof Listed.Type)[],
+  { states, found }: Known,
+  now: number,
+): Known['states'] => {
+  const wasLooking = now - found < longestSilence;
+
+  return new Map(
+    threads.map((thread) => {
+      const state = stateOf(thread);
+      const before = states.get(thread.threadId);
+      const since = wasLooking ? now : Math.min(now, Date.parse(thread.updatedAt));
+
+      const run = thread.latestRunId ?? undefined;
+      // An agent can start and stop between two looks.
+      const isSame = before?.state === state && before.run === run;
+
+      return [thread.threadId, isSame ? before : { state, run, since }];
+    }),
+  );
+};
 
 /**
  * Follows what the threads of T3 do, on this computer and on those that are linked to it. Each
@@ -157,7 +197,7 @@ export const followThreads = (
   ask: Ask,
   /** How long to wait between two looks at a computer, in milliseconds. */
   pause: number,
-): Effect.Effect<readonly Thread[], Failure, FileSystem.FileSystem> => {
+): Effect.Effect<Followed, Failure, FileSystem.FileSystem> => {
   const here = nothingKnown();
   let others: readonly Known[] = [];
   let linked = -Infinity;
@@ -258,13 +298,21 @@ export const followThreads = (
       }).pipe(Effect.map((page) => ({ items: page.threads, next: page.nextCursor }))),
     );
 
-    const before = new Map(known.threads.map(({ threadId, status }) => [threadId, status]));
+    const before = new Map(known.threads.map((thread) => [thread.threadId, thread]));
 
     known.threads = listed.filter((thread) => !isDelegated(thread));
 
     known.threads
-      .filter(({ threadId, status }) => before.get(threadId) !== status)
+      .filter(({ threadId, status, latestRunId }) => {
+        const last = before.get(threadId);
+
+        return last?.status !== status || last.latestRunId !== latestRunId;
+      })
       .forEach(({ threadId }) => known.unread.add(threadId));
+
+    const now = yield* Clock.currentTimeMillis;
+
+    known.states = statesOf(known.threads, known, now);
 
     const ids = new Set(known.threads.map(({ threadId }) => threadId));
 
@@ -277,7 +325,7 @@ export const followThreads = (
       });
 
     yield* startReading(known);
-    known.found = yield* Clock.currentTimeMillis;
+    known.found = now;
     known.failure = undefined;
 
     // Most often there is nothing to read, or one thread that changed.
@@ -349,6 +397,11 @@ export const followThreads = (
     const now = yield* Clock.currentTimeMillis;
     const answering = others.filter(({ found }) => now - found < longestSilence);
 
-    return [here, ...answering].flatMap(threadsOf);
+    return {
+      threads: [here, ...answering]
+        .flatMap(threadsOf)
+        .toSorted((one, other) => other.since - one.since),
+      computers: answering.flatMap(({ computer }) => computer?.name ?? []),
+    };
   });
 };

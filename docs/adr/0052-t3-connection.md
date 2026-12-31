@@ -27,21 +27,31 @@ computer, and follow no redirect, which could take them elsewhere.
 Keep the sign-in in a file of its own that only the reader's account can open. The page never gets
 it. Disconnecting deletes it and tells T3 to forget it. When T3 cannot, say so.
 
-Show what T3 does under the branch on screen and in the list of branches: it needs the reader,
-works, or is idle. A thread that failed needs the reader too. When several work on a branch, show
-the first of these that applies. The state never moves a branch in the list or reloads a review.
+Show what T3 does beside the base of the branch on screen and in the list of branches: it works, or
+is idle. The reader wants no more states than these two, so an agent that waits for them or failed
+is idle too. When several work on a branch, one that works counts. The state never reloads a review.
+
+Start the list of branches with those that have a thread in T3, from all projects, because the
+reader goes between these the most. The one whose thread started or stopped last comes first,
+because T3 does not tell other programs which one the reader opened. Count a change from when
+Lagotto saw it, because the clocks of two computers can differ. For changes from before Lagotto
+looked, there is only the time that T3 gives, so that order can be wrong by the difference.
+
+Name the thread, and let the reader search for the title of each thread on a branch. When there are
+many, here and elsewhere together, leave out idle ones first.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.
 
 Ask every three seconds while the window is visible, because T3 tells other programs nothing by
-itself. Its list of threads lacks the branch, so read a thread once for each state it is in. Leave
-out threads that are settled, which the reader is done with, and those of subagents: reading one
-tells T3 that its answer arrived.
+itself. Its list of threads lacks the branch, so read a thread once for each state it is in and each
+run of its agent. Leave out threads that are settled, which the reader is done with, and those of
+subagents: reading one tells T3 that its answer arrived.
 
-List the branches that T3 works on elsewhere and that have no worktree here after the others,
-because the reader wants to review those too. A review needs Git and the files on this computer, so
-it can only show pushed work. Say so under the branch.
+List the branches that T3 works on elsewhere and that have no worktree here after those that do,
+because the reader wants to review those too. Enter must not get one by chance, so the list never
+starts with one. With nothing else to list, it starts with the branch on screen. A review needs Git
+and the files on this computer, so it can only show pushed work. The tooltip of the state says so.
 
 Picking such a branch fetches it and makes a worktree beside the main one. Nothing else makes one.
 Refuse when the branch is not pushed, when its folder is there, or when a branch of that name here
@@ -55,6 +65,9 @@ commits with the same button as changes on this computer, because the reader doe
 both: load them. A load then fetches them and moves the branch forward before it reads. When there
 are edits or commits here that the pushed branch lacks, change nothing, say why and load what is
 here. Never merge or rebase, also not after a push that replaced commits.
+
+Do not follow the thread that is open in T3. The reader decides when Lagotto leaves a review, and
+the list of branches takes them to any thread with a few keys.
 
 Without T3, reviews work as before. Only Settings says what is wrong.
 
@@ -81,7 +94,8 @@ pushed.
 ## Alternatives considered
 
 T3's own app gets each change at once over an internal connection. That one is private, can change
-with every update, and needs a connection to each computer.
+with every update, and needs a connection to each computer. For a linked computer, T3 also gives
+only a code without an address, so the reader could hardly make that connection.
 
 The `t3` command needs no sign-in. It took 1.5 seconds for each list, and cannot ask about another
 computer.

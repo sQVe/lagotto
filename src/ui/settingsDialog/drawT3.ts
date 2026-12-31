@@ -34,6 +34,8 @@ export const T3Connection = Schema.Struct({
   problem: Schema.UndefinedOr(Schema.String),
   /** Why the saved sign-in does not count. */
   fileProblem: Schema.UndefinedOr(Schema.String),
+  /** The other computers that T3 tells about, by name. */
+  computers: Schema.Array(Schema.String),
   /** How often the reader connected or disconnected, after which older answers do not count. */
   answers: Schema.Int,
 });
@@ -46,30 +48,37 @@ export const unaskedT3: T3Connection = {
   code: '',
   problem: undefined,
   fileProblem: undefined,
+  computers: [],
   answers: 0,
 };
 
 export const connectName = 'Connect to T3';
 
 const howToConnect =
-  'In T3, go to Settings, Sharing & access and create a link that is “Read only”. Paste its code here.';
+  'In T3, go to Settings, Sharing & access and create a “Read only” link for this computer. Paste its code here.';
 
 const about: Record<T3State, string> = {
   missing: 'T3 does not run on this computer. Start T3, and open Settings again.',
   stopped: 'Connected, but T3 does not answer now.',
   off:
-    'Shows beside each branch whether T3 needs you, works or is idle, also on computers that are linked in T3. Lagotto cannot change your threads. ' +
+    'Shows what T3 works on beside your branches, also on the computers that are linked in T3. One link is enough for all. Lagotto cannot change your threads. ' +
     howToConnect,
   on: 'Connected. Lagotto can read your threads, and cannot change them.',
   ended: 'T3 no longer lets Lagotto in. ' + howToConnect,
 };
 
-const describe = ({ state, isConnecting }: T3Connection) => {
+const describe = ({ state, isConnecting, computers }: T3Connection) => {
   if (isConnecting) {
     return 'Connecting to T3…';
   }
 
-  return state === undefined ? 'Looking for T3…' : about[state];
+  if (state === undefined) {
+    return 'Looking for T3…';
+  }
+
+  const isOn = state === 'on' && computers.length > 0;
+
+  return isOn ? about.on + ' Also shows ' + computers.join(', ') + '.' : about[state];
 };
 
 const isConnected = ({ state, isConnecting }: T3Connection) => {

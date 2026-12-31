@@ -65,8 +65,8 @@ const listIn = (
   { visited = [], projects = [lagotto], openedProject, work = [] }: Asked = {},
 ) =>
   listGroups<string>(
-    { ...closedSwitcher, ...state, work },
-    { folder, visited, projects },
+    { ...closedSwitcher, ...state },
+    { folder, visited, projects, work },
     {
       picked: (picked) => picked,
       pickedAway: ({ branch: name }) => 'get ' + name,
@@ -244,7 +244,7 @@ it('shows all branches of the only project once its name is filled in', () => {
 });
 
 it('counts every row from the top, each once', () => {
-  const place = { folder: '/work/main', visited: [], projects: [lagotto] };
+  const place = { folder: '/work/main', visited: [], projects: [lagotto], work: [] };
   const many = Array.from({ length: 30 }, (_, index) => branch('fix/' + index, index));
   const open = { ...closedSwitcher, open: true, found: [foundIn(many)] };
   const typed = { ...open, query: 'fix' };
@@ -585,71 +585,172 @@ it('has no menu for the open project before its folder is known', () => {
   expect(groups.map(({ menu }) => menu)).toEqual([undefined, undefined]);
 });
 
-it('says what T3 does on a branch, and keeps the order', () => {
-  const work = [
-    { state: 'works', folder: '/work/fix-three' },
-    {
-      state: 'asks',
-      elsewhere: { computer: 'laptop', repository: lagotto.folder, remote, branch: 'feat/one' },
-    },
-  ] as const;
-
-  const [plain, marked] = [{}, { work }].map((asked) =>
-    listIn({ found: [foundIn(branches)] }, '/work/feat-two', asked).flatMap(
-      ({ commands }) => commands,
-    ),
-  );
-
-  expect(marked?.map(({ name }) => name)).toEqual(plain?.map(({ name }) => name));
-
-  expect(marked?.flatMap(({ name, status }) => (status ? [[name, status.says]] : []))).toEqual([
-    ['feat/one', 'Needs you · laptop'],
-    ['fix/three', 'Working'],
-  ]);
+const threadIn = (name: string, title: string, state: Work['state'] = 'idle'): Work => ({
+  state,
+  title,
+  folder: '/work/' + name.replaceAll('/', '-'),
 });
 
 const elsewhere = (name: string, computer: string, repository = lagotto.folder): Work => ({
   state: 'idle',
+  title: 'About ' + name,
   elsewhere: { computer, repository, remote, branch: name },
+});
+
+const inT3 = (groups: ReturnType<typeof list>) =>
+  groups.filter(({ name }) => name === 'In T3').flatMap(({ commands }) => commands);
+
+const allFound = { found: [foundIn(branches)] };
+
+it('starts with the branches in T3, and lists each once', () => {
+  const work = [
+    threadIn('feat/two', 'On screen'),
+    threadIn('main', 'Clean up'),
+    threadIn('feat/six', 'Sixth', 'works'),
+    threadIn('main', 'Older', 'works'),
+  ];
+
+  const groups = listIn(allFound, '/work/feat-two', { work, visited: ['/work/feat-six'] });
+
+  expect(groups[0]?.name).toBe('In T3');
+
+  const rows = inT3(groups).map(({ name, note, status }) => [name, note, status?.says]);
+
+  expect(rows).toEqual([
+    ['main', 'Clean up', 'Working'],
+    ['feat/six', 'Sixth', 'Working'],
+  ]);
+
+  const names = groups.flatMap(({ commands }) => commands.map(({ name }) => name));
+
+  expect(names.filter((name) => name === 'feat/six')).toHaveLength(1);
+});
+
+it('leaves out idle branches first when T3 has many', () => {
+  const idle = branches.map(({ name, folder }): Work => ({ state: 'idle', title: name, folder }));
+  const busy = idle.map((one, index) => (index === 9 ? { ...one, state: 'works' as const } : one));
+  const [before, after] = [idle, busy].map((work) => inT3(listIn(allFound, '/', { work })));
+
+  const firstOnes = before?.slice(0, 7);
+
+  expect(before).toHaveLength(8);
+  expect(after).toEqual([...(firstOnes ?? []), expect.objectContaining({ name: 'chore/tidy' })]);
+});
+
+it('names the project of a branch in T3 that is not in the open one', () => {
+  const cart = branch('feat/cart', 1, { folder: '/work/cart' });
+  const found = [foundIn(branches), foundIn([cart], shop)];
+  const work = [threadIn('cart', 'Fix the cart')];
+
+  expect(inT3(listIn({ found }, '/work/feat-two', { work, projects }))).toMatchObject([
+    { name: 'feat/cart', note: 'shop · Fix the cart' },
+  ]);
+});
+
+it('finds a branch by the title of each of its threads, and shows that one', () => {
+  const away = elsewhere('feat/away', 'laptop');
+
+  const work = [
+    threadIn('feat/five', 'Paint the door'),
+    threadIn('feat/five', 'Sweep the porch'),
+    { ...away, title: 'Mow the lawn' },
+    { ...away, title: 'Rake the leaves' },
+  ];
+
+  const find = (query: string) => listIn({ ...allFound, query }, '/work/feat-two', { work });
+  const groups = find('porch');
+
+  expect(namesIn(groups)).toEqual({ Lagotto: ['feat/five'] });
+  expect(groups[0]?.commands[0]).toMatchObject({ note: 'Sweep the porch' });
+
+  const found = find('leaves').flatMap(({ commands }) => commands);
+
+  expect(found).toMatchObject([{ name: 'feat/away', note: 'Rake the leaves' }]);
+});
+
+it('waits for every project before it says which branch in T3 comes first', () => {
+  const state = { ...allFound, finding: [shop.folder] };
+
+  expect(listIn(state, '/work/feat-two', { projects })).not.toEqual([]);
+
+  const asked = { projects, work: [threadIn('feat/five', 'Five')] };
+
+  expect(listIn(state, '/work/feat-two', asked)).toEqual([]);
+  expect(listIn({ ...state, gaveUp: true }, '/work/feat-two', asked)).not.toEqual([]);
+});
+
+it('says what T3 does on a branch that is found', () => {
+  const work = [threadIn('fix/three', 'Three', 'works')];
+  const [group] = listIn({ ...allFound, query: 'three' }, '/work/feat-two', { work });
+
+  expect(group?.commands[0]?.status?.says).toBe('Working');
 });
 
 it('lists the branches that only other computers have once, after those that are here', () => {
   const work = [
-    elsewhere('feat/one', 'laptop'),
     elsewhere('feat/away', 'laptop'),
+    elsewhere('feat/one', 'laptop'),
     elsewhere('feat/away', 'server'),
     // What is here is not known yet.
     elsewhere('feat/shop', 'laptop', shop.folder),
   ];
 
   const asked = { work, projects };
-  const groups = listIn({ found: [foundIn(branches)] }, '/work/feat-two', asked);
-  const away = groups.filter(({ name }) => name === 'On other computers');
 
-  expect(away.flatMap(({ commands }) => commands)).toMatchObject([
+  expect(inT3(listIn(allFound, '/work/feat-two', asked))).toMatchObject([
+    { name: 'feat/one', status: { says: 'Idle · laptop' } },
     {
       name: 'feat/away',
+      note: 'About feat/away',
       detail: 'Check out here',
       message: 'get feat/away',
       status: { says: 'Idle · laptop' },
     },
   ]);
 
-  expect(namesIn(listIn({ found: [foundIn(branches)], query: 'away' }, '/', asked))).toMatchObject({
+  expect(namesIn(listIn({ ...allFound, query: 'about away' }, '/', asked))).toMatchObject({
     'On other computers': ['feat/away'],
   });
 
-  expect(
-    namesIn(listIn({ found: [foundIn(branches)], query: 'five' }, '/', asked)),
-  ).not.toHaveProperty('On other computers');
+  expect(namesIn(listIn({ ...allFound, query: 'five' }, '/', asked))).not.toHaveProperty(
+    'On other computers',
+  );
+});
+
+it('never starts with a branch that Enter would check out', () => {
+  const groups = listIn(allFound, '/work/feat-two', { work: [elsewhere('feat/away', 'laptop')] });
+
+  expect(groups.findIndex(({ name }) => name === 'In T3')).toBeGreaterThan(0);
+  expect(groups.flatMap(({ commands }) => commands)[0]?.name).not.toBe('feat/away');
+});
+
+it('starts with the branch on screen when only another computer has something to review', () => {
+  const work = [elsewhere('feat/away', 'laptop')];
+  const clean = { found: [foundIn([branch('main', 1, { isAhead: false })])] };
+  const listed = listIn(clean, '/work/main', { work }).flatMap(({ commands }) => commands);
+
+  expect(listed.map(({ name }) => name)).toEqual(['main', 'feat/away']);
+  // The branch on screen was not found, so Enter would check the other one out.
+  expect(inT3(listIn(clean, '/work/gone', { work }))).toEqual([]);
+});
+
+it('leaves out idle ones on other computers too, from all projects', () => {
+  const idle = branches.map(({ name, folder }): Work => ({ state: 'idle', title: name, folder }));
+  const away = ['a', 'b', 'c'].map((name) => elsewhere(name, 'laptop'));
+  const works = { ...elsewhere('feat/shop', 'laptop', shop.folder), state: 'works' as const };
+  const found = [foundIn(branches), foundIn([], shop)];
+  const work = [...idle.slice(0, 6), ...away, works];
+  const names = inT3(listIn({ found }, '/', { work, projects })).map(({ name }) => name);
+
+  expect(names).toHaveLength(8);
+  expect(names.slice(6)).toEqual(['a', 'feat/shop']);
 });
 
 it('does not offer the branches of a project that was removed meanwhile', () => {
   const work = [elsewhere('feat/away', 'laptop')];
   const others = projects.filter(({ folder }) => folder !== lagotto.folder);
-  const groups = listIn({ found: [foundIn(branches)] }, '/', { work, projects: others });
 
-  expect(namesIn(groups)).not.toHaveProperty('On other computers');
+  expect(inT3(listIn(allFound, '/', { work, projects: others }))).toEqual([]);
 });
 
 it('gets one branch at a time', () => {
@@ -657,11 +758,9 @@ it('gets one branch at a time', () => {
   const own = { repository: lagotto.folder, remote, branch: 'feat/far' };
 
   const rowsWith = (problem: string | undefined) =>
-    listIn({ found: [foundIn(branches)], checkingOut: { ...own, isLeft: false, problem } }, '/', {
-      work,
-    })
-      .filter(({ name }) => name === 'On other computers')
-      .flatMap(({ commands }) => commands.map(({ detail, disabled }) => [detail, disabled]));
+    inT3(
+      listIn({ ...allFound, checkingOut: { ...own, isLeft: false, problem } }, '/', { work }),
+    ).map(({ detail, disabled }) => [detail, disabled]);
 
   expect(rowsWith(undefined)).toEqual([
     ['Check out here', true],
