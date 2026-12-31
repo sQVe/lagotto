@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { ListedBranch, Repository } from '../core/review.ts';
-import type { Work } from '../core/t3/work.ts';
+import type { NewProject, Work } from '../core/t3/work.ts';
 import { ageOf } from './branchRow/branchRow.ts';
 import { closedSwitcher, firstPick, listGroups, nextToCount } from './switcher.ts';
 import type { Switcher } from './switcher.ts';
@@ -11,6 +11,7 @@ interface Asked {
   readonly projects?: readonly (typeof Repository.Type)[];
   readonly openedProject?: string;
   readonly work?: readonly Work[];
+  readonly newProjects?: readonly NewProject[];
 }
 
 const now = 1_000_000_000_000;
@@ -63,14 +64,15 @@ const foundIn = (some: readonly ListedBranch[], { folder } = lagotto) => ({
 const listIn = (
   state: Partial<typeof Switcher.Type>,
   folder: string,
-  { visited = [], projects = [lagotto], openedProject, work = [] }: Asked = {},
+  { visited = [], projects = [lagotto], openedProject, work = [], newProjects = [] }: Asked = {},
 ) =>
   listGroups<string>(
     { ...closedSwitcher, ...state },
-    { folder, visited, projects, work },
+    { folder, visited, projects, work, newProjects },
     {
       picked: (picked) => picked,
       pickedAway: ({ branch: name }) => 'get ' + name,
+      pickedNew: (added) => 'add ' + added,
       named: (name) => 'name ' + name,
       openedProject,
     },
@@ -841,4 +843,87 @@ it('gets one branch at a time', () => {
     ['Check out here', false],
     ['Check out here', false],
   ]);
+});
+
+const shed: NewProject = {
+  name: 'shed',
+  folder: '/code/shed/main',
+  path: '~/code/shed/main',
+  threads: [
+    { state: 'idle', title: 'Sort the nails', computer: 'server' },
+    { state: 'works', title: 'Oil the hinge', folder: '/code/shed/hinge' },
+  ],
+};
+
+const barn: NewProject = { name: 'barn', folder: '/code/barn', path: '~/code/barn', threads: [] };
+
+it('finds a project that only T3 has by its name and by its threads, after what is here', () => {
+  const newProjects = [shed, barn];
+  const find = (query: string) => listIn({ ...allFound, query }, '/work/feat-two', { newProjects });
+  const rowsFor = (query: string) => find(query).flatMap(({ commands }) => commands);
+
+  expect(rowsFor('barn')).toMatchObject([
+    { name: 'Add barn', note: '~/code/barn', message: 'add /code/barn' },
+  ]);
+
+  // It opens where the agent of that thread works, if that is on this computer.
+  expect(rowsFor('oil the hinge')).toMatchObject([
+    { note: '~/code/shed/main · Oil the hinge', message: 'add /code/shed/hinge' },
+  ]);
+
+  expect(rowsFor('nails')).toMatchObject([
+    {
+      name: 'Add shed',
+      note: '~/code/shed/main · Sort the nails',
+      status: { says: 'Idle · server' },
+      message: 'add /code/shed/main',
+    },
+  ]);
+
+  const names = rowsFor('s').map(({ name }) => name);
+
+  expect(names.length).toBeGreaterThan(1);
+  expect(names.at(-1)).toBe('Add shed');
+});
+
+it('lists a project that only T3 has before typing when it has a thread, but never first', () => {
+  const asked = { newProjects: [barn, shed] };
+  const groups = listIn(allFound, '/work/feat-two', asked);
+
+  expect(inT3(groups)).toMatchObject([
+    { name: 'shed', note: 'Oil the hinge', detail: 'Add', status: { says: 'Working' } },
+  ]);
+
+  expect(groups.flatMap(({ commands }) => commands)[0]?.name).not.toBe('shed');
+
+  const clean = { found: [foundIn([branch('main', 1, { isAhead: false })])] };
+  const [first] = listIn(clean, '/work/main', asked).flatMap(({ commands }) => commands);
+
+  expect(first?.name).toBe('main');
+});
+
+it('does not offer a project whose folder is one of the worktrees here', () => {
+  const newProjects = [{ ...shed, folder: '/work/main' }];
+
+  expect(inT3(listIn(allFound, '/work/feat-two', { newProjects }))).toEqual([]);
+});
+
+it('starts with a project to add that is named whole, before a longer name here', () => {
+  const longer = project('shed-tools');
+  const found = [foundIn(branches), foundIn([seenIn('a', 1)], longer)];
+  const place = { folder: '/', visited: [], work: [], newProjects: [shed] };
+  const state = { ...closedSwitcher, found };
+  const both = { ...place, projects: [lagotto, longer] };
+
+  expect(firstPick({ ...state, query: 'she' }, both)).toEqual({ folder: '/shop/a' });
+  expect(firstPick({ ...state, query: 'Shed' }, both)).toEqual({ added: '/code/shed/hinge' });
+});
+
+it('picks a project to add only when nothing here matches', () => {
+  const place = { folder: '/', visited: [], projects: [lagotto], work: [], newProjects: [shed] };
+  const state = { ...closedSwitcher, ...allFound };
+
+  expect(firstPick({ ...state, query: 'shed' }, place)).toEqual({ added: '/code/shed/hinge' });
+  expect(firstPick({ ...state, query: 's' }, place)).not.toHaveProperty('added');
+  expect(firstPick(state, place)).not.toHaveProperty('added');
 });

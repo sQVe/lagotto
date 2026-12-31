@@ -37,6 +37,27 @@ export const Work = Schema.Struct({
 
 export type Work = typeof Work.Type;
 
+/** A project on this computer that T3 has and Lagotto does not. */
+export const NewProject = Schema.Struct({
+  name: Schema.String,
+  folder: Schema.String,
+  /** The folder as people write it. */
+  path: Schema.String,
+  /** The one whose state changed last comes first. */
+  threads: Schema.Array(
+    Schema.Struct({
+      state: WorkState,
+      title: Schema.String,
+      /** Where it works on this computer. */
+      folder: Schema.optionalKey(Schema.String),
+      /** The other computer where it works. */
+      computer: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+
+export type NewProject = typeof NewProject.Type;
+
 export const FoundT3 = Schema.Struct({
   state: T3State,
   /** Why the saved connection does not count. */
@@ -45,4 +66,5 @@ export const FoundT3 = Schema.Struct({
   computers: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The thread whose state changed last comes first. */
   work: Schema.Array(Work),
+  newProjects: Schema.optionalKey(Schema.Array(NewProject)),
 });

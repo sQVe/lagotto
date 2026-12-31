@@ -10,7 +10,7 @@ import { connectTo } from './mcp.ts';
 import { findServer } from './server.ts';
 import { cannotForget, signIn, signOut } from './signIn.ts';
 import { followThreads } from './threads.ts';
-import type { Thread } from './threads.ts';
+import type { Project, Thread } from './threads.ts';
 import type { T3State } from './work.ts';
 
 type Services = FileSystem.FileSystem | HttpClient.HttpClient;
@@ -22,6 +22,7 @@ interface FoundThreads {
   readonly threads: readonly Thread[];
   /** The other computers that T3 tells about, by name. */
   readonly computers?: readonly string[];
+  readonly projects?: readonly Project[];
 }
 
 interface Options {

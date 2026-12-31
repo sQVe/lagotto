@@ -9,12 +9,19 @@ interface Branch {
 }
 
 /** One that works says more than the others on the same branch. */
-export const workingFirst = (work: readonly Work[]): readonly Work[] =>
+export const workingFirst = <A extends Pick<Work, 'state'>>(work: readonly A[]): readonly A[] =>
   work.toSorted((one, other) => Number(other.state === 'works') - Number(one.state === 'works'));
 
 const looks: Record<WorkState, Status> = {
   works: { kind: 'busy', says: 'Working' },
   idle: { kind: 'done', says: 'Idle' },
+};
+
+/** What a thread does, and on which other computer. */
+export const sayWork = (state: WorkState, computer: string | undefined): Status => {
+  const { kind, says } = looks[state];
+
+  return { kind, says: computer === undefined ? says : says + ' · ' + computer };
 };
 
 /** The threads on a branch, here or on another computer. */
@@ -48,11 +55,5 @@ export const stateOn = (work: readonly Work[], branch: Branch): Status | undefin
 export const workOn = (work: readonly Work[], branch: Branch): Status | undefined => {
   const [first] = workingFirst(threadsOn(work, branch));
 
-  if (first === undefined) {
-    return undefined;
-  }
-
-  const { kind, says } = looks[first.state];
-
-  return { kind, says: first.elsewhere ? says + ' · ' + first.elsewhere.computer : says };
+  return first && sayWork(first.state, first.elsewhere?.computer);
 };

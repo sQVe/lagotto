@@ -205,9 +205,12 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
   );
 }
 
-/** Finds the worktree of a dropped folder, or of one that the reader picks now. */
+/** Finds the worktree of a dropped folder, of a project in T3, or of one that the reader picks now. */
 export class FindProject extends Command.Service<FindProject>()('lagotto/ui/FindProject', {
-  args: { dropped: Schema.optionalKey(Schema.String) },
+  args: {
+    dropped: Schema.optionalKey(Schema.String),
+    inT3: Schema.optionalKey(Schema.String),
+  },
   success: ReviewMessage,
   mode: 'switch',
 }) {

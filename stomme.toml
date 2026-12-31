@@ -166,13 +166,24 @@ imports = [
 path = "src/app/t3/awayBranches.ts"
 imports = ["app/openings", "core/git", "core/review", "core/t3/work"]
 
+[modules."app/t3/newProjects"]
+path = "src/app/t3/newProjects.ts"
+imports = ["core/choices", "core/t3", "core/t3/work"]
+
 [modules."app/t3/withT3"]
 path = "src/app/t3/withT3.ts"
-imports = ["app/t3/awayBranches", "app/t3/workFinder", "core/review", "core/t3", "core/t3/work"]
+imports = [
+  "app/t3/awayBranches",
+  "app/t3/newProjects",
+  "app/t3/workFinder",
+  "core/review",
+  "core/t3",
+  "core/t3/work",
+]
 
 [modules."app/t3/workFinder"]
 path = "src/app/t3/workFinder.ts"
-imports = ["core/git", "core/t3", "core/t3/work"]
+imports = ["app/t3/newProjects", "core/git", "core/t3", "core/t3/work"]
 
 [modules."app/textFieldMenu"]
 path = "src/app/textFieldMenu.ts"
@@ -1549,13 +1560,20 @@ imports = [
 
 [modules."ui/branchRow"]
 path = "src/ui/branchRow"
-public = ["src/ui/branchRow/branchRow.ts", "src/ui/branchRow/projectRows.ts"]
+public = [
+  "src/ui/branchRow/branchRow.ts",
+  "src/ui/branchRow/newProjectRows.ts",
+  "src/ui/branchRow/projectRows.ts",
+  "src/ui/branchRow/searching.ts",
+]
 imports = [
   "core/review",
+  "core/t3/work",
   "kit/icons",
   "kit/overlays/commandPalette",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "ui/branchWork",
 ]
 
 [modules."ui/branchWork"]

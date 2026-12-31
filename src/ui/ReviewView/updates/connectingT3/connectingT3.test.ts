@@ -2,15 +2,15 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
-import { Locator } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../../tests/reviewStories.ts';
+import { loaded, marks } from '../../../../../tests/reviewStories.ts';
 import type { T3State, Work } from '../../../../core/t3/work.ts';
 import { ResizePanel } from '../../../../kit/controls/resizer.ts';
-import { RefocusSetting } from '../../browser.ts';
+import { FadeSwitcher, FocusDiff, RefocusSetting } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
-import { ReadReview } from '../../host.ts';
+import { ReadAgain, ReadReview, UseVersion } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 import { ConnectT3, DisconnectT3 } from './hostT3.ts';
 
@@ -126,5 +126,28 @@ it.effect('names the other computers that T3 tells about', () =>
         ),
       ),
     ).toBeDefined();
+  }),
+);
+
+it.effect('still offers the projects of T3 right after going to another branch', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const newProjects = [{ name: 'shed', folder: '/code/shed', path: '~/shed', threads: [] }];
+    const other = { ...loaded.review, folder: '/work/other', branch: 'other' };
+
+    story
+      .resolve(ReadReview, loaded)
+      .send(ReviewMessage.FoundT3({ state: 'on', work: [], newProjects }))
+      .send(ReviewMessage.PickedBranch({ folder: other.folder }))
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff())
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({ version: 1, review: other, marks, comments: { shown: [] } }),
+      )
+      .resolve(UseVersion, ReviewMessage.UsedVersion())
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({ review: { folder: other.folder }, newProjects });
   }),
 );

@@ -1,20 +1,46 @@
-import { Clock, Effect } from 'effect';
-import type { FileSystem } from 'effect';
+import { join } from 'node:path';
+
+import { Clock, Effect, FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { readRemotes } from '../../core/git/remotes.ts';
 import type { T3 } from '../../core/t3/t3.ts';
-import type { FoundT3, Work } from '../../core/t3/work.ts';
+import type { FoundT3, NewProject, Work } from '../../core/t3/work.ts';
+import { findNewProjects } from './newProjects.ts';
 
 /** Remotes change much less often than threads do. */
 const keptFor = 60_000;
 /** A disk that hangs must not hold up the states of other projects. */
 const longestRead = '2 seconds';
 
+/**
+ * Leaves out threads whose worktree was deleted, which T3 keeps. Git would take a folder that is left
+ * for a part of a repository around it.
+ */
+const withPresentThreads = Effect.fnUntraced(function* (project: NewProject) {
+  const files = yield* FileSystem.FileSystem;
+
+  const threads = yield* Effect.filter(
+    project.threads,
+    ({ folder }) =>
+      folder === undefined
+        ? Effect.succeed(true)
+        : files.exists(join(folder, '.git')).pipe(
+            Effect.timeout(longestRead),
+            Effect.orElseSucceed(() => false),
+          ),
+    { concurrency: 'unbounded' },
+  );
+
+  return { ...project, threads };
+});
+
 /** Finds what T3 does in the repositories that the reader has in Lagotto. */
 export const workFinder = (
   t3: Pick<T3, 'find'> | undefined,
   isAdded: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>,
+  /** The folder of the reader, to write paths shorter. */
+  home?: string,
 ): ((
   repositories: readonly string[],
 ) => Effect.Effect<
@@ -53,11 +79,11 @@ export const workFinder = (
       return { state: 'missing', work: [] };
     }
 
-    const { threads, ...found } = yield* t3.find;
+    const { threads, projects = [], ...found } = yield* t3.find;
     const isAway = threads.some(({ place }) => place.elsewhere !== undefined);
 
-    // Without a thread elsewhere, no remote says anything.
-    const asked = isAway ? repositories : [];
+    // Without a thread elsewhere or a project, no remote says anything.
+    const asked = isAway || projects.length > 0 ? repositories : [];
 
     const known = yield* Effect.forEach(
       asked,
@@ -87,6 +113,12 @@ export const workFinder = (
       },
     );
 
-    return { ...found, work };
+    const added = yield* Effect.forEach(
+      findNewProjects(projects, threads, known, home),
+      withPresentThreads,
+      { concurrency: 'unbounded' },
+    );
+
+    return { ...found, work, ...(added.length > 0 && { newProjects: added }) };
   });
 };

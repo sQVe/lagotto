@@ -46,12 +46,15 @@ export const connectingT3Updates = {
     }
 
     const { t3 } = model;
-    const { state, problem: fileProblem, computers = [], work } = found;
+    const { state, problem: fileProblem, computers = [], work, newProjects = [] } = found;
     const read = { state, fileProblem, computers };
     const isSame = Equal.equals(Struct.pick(t3, ['state', 'fileProblem', 'computers']), read);
 
     // The answer comes every second, and is most often the same.
-    return isSame && Equal.equals(model.work, work) ? model : withWork(change(model, read), work);
+    const isSameWork =
+      Equal.equals(model.work, work) && Equal.equals(model.newProjects, newProjects);
+
+    return isSame && isSameWork ? model : withWork({ ...change(model, read), newProjects }, work);
   }),
   TypedT3Code: ReviewDefinition.update('TypedT3Code', ({ model }, { code }) =>
     model.state === 'ready' ? change(model, { code }) : model,
@@ -77,7 +80,11 @@ export const connectingT3Updates = {
     // What the reader pressed or typed in is gone, or could not hold the focus meanwhile. T3 is
     // asked again at once, and says what still holds.
     return context
-      .set({ ...change(model, { ...answered, answers: model.t3.answers + 1 }), work: [] })
+      .set({
+        ...change(model, { ...answered, answers: model.t3.answers + 1 }),
+        work: [],
+        newProjects: [],
+      })
       .run(RefocusSetting.make({ setting: 't3' }));
   }),
   PressedDisconnectT3: ReviewDefinition.update('PressedDisconnectT3', (context) => {

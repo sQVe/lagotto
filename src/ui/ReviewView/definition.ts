@@ -35,7 +35,7 @@ import {
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
-import { Work } from '../../core/t3/work.ts';
+import { NewProject, Work } from '../../core/t3/work.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside, BesideKind } from '../beside/beside.ts';
 import { Act } from '../DiffView/acts.ts';
@@ -722,6 +722,7 @@ const ReviewModel = Schema.Union([
     t3: T3Connection,
     /** What T3 does in the repositories of the reader. */
     work: Schema.Array(Work),
+    newProjects: Schema.Array(NewProject),
     /** Whether the font that the reader wants cannot draw code. */
     lacksFont: Schema.Boolean,
     /** The fonts to suggest, once the reader goes to the field for one. */

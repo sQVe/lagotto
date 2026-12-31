@@ -251,6 +251,7 @@ export const showNewer = (
       'fonts',
       't3',
       'work',
+      'newProjects',
       'drawn',
       'visible',
       'switcher',

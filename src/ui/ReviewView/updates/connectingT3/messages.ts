@@ -12,6 +12,8 @@ export const FoundCommit = Schema.Struct({
 /** What happens with T3, and with what the other computers in it pushed. */
 export const t3Messages = {
   FoundT3: FoundT3.fields,
+  /** Adds a project that T3 has. */
+  PickedNewProject: { folder: Schema.String },
   /** The code from T3 that connects Lagotto to it. */
   TypedT3Code: { code: Schema.String },
   PressedConnectT3: {},

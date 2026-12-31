@@ -4,7 +4,7 @@ import { firstPick, isReady, isUnread, nextToCount, projectsOf } from '../../../
 import { FadeSwitcher, GoToEnd, WaitForProject } from '../../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
-import { CountLeft, FindBranches } from '../../host.ts';
+import { CountLeft, FindBranches, FindProject } from '../../host.ts';
 import { placeOfReader } from '../../versions/newer.ts';
 import { gettingStill } from './checkingOut.ts';
 import { goTo } from './goTo.ts';
@@ -13,6 +13,7 @@ const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
   projects: projectsOf(model.repositories),
   work: model.work,
+  newProjects: model.newProjects,
 });
 
 /** Lists the branches of every project, those of the one on screen first. */
@@ -83,6 +84,12 @@ const showBranches = (model: Ready, name: string) => {
   return { model: next.model, run: [...next.run, GoToEnd.make({})] };
 };
 
+/** Closes the list and adds a project that T3 has. */
+const addProject = (model: Ready, folder: string) => ({
+  model: { ...model, switcher: { ...model.switcher, open: false } },
+  run: [FadeSwitcher.make({}), FindProject.make({ inT3: folder })],
+});
+
 /** After a project was read or failed: opens what an early Enter waited for, or counts on. */
 const goOn = (model: Ready) => {
   const { switcher } = model;
@@ -99,6 +106,10 @@ const goOn = (model: Ready) => {
 
   if (first === undefined) {
     return countNext(settled);
+  }
+
+  if ('added' in first) {
+    return addProject(settled, first.added);
   }
 
   return 'folder' in first ? goTo(settled, first.folder) : showBranches(settled, first.named);
@@ -288,6 +299,17 @@ export const switchingUpdates = {
         isEntered: switcher.isEntered && switcher.query.trim() === '',
       },
     });
+
+    return context.set(next.model).run(...next.run);
+  }),
+  PickedNewProject: ReviewDefinition.update('PickedNewProject', (context, { folder }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = addProject(model, folder);
 
     return context.set(next.model).run(...next.run);
   }),
