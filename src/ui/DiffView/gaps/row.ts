@@ -5,7 +5,7 @@ import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
 import { gapStep } from './gaps.ts';
-import type { Edge, From } from './gaps.ts';
+import type { Edge, From, Heading } from './gaps.ts';
 
 interface GapRow {
   readonly edge?: Edge | undefined;
@@ -18,7 +18,7 @@ interface GapRow {
   /** Whether an arrow opens whole paragraphs, which can have more lines than a step. */
   readonly inBlocks?: boolean;
   /** The part of the file that the code below starts in. */
-  readonly heading?: string | undefined;
+  readonly heading?: Heading | undefined;
 }
 
 const arrow = (from: From, action: string, open: (from: From) => void) => {
@@ -62,7 +62,16 @@ const mainButton = (
 
     name.textContent = edge.name;
     all.replaceChildren('Show to ' + direction + ' of ', name, ' (' + count + ')');
-    setTip(name, edge.name);
+    setTip(name, edge.name, edge.comment);
+
+    if (edge.sentence !== undefined) {
+      const sentence = document.createElement('span');
+
+      sentence.className = 'gapSentence';
+      sentence.textContent = edge.sentence;
+      setTip(sentence, edge.comment ?? edge.sentence);
+      all.append(sentence);
+    }
   }
 
   return all;
@@ -98,8 +107,8 @@ export const drawGap = (
   if (heading !== undefined) {
     const name = document.createElement('code');
 
-    name.textContent = heading;
-    setTip(name, heading);
+    name.textContent = heading.text;
+    setTip(name, heading.text, heading.comment);
     element.append(name);
   }
 

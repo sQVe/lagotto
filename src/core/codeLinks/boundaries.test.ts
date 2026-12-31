@@ -59,3 +59,50 @@ it.effect('includes a test comment and names the callback inside it', () =>
     ]);
   }),
 );
+
+it.effect('describes only functions, each with the comment directly above it', () =>
+  Effect.gen(function* () {
+    const source = [
+      '// Note: using names of the file.',
+      '// eslint-disable-next-line complexity',
+      'export const read = () => {',
+      '  /** Writes one. */',
+      '  function write() {',
+      '  }',
+      '};',
+      '// Not about it.',
+      '',
+      'function plain() {',
+      '}',
+      '/** Holds names. */',
+      'class Names {',
+      '  // Adds a name.',
+      '  add() {',
+      '  }',
+      '}',
+      '// Holds one.',
+      'type Name = {',
+      '};',
+      '// Reads one.',
+      'type Read = (',
+      '  name: string,',
+      ') => void;',
+      '// Checks it.',
+      "it('reads', () => {",
+      '});',
+    ].join('\n');
+
+    const scopes = (yield* boundariesIn('names.ts', source)) ?? [];
+
+    expect(scopes.map(({ name, about }) => [name, about?.sentence])).toEqual([
+      ['read', 'Note: using names of the file.'],
+      ['write', 'Writes one.'],
+      ['plain', undefined],
+      ['Names', undefined],
+      ['add', 'Adds a name.'],
+      ['Name', undefined],
+      ['Read', undefined],
+      ['reads', undefined],
+    ]);
+  }),
+);

@@ -22,7 +22,9 @@ such parameter at most. Keep the local definition when a step is uncertain, beca
 or a later property can supply a different value.
 
 Use the same trees to find where a named function, class, type or test starts and ends in hidden
-lines. Git’s heading can name a different function and does not say where it ends.
+lines. Git’s heading can name a different function and does not say where it ends. Read what a
+function is for from the comment directly above it in those trees. Text around a hunk cannot tell
+which function a comment is about.
 
 Files such as Vue components hold code of these languages inside another one. Find by text search
 which of them may use the name, and say how many, because a name that they use is not unused.
