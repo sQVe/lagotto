@@ -23,8 +23,8 @@ export interface ActiveAway extends Active {
   readonly away: AwayBranch;
 }
 
-/** T3 can have many idle threads that nobody settled. */
-const mostListed = 8;
+/** T3 can have many idle threads that nobody settled, and the projects below must stay in sight. */
+const mostListed = 3;
 
 const describeThreads = (threads: readonly Work[]) => {
   const [last] = threads;

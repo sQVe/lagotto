@@ -256,7 +256,6 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   EnteredBranch: {},
   FoundBranches: { repository: Schema.String, found: ListedBranches },
   FailedBranches: { repository: Schema.String, message: Schema.String },
-  TurnedQuiet: {},
   /** Without a number when they cannot be counted. */
   CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
   PickedBranch: { folder: Schema.String },

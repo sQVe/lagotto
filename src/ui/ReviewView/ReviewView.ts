@@ -488,7 +488,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           picked: (folder) => ReviewMessage.PickedBranch({ folder }),
           pickedAway: (away) => ReviewMessage.PickedAway(away),
           named: (name) => ReviewMessage.PickedProject({ name }),
-          turnedQuiet: ReviewMessage.TurnedQuiet(),
           openedProject: requestProject(h.props),
           rightClick: menu.inSwitcher,
           notice: drawRemoved(h, model, 'switcher'),

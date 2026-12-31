@@ -5,13 +5,13 @@ import { expect } from 'vitest';
 
 import { loaded } from '../../../../../tests/reviewStories.ts';
 import { isReady, isUnread, projectsOf } from '../../../switcher.ts';
-import { WaitForProject } from '../../browser.ts';
+import { GoToEnd, WaitForProject } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { CountLeft, FindBranches, ReadReview } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
-const branchIn = (folder: string) => ({
-  folder,
+const unseen = {
+  folder: '/work/new',
   name: 'other',
   isDetached: false,
   commit: 'a',
@@ -21,6 +21,12 @@ const branchIn = (folder: string) => ({
   changed: 0,
   made: 0,
   comments: 0,
+};
+
+const branchIn = (folder: string) => ({
+  ...unseen,
+  folder,
+  seen: { at: 0, isOutdated: false },
 });
 
 const here = '/repos/here';
@@ -153,5 +159,36 @@ it.effect('does not ask again by itself after a failure', () =>
     expect(story.subscriptions).not.toContain('settles:true');
     story.send(ReviewMessage.SettledIn());
     expect(switcher().finding).toEqual([]);
+  }),
+);
+
+it.effect('lists the branches of a project where the reader never was after an early Enter', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+    const found = { now: 0, branches: [unseen] };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.TypedBranch({ query: 'ther' })).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
+    story.resolve(FindBranches, foundHere()).keepPending(FindBranches).keepPending(WaitForProject);
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: there, found }))
+      .keepPending(WaitForProject)
+      .keepPending(CountLeft);
+
+    story
+      .resolve(GoToEnd, ReviewMessage.WentToEnd())
+      .keepPending(WaitForProject)
+      .keepPending(CountLeft);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' } });
+    expect(switcher()).toMatchObject({ open: true, query: 'there ', isEntered: false });
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(CountLeft);
+
+    story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/new', left: 1 }));
   }),
 );
