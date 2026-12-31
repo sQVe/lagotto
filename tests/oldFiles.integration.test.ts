@@ -126,7 +126,13 @@ it.effect('finds the nested function and its comment in the snapshot behind a ga
     expect(yield* review.readOldFile(0, true)).toMatchObject({
       scopes: [
         { name: 'review', first: 1, last: 15 },
-        { name: 'readNames', first: 3, start: 2, last: 14 },
+        {
+          name: 'readNames',
+          first: 3,
+          start: 2,
+          last: 14,
+          about: { sentence: 'Read the names.', comment: 'Read the names.' },
+        },
       ],
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

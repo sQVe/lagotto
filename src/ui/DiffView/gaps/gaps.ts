@@ -45,14 +45,25 @@ export interface Edge {
   readonly from: 'above' | 'below';
   readonly name: string;
   readonly lines: number;
+  /** The whole comment above the function, while it is hidden. */
+  readonly comment?: string;
+  /** Its first sentence, in the one gap that hides it. */
+  readonly sentence?: string;
 }
+
+export interface Heading {
+  readonly text: string;
+  readonly comment?: string;
+}
+
+type Scope = NonNullable<OldFile['scopes']>[number];
 
 export interface Gaps {
   readonly readScopes: (index: number, redraw: (index: number) => void) => void;
   readonly edgeOf: (gap: Gap) => Edge | undefined;
   readonly partsOf: (index: number, gap: number) => GapParts;
   /** The part of the file that the code below a gap starts in, while its first line is hidden. */
-  readonly headingOf: (gap: Gap) => string | undefined;
+  readonly headingOf: (gap: Gap) => Heading | undefined;
   readonly open: (index: number, gap: number, from: From, size?: number) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
@@ -79,18 +90,38 @@ export interface Gaps {
   readonly isAsking: (index: number) => boolean;
 }
 
+/** Whether an edit removed lines of a scope or added some between them. */
+const isEdited = ({ first, last }: Scope, edits: PagedFile['edits'] = []) =>
+  edits.some(([, old, removed]) =>
+    removed > 0 ? old <= last && old + removed > first : first < old && old <= last,
+  );
+
 /** A start below the gap takes priority over an end above it. */
-const edgeOf = ({ old, lines }: HiddenLines, scopes: OldFile['scopes']): Edge | undefined => {
+const edgeOf = (
+  { old, lines }: HiddenLines,
+  scopes: readonly Scope[],
+  isToldHere: (scope: Scope) => boolean,
+): (Edge & { readonly scope: Scope }) | undefined => {
   const end = old + lines;
-  const lower = scopes?.findLast(({ first, last }) => old <= first && first < end && last >= end);
+
+  const lower = scopes.findLast((scope) => {
+    const { first, last } = scope;
+    // The first line can be on screen while the comment above it is not.
+    const isCommentHidden = first === end && isToldHere(scope);
+    const isCutOff = first < end || isCommentHidden;
+
+    return old <= first && isCutOff && last >= end;
+  });
 
   if (lower) {
-    return { from: 'below', name: lower.name, lines: end - Math.max(old, lower.start) };
+    const size = end - Math.max(old, lower.start);
+
+    return { from: 'below', name: lower.name, lines: size, scope: lower };
   }
 
-  const upper = scopes?.findLast(({ first, last }) => first < old && old <= last && last < end);
+  const upper = scopes.findLast(({ first, last }) => first < old && old <= last && last < end);
 
-  return upper && { from: 'above', name: upper.name, lines: upper.last - old + 1 };
+  return upper && { from: 'above', name: upper.name, lines: upper.last - old + 1, scope: upper };
 };
 
 export const wholeActions = { part: 'Show the whole file', whole: 'Hide unchanged code' };
@@ -204,6 +235,15 @@ export const gapStore = (
   };
 
   const partsIn = (index: number) => gapsOf(index).map((_, gap) => partsOf(index, gap));
+
+  const hides = (index: number, first: number, last: number) =>
+    partsIn(index).some(
+      ({ hidden }) =>
+        hidden !== undefined && first >= hidden.old && last < hidden.old + hidden.lines,
+    );
+
+  const hiddenComment = (index: number, { start, first, about }: Scope) =>
+    about && hides(index, start, first - 1) ? { comment: about.comment } : {};
 
   const addPages = ({ index, old, next, lines }: HiddenLines) => {
     const added: OpenedPage[] = [];
@@ -394,7 +434,30 @@ export const gapStore = (
         })
         .catch(() => undefined);
     },
-    edgeOf: (gap) => edgeOf(gap, scopes.get(gap.index)),
+    edgeOf: (gap) => {
+      const { index, old, lines } = gap;
+
+      const isToldHere = (scope: Scope) => {
+        const isHidden = old <= scope.start && scope.first <= old + lines;
+
+        return scope.about !== undefined && isHidden && isEdited(scope, files[index]?.edits);
+      };
+
+      const found = edgeOf(gap, scopes.get(index) ?? [], isToldHere);
+
+      if (!found) {
+        return undefined;
+      }
+
+      const { scope, ...edge } = found;
+      const sentence = isToldHere(scope) ? scope.about?.sentence : undefined;
+
+      return {
+        ...edge,
+        ...hiddenComment(index, scope),
+        ...(sentence === undefined ? {} : { sentence }),
+      };
+    },
     headingOf: ({ index, gap }) => {
       const { headings = [], quietHeadings = [] } = known.get(index) ?? {};
       const own = isQuiet(index) ? quietHeadings : headings;
@@ -404,14 +467,13 @@ export const gapStore = (
         return undefined;
       }
 
-      const isHidden = partsIn(index).some(
-        ({ hidden }) =>
-          hidden !== undefined &&
-          heading.line >= hidden.old &&
-          heading.line < hidden.old + hidden.lines,
-      );
+      if (!hides(index, heading.line, heading.line)) {
+        return undefined;
+      }
 
-      return isHidden ? heading.text : undefined;
+      const scope = scopes.get(index)?.find(({ first }) => first === heading.line);
+
+      return { text: heading.text, ...(scope ? hiddenComment(index, scope) : {}) };
     },
     open,
     openAll,

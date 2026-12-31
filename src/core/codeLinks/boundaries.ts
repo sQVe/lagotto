@@ -1,6 +1,7 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm';
 import { Effect } from 'effect';
 
+import { descriptionIn } from './description.ts';
 import { treeReader } from './parser.ts';
 import { childrenOf } from './reading.ts';
 
@@ -82,7 +83,8 @@ const declarationOf = (node: Node) => {
   return outer?.type === 'export_statement' ? outer : statement;
 };
 
-const startOf = (node: Node) => {
+const commentsAbove = (node: Node) => {
+  const comments: Node[] = [];
   let first = node;
   let previous = first.previousNamedSibling;
 
@@ -91,14 +93,21 @@ const startOf = (node: Node) => {
     previous.endPosition.row + 1 === first.startPosition.row &&
     previous.previousSibling?.endPosition.row !== previous.startPosition.row
   ) {
+    comments.unshift(previous);
     first = previous;
     previous = first.previousNamedSibling;
   }
 
-  return first.startPosition.row + 1;
+  return comments;
 };
 
-const boundaries = ({ rootNode }: Tree) => {
+const isFunction = (node: Node) => {
+  const { type } = node.childForFieldName('value') ?? node;
+
+  return type.includes('function') || type === 'method_definition';
+};
+
+const boundaries = ({ rootNode }: Tree, text: string) => {
   const scopes = [];
 
   if (rootNode.hasError) {
@@ -121,7 +130,15 @@ const boundaries = ({ rootNode }: Tree) => {
       const first = declaration.startPosition.row + 1;
       const last = node.endPosition.row + 1;
 
-      scopes.push({ name, first, last, start: startOf(declaration) });
+      const comments = commentsAbove(declaration);
+      const start = (comments[0] ?? declaration).startPosition.row + 1;
+
+      // The tree can have other words than the file, in the same places.
+      const about = isFunction(node)
+        ? descriptionIn(comments.map((comment) => text.slice(comment.startIndex, comment.endIndex)))
+        : undefined;
+
+      scopes.push({ name, first, last, start, ...(about ? { about } : {}) });
     }
 
     for (const child of childrenOf(node).toReversed()) {
@@ -135,5 +152,5 @@ const boundaries = ({ rootNode }: Tree) => {
 export const boundariesIn = Effect.fn('boundariesIn')(function* (path: string, text: string) {
   const read = yield* treeReader();
 
-  return yield* read(path, text, boundaries);
+  return yield* read(path, text, (tree) => boundaries(tree, text));
 });

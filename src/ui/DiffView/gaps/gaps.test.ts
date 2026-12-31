@@ -192,7 +192,7 @@ test('names the code below a gap until the line with that name shows', async () 
   const heading = (gap: number) => {
     const { hidden } = gaps.partsOf(0, gap);
 
-    return hidden && gaps.headingOf(hidden);
+    return hidden && gaps.headingOf(hidden)?.text;
   };
 
   expect([heading(0), heading(1), heading(2)]).toEqual(['near()', 'far()', undefined]);
@@ -396,7 +396,7 @@ test('names the code below a gap as the diff that is drawn has it', async () => 
   const heading = () => {
     const { hidden } = gaps.partsOf(0, 0);
 
-    return hidden && gaps.headingOf(hidden);
+    return hidden && gaps.headingOf(hidden)?.text;
   };
 
   gaps.follow(new Set([0]));
@@ -541,4 +541,94 @@ test('idle passes do not repeat a failed scope lookup in the same review', async
   gaps.readScopes(0, redraw);
   expect(attempts).toBe(1);
   expect(drawn).toEqual([]);
+});
+
+const about = (name: string) => ({ sentence: name + ' works.', comment: name + ' works. Always.' });
+
+const readNothing = async () => '';
+
+const scopedStore = async (scopes: OldFile['scopes'], edits: PagedFile['edits']) => {
+  const headings = [{ gap: 1, line: 12, text: 'outer()' }];
+  const old = async () => ({ ...facts, headings, ...(scopes ? { scopes } : {}) });
+  const { signal } = new AbortController();
+  const learned: number[] = [];
+
+  const gaps = gapStore(
+    [{ ...file, ...(edits ? { edits } : {}) }],
+    page,
+    { old, hidden: readNothing },
+    signal,
+    (index) => {
+      learned.push(index);
+    },
+  );
+
+  gaps.follow(new Set([0]));
+  await expect.poll(() => learned).toEqual([0]);
+
+  gaps.readScopes(0, (index) => {
+    learned.push(index);
+  });
+
+  await expect.poll(() => learned).toEqual([0, 0]);
+
+  const edgeOf = (gap: number) => {
+    const { hidden: left } = gaps.partsOf(0, gap);
+
+    return left && gaps.edgeOf(left);
+  };
+
+  const headingOf = (gap: number) => {
+    const { hidden: left } = gaps.partsOf(0, gap);
+
+    return left && gaps.headingOf(left);
+  };
+
+  return { gaps, edgeOf, headingOf };
+};
+
+test('only the gap that hides the comment of a changed function gives its sentence', async () => {
+  const outer = { name: 'outer', start: 10, first: 12, last: 95, about: about('outer') };
+  const { gaps, edgeOf, headingOf } = await scopedStore([outer], [[0, 75, 1, 76, 1]]);
+  const { sentence, comment } = outer.about;
+
+  expect(edgeOf(0)).toEqual({ name: 'outer', from: 'below', lines: 41, sentence, comment });
+  expect(edgeOf(1)).toBeUndefined();
+  expect(headingOf(1)).toEqual({ text: 'outer()', comment });
+  expect(edgeOf(2)).toEqual({ name: 'outer', from: 'above', lines: 16, comment });
+
+  gaps.open(0, 0, 'below', 40);
+  expect(edgeOf(0)).toBeUndefined();
+});
+
+test('a comment just above the visible start of its function is what a press opens', async () => {
+  const near = { name: 'near', start: 48, first: 51, last: 58, about: about('near') };
+  const { gaps, edgeOf } = await scopedStore([near], [[0, 54, 1, 54, 1]]);
+
+  expect(edgeOf(0)).toEqual({ name: 'near', from: 'below', lines: 3, ...near.about });
+  gaps.open(0, 0, 'below', 3);
+  expect(edgeOf(0)).toBeUndefined();
+});
+
+test.for<[string, number[], string?]>([
+  ['a changed line', [58, 1], 'near works.'],
+  ['a line added before the last one', [58, 0], 'near works.'],
+  ['a line added below it', [59, 0]],
+  ['a changed line below it', [59, 1]],
+])('says what a function is about for %s', async ([, [old = 0, removed = 0], sentence]) => {
+  const near = { name: 'near', start: 40, first: 42, last: 58, about: about('near') };
+  const { edgeOf } = await scopedStore([near], [[0, old, removed, old, 1]]);
+
+  expect(edgeOf(0)?.name).toBe('near');
+  expect(edgeOf(0)?.sentence).toBe(sentence);
+});
+
+test('a function without a comment does not take that of the one around it', async () => {
+  const outer = { name: 'outer', start: 10, first: 12, last: 95, about: about('outer') };
+  const inner = { name: 'inner', start: 30, first: 30, last: 90 };
+  const { gaps, edgeOf } = await scopedStore([outer, inner], [[0, 54, 1, 54, 1]]);
+
+  expect(edgeOf(0)).toEqual({ name: 'inner', from: 'below', lines: 21 });
+  gaps.open(0, 0, 'below', 21);
+  expect(edgeOf(0)).toMatchObject({ name: 'outer', sentence: 'outer works.' });
 });

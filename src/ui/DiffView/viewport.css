@@ -271,6 +271,16 @@
     font-family: var(--font-source);
     text-overflow: ellipsis;
   }
+
+  /* Gives way before the name does. */
+  > .gapSentence {
+    flex: 1 1 0;
+    max-width: max-content;
+    margin-inline-start: var(--space-4);
+    overflow: hidden;
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
 }
 
 /* As wide as the line numbers. */

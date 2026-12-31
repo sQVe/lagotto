@@ -443,7 +443,10 @@ const OldFile = Schema.Struct({
   headings: Headings,
   /** The same for the diff without whitespace changes. */
   quietHeadings: Schema.optionalKey(Headings),
-  /** Old lines of a declaration. Start includes the comment directly above it. */
+  /**
+   * Old lines of a declaration. Start includes the comment directly above it, which for a function
+   * can also say what it is about.
+   */
   scopes: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
@@ -451,6 +454,9 @@ const OldFile = Schema.Struct({
         first: Schema.Int,
         last: Schema.Int,
         start: Schema.Int,
+        about: Schema.optionalKey(
+          Schema.Struct({ sentence: Schema.String, comment: Schema.String }),
+        ),
       }),
     ),
   ),
