@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 
 import type { ListedBranch, Repository } from '../core/review.ts';
 import type { Work } from '../core/t3/work.ts';
-import { ageOf, closedSwitcher, listGroups, nextToCount } from './switcher.ts';
+import { ageOf } from './branchRow/branchRow.ts';
+import { closedSwitcher, firstPick, listGroups, nextToCount } from './switcher.ts';
 import type { Switcher } from './switcher.ts';
 
 interface Asked {
@@ -71,7 +72,6 @@ const listIn = (
       picked: (picked) => picked,
       pickedAway: ({ branch: name }) => 'get ' + name,
       named: (name) => 'name ' + name,
-      turnedQuiet: 'turn',
       openedProject,
     },
   );
@@ -274,23 +274,94 @@ const inAll = [
   ),
 ];
 
-it('lists the open project first, three of each other one, and the quiet ones behind a row', () => {
-  const groups = listIn({ found: inAll }, '/work/feat-two', { projects });
+const seenIn = (name: string, minutes: number) =>
+  branch(name, 1, { folder: '/shop/' + name, seen: seenAt(now - minutes * minute) });
+
+it('lists every project once, the open one first and then by when the reader was there', () => {
+  const found = [...inAll.slice(0, 2), foundIn([seenIn('a', 9), seenIn('b', 8)], shop)];
+  const place = { projects, visited: ['/work/feat-one', '/work/gone'] };
+  const groups = listIn({ found }, '/work/feat-two', place);
 
   expect(namesIn(groups)).toEqual({
-    Recent: [],
-    Lagotto: ['feat/two', 'feat/one'],
-    calm: [],
-    shop: ['a', 'b', 'c'],
-    '': ['1 more project'],
+    Recent: ['Lagotto', 'shop'],
+    'In T3': [],
+    Projects: ['Lagotto', 'shop', 'calm'],
   });
 
-  const opened = listIn({ found: inAll, showsQuiet: true }, '/work/feat-two', { projects });
-
-  expect(opened.at(-1)?.commands).toMatchObject([
-    { name: 'calm', note: '~/calm', message: 'name calm' },
-    { name: 'Fewer projects', message: 'turn' },
+  expect(groups.at(-1)?.commands).toMatchObject([
+    { current: true, message: 'name Lagotto' },
+    { note: 'b', message: '/shop/b' },
+    { detail: 'Show branches', message: 'name calm' },
   ]);
+});
+
+it('goes on with the last review of a project, also one from long ago', () => {
+  const old = [seenIn('a', 90 * 1440), seenIn('b', 80 * 1440), branch('new', 1)];
+  const found = [...inAll.slice(0, 2), foundIn(old, shop)];
+  const state = { ...closedSwitcher, found, query: 'sho' };
+  const place = { folder: '/work/feat-two', visited: [], projects, work: [] };
+  const [first] = listIn(state, place.folder, { projects });
+
+  expect(first).toMatchObject({
+    name: 'Projects',
+    commands: [{ name: 'shop', note: 'Continue b', message: '/shop/b' }],
+  });
+
+  expect(firstPick(state, place)).toEqual({ folder: '/shop/b' });
+
+  // What the reader opened since the list was read counts too.
+  expect(firstPick(state, { ...place, visited: ['/shop/a'] })).toEqual({ folder: '/shop/a' });
+});
+
+it('shows the branches of a project where the reader never was, and not the newest one', () => {
+  const state = { ...closedSwitcher, found: inAll, query: 'sho' };
+  const place = { folder: '/work/feat-two', visited: [], projects, work: [] };
+
+  expect(firstPick(state, place)).toEqual({ named: 'shop' });
+  expect(firstPick({ ...state, query: 'shop ' }, place)).toEqual({ folder: '/shop/a' });
+});
+
+it.each([minute, 8 * day])(
+  'goes back after a restart to a branch without changes, %i ago',
+  (ago) => {
+    const seen = { folder: '/calm/main', isAhead: false, seen: seenAt(now - ago) };
+    const main = foundIn([branch('main', 9, seen)], calm);
+    const found = [main, inAll[1], foundIn([seenIn('a', 9 * 1440)], shop)];
+    const state = { ...closedSwitcher, found: found.filter((one) => one !== undefined) };
+    const place = { folder: '/work/feat-two', visited: [], projects, work: [] };
+
+    expect(firstPick(state, place)).toEqual({ folder: '/calm/main' });
+  },
+);
+
+it('goes to the project with the whole name, not to one that only starts with it', () => {
+  const web = project('shop-web');
+  const seen = branch('new', 1, { folder: '/web/new', seen: seenAt(now) });
+  const state = { ...closedSwitcher, found: [...inAll, foundIn([seen], web)] };
+  const place = { folder: '/work/feat-two', visited: [], projects: [...projects, web], work: [] };
+
+  expect(firstPick({ ...state, query: 'sho' }, place)).toEqual({ folder: '/web/new' });
+  expect(firstPick({ ...state, query: 'shop' }, place)).toEqual({ named: 'shop' });
+  expect(firstPick({ ...state, query: 'shop ' }, place)).toEqual({ folder: '/shop/a' });
+  expect(firstPick({ ...state, query: 'shop web' }, place)).toEqual({ folder: '/web/new' });
+});
+
+it('lists the branches of the whole name first, not those of a name inside it', () => {
+  const web = project('shop web');
+  const here = foundIn([branch('web', 1, { folder: '/shop/web' })], shop);
+  const there = foundIn([branch('new', 1, { folder: '/web/new' })], web);
+  const state = { ...closedSwitcher, found: [foundIn(branches), here, there], query: 'shop web ' };
+  const place = { folder: '/work/feat-two', visited: [], projects: [...projects, web], work: [] };
+
+  expect(firstPick({ ...state, gaveUp: true }, place)).toEqual({ folder: '/web/new' });
+});
+
+it('puts a project that only has the letters inside its name after the branches', () => {
+  const found = [...inAll.slice(0, 2), foundIn([branch('hop', 1, { folder: '/shop/x' })], shop)];
+  const groups = listIn({ found, query: 'hop' }, '/work/feat-two', { projects });
+  const filled = groups.filter(({ commands }) => commands.length > 0);
+
+  expect(filled.map(({ name }) => name)).toEqual(['shop', 'Projects']);
 });
 
 it('ends with a way to open another project, but not among the matches of a search', () => {
@@ -299,10 +370,7 @@ it('ends with a way to open another project, but not among the matches of a sear
 
   const browsing = listIn(listed, '/work/feat-two', asked);
 
-  expect(browsing.at(-1)?.commands).toMatchObject([
-    { name: '1 more project' },
-    { name: 'Open project…', message: 'open' },
-  ]);
+  expect(browsing.at(-1)?.commands).toMatchObject([{ name: 'Open project…', message: 'open' }]);
 
   const found = listIn({ ...listed, query: 'open' }, '/work/feat-two', asked);
   const names = found.flatMap(({ commands }) => commands.map(({ name }) => name));
@@ -325,15 +393,16 @@ it('says which other project a recent branch is in', () => {
   const [recent] = listIn({ found: inAll }, '/work/feat-two', { visited, projects });
 
   expect(recent?.commands.map(({ name, note }) => [name, note])).toEqual([
-    ['d', 'shop'],
-    ['feat/one', undefined],
+    ['shop', 'd'],
+    ['Lagotto', 'feat/one'],
   ]);
 });
 
 it.each([
-  ['shop', { shop: ['a', 'b', 'c', 'd', 'e'] }],
+  ['shop', { Projects: ['shop'], shop: ['a', 'b', 'c', 'd', 'e'] }],
+  ['shop ', { shop: ['a', 'b', 'c', 'd', 'e'] }],
   ['shop d', { shop: ['d'] }],
-  ['calm', { calm: ['main'] }],
+  ['calm', { Projects: ['calm'], calm: ['main'] }],
 ])('finds branches by the name of their project: %s', (query, names) => {
   const groups = listIn({ found: inAll, query }, '/work/feat-two', { projects });
 
@@ -357,7 +426,7 @@ it('says where projects are that have the same name', () => {
     projects: [lagotto, shop, same],
   });
 
-  expect(groups.map(({ name }) => name)).toEqual(['Recent', 'Lagotto', 'shop · ~/shop']);
+  expect(namesIn(groups)['Projects']).toEqual(['Lagotto', 'shop · ~/shop', 'shop · ~/old/shop']);
 });
 
 it('lists nothing until the branches of the open project are known', () => {
@@ -377,7 +446,7 @@ it('says why the open project cannot be read, above the others', () => {
     commands: [{ name: problem, disabled: true }],
   });
 
-  expect(namesIn(groups)).toMatchObject({ shop: ['a', 'b', 'c'] });
+  expect(namesIn(groups)).toMatchObject({ Projects: ['Lagotto', 'calm', 'shop'] });
 });
 
 it('puts the one on screen after the matches in other projects', () => {
@@ -510,7 +579,7 @@ it('finds two projects with the same name by a folder, not by letters inside one
   const named = search('two').map(({ name }) => name);
 
   expect(search('go')).toEqual([]);
-  expect(named).toEqual(['api · /lagotto/two/api']);
+  expect(named).toEqual(['Projects', 'api · /lagotto/two/api']);
 });
 
 it('waits only for the project that the open one was reached from', () => {
@@ -526,7 +595,8 @@ it('keeps the path of a picked project when names match', () => {
   const found = [...inAll, foundIn([branch('a', 1)], twin)];
   const place = { projects: [...projects, twin] };
   const groups = listIn({ found }, '/work/feat-two', place);
-  const picked = groups.find(({ name }) => name === 'shop · ~/shop backup/shop')?.picked;
+  const rows = groups.flatMap(({ commands }) => commands);
+  const picked = rows.find(({ name }) => name === 'shop · ~/shop backup/shop');
   const query = picked?.message.replace(/^name /u, '') + ' a';
   const matches = listIn({ found, query }, '/work/feat-two', place);
 
@@ -538,11 +608,9 @@ it('keeps the path of a picked project when names match', () => {
 it('keeps a project reachable when every relevant branch is in Recent', () => {
   const found = [foundIn(branches), foundIn([branch('only', 1)], shop)];
   const place = { projects, visited: ['/work/only'] };
-  const groups = listIn({ found, showsQuiet: true }, '/work/main', place);
+  const groups = listIn({ found }, '/work/main', place);
 
-  expect(groups.flatMap(({ commands }) => commands.map(({ message }) => message))).toContain(
-    'name shop',
-  );
+  expect(namesIn(groups)['Projects']).toContain('shop');
 });
 
 it('does not offer a partial match while a matching project has yet to answer', () => {
@@ -563,7 +631,7 @@ it.each(['', 'e'])('gives every project its own right-click menu, after typing �
     foundIn([old], quiet),
   ];
 
-  const groups = listIn({ found, query, showsQuiet: true }, '/work/feat-two', {
+  const groups = listIn({ found, query }, '/work/feat-two', {
     projects: [lagotto, store, quiet],
   });
 
@@ -572,7 +640,10 @@ it.each(['', 'e'])('gives every project its own right-click menu, after typing �
   const rows = drawn.flatMap(({ commands }) => commands);
   const folders = [...drawn, ...rows].flatMap(({ menu }) => menu?.['data-menu-path'] ?? []);
 
-  expect(folders.toSorted()).toEqual(['/repos/Lagotto', '/repos/quiet', '/repos/store']);
+  // In a search, a project has its own row and the heading above its branches.
+  const each = Array.from(new Set(folders));
+
+  expect(each.toSorted()).toEqual(['/repos/Lagotto', '/repos/quiet', '/repos/store']);
 });
 
 it('has no menu for the open project before its folder is known', () => {
@@ -602,7 +673,7 @@ const inT3 = (groups: ReturnType<typeof list>) =>
 
 const allFound = { found: [foundIn(branches)] };
 
-it('starts with the branches in T3, and lists each once', () => {
+it('lists the branches in T3 after the one to go back to, and each once', () => {
   const work = [
     threadIn('feat/two', 'On screen'),
     threadIn('main', 'Clean up'),
@@ -612,14 +683,14 @@ it('starts with the branches in T3, and lists each once', () => {
 
   const groups = listIn(allFound, '/work/feat-two', { work, visited: ['/work/feat-six'] });
 
-  expect(groups[0]?.name).toBe('In T3');
+  expect(groups[0]).toMatchObject({
+    name: 'Recent',
+    commands: [{ name: 'feat/six', status: { says: 'Working' } }],
+  });
 
   const rows = inT3(groups).map(({ name, note, status }) => [name, note, status?.says]);
 
-  expect(rows).toEqual([
-    ['main', 'Clean up', 'Working'],
-    ['feat/six', 'Sixth', 'Working'],
-  ]);
+  expect(rows).toEqual([['main', 'Clean up', 'Working']]);
 
   const names = groups.flatMap(({ commands }) => commands.map(({ name }) => name));
 
@@ -631,9 +702,9 @@ it('leaves out idle branches first when T3 has many', () => {
   const busy = idle.map((one, index) => (index === 9 ? { ...one, state: 'works' as const } : one));
   const [before, after] = [idle, busy].map((work) => inT3(listIn(allFound, '/', { work })));
 
-  const firstOnes = before?.slice(0, 7);
+  const firstOnes = before?.slice(0, 2);
 
-  expect(before).toHaveLength(8);
+  expect(before).toHaveLength(3);
   expect(after).toEqual([...(firstOnes ?? []), expect.objectContaining({ name: 'chore/tidy' })]);
 });
 
@@ -643,7 +714,7 @@ it('names the project of a branch in T3 that is not in the open one', () => {
   const work = [threadIn('cart', 'Fix the cart')];
 
   expect(inT3(listIn({ found }, '/work/feat-two', { work, projects }))).toMatchObject([
-    { name: 'feat/cart', note: 'shop · Fix the cart' },
+    { name: 'shop', note: 'Fix the cart' },
   ]);
 });
 
@@ -698,9 +769,9 @@ it('lists the branches that only other computers have once, after those that are
   const asked = { work, projects };
 
   expect(inT3(listIn(allFound, '/work/feat-two', asked))).toMatchObject([
-    { name: 'feat/one', status: { says: 'Idle · laptop' } },
+    { name: 'Lagotto', note: 'About feat/one', status: { says: 'Idle · laptop' } },
     {
-      name: 'feat/away',
+      name: 'Lagotto',
       note: 'About feat/away',
       detail: 'Check out here',
       message: 'get feat/away',
@@ -739,11 +810,10 @@ it('leaves out idle ones on other computers too, from all projects', () => {
   const away = ['a', 'b', 'c'].map((name) => elsewhere(name, 'laptop'));
   const works = { ...elsewhere('feat/shop', 'laptop', shop.folder), state: 'works' as const };
   const found = [foundIn(branches), foundIn([], shop)];
-  const work = [...idle.slice(0, 6), ...away, works];
-  const names = inT3(listIn({ found }, '/', { work, projects })).map(({ name }) => name);
+  const work = [...idle.slice(0, 1), ...away, works];
+  const notes = inT3(listIn({ found }, '/', { work, projects })).map(({ note }) => note);
 
-  expect(names).toHaveLength(8);
-  expect(names.slice(6)).toEqual(['a', 'feat/shop']);
+  expect(notes).toEqual(['feat/one', 'About a', 'About feat/shop']);
 });
 
 it('does not offer the branches of a project that was removed meanwhile', () => {

@@ -31,14 +31,17 @@ Show what T3 does beside the base of the branch on screen and in the list of bra
 is idle. The reader wants no more states than these two, so an agent that waits for them or failed
 is idle too. When several work on a branch, one that works counts. The state never reloads a review.
 
-Start the list of branches with those that have a thread in T3, from all projects, because the
-reader goes between these the most. The one whose thread started or stopped last comes first,
-because T3 does not tell other programs which one the reader opened. Count a change from when
-Lagotto saw it, because the clocks of two computers can differ. For changes from before Lagotto
-looked, there is only the time that T3 gives, so that order can be wrong by the difference.
+List the branches that have a thread in T3, from all projects, right after the last reviews, because
+the reader goes between these the most. The last review stays first, so that opening the list and
+pressing Enter always goes back. A branch among the last reviews is not listed again. The one whose
+thread started or stopped last comes first, because T3 does not tell other programs which one the
+reader opened. Count a change from when Lagotto saw it, because the clocks of two computers can
+differ. For changes from before Lagotto looked, there is only the time that T3 gives, so that order
+can be wrong by the difference.
 
-Name the thread, and let the reader search for the title of each thread on a branch. When there are
-many, here and elsewhere together, leave out idle ones first.
+Name the thread, and let the reader search for the title of each thread on a branch. List three,
+here and elsewhere together, and leave out idle ones first. More would push the projects out of
+sight.
 
 Find a thread on this computer by its folder. Find one on another computer by the remote of the
 repository and the branch, because folders there mean nothing here, and name that computer.

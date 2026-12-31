@@ -1485,6 +1485,7 @@ imports = [
   "ui/Logo",
   "ui/ViewMenu",
   "ui/beside",
+  "ui/branchRow",
   "ui/branchWork",
   "ui/commands",
   "ui/comments",
@@ -1544,6 +1545,17 @@ imports = [
   "ui/DiffView/spaceKey",
   "ui/DiffView/strayTyping",
   "ui/commands",
+]
+
+[modules."ui/branchRow"]
+path = "src/ui/branchRow"
+public = ["src/ui/branchRow/branchRow.ts", "src/ui/branchRow/projectRows.ts"]
+imports = [
+  "core/review",
+  "kit/icons",
+  "kit/overlays/commandPalette",
+  "kit/overlays/contextMenu",
+  "kit/plural",
 ]
 
 [modules."ui/branchWork"]
@@ -1684,6 +1696,7 @@ imports = [
   "kit/overlays/commandPalette",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "ui/branchRow",
   "ui/branchWork",
   "ui/commands",
 ]

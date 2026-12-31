@@ -1,6 +1,6 @@
 import { HtmlCommand } from 'effect/ui/html';
 
-import { firstBranch, isReady, isUnread, nextToCount, projectsOf } from '../../../switcher.ts';
+import { firstPick, isReady, isUnread, nextToCount, projectsOf } from '../../../switcher.ts';
 import { FadeSwitcher, GoToEnd, WaitForProject } from '../../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
@@ -61,23 +61,6 @@ const countNext = (model: Ready) => {
       };
 };
 
-/** After a project was read or failed: opens what an early Enter waited for, or counts on. */
-const goOn = (model: Ready) => {
-  const { switcher } = model;
-  const place = placeOf(model);
-
-  if (!isReady({ ...switcher, ...place })) {
-    return { model, run: [] };
-  }
-
-  const settled = { ...model, switcher: { ...switcher, isEntered: false } };
-  // The reader did not see that the open project has a problem, and would end up in another one.
-  const waits = switcher.open && switcher.isEntered && switcher.problem === undefined;
-  const first = waits ? firstBranch(switcher, place) : undefined;
-
-  return first === undefined ? countNext(settled) : goTo(settled, first);
-};
-
 const searchFor = (model: Ready, query: string) => {
   const switcher = {
     ...model.switcher,
@@ -91,6 +74,34 @@ const searchFor = (model: Ready, query: string) => {
   const waits = waitForBefore({ ...model, switcher });
 
   return waits.length > 0 ? { model: next.model, run: waits } : next;
+};
+
+/** Fills in the name of a project, which lists its branches. */
+const showBranches = (model: Ready, name: string) => {
+  const next = searchFor(model, name + ' ');
+
+  return { model: next.model, run: [...next.run, GoToEnd.make({})] };
+};
+
+/** After a project was read or failed: opens what an early Enter waited for, or counts on. */
+const goOn = (model: Ready) => {
+  const { switcher } = model;
+  const place = placeOf(model);
+
+  if (!isReady({ ...switcher, ...place })) {
+    return { model, run: [] };
+  }
+
+  const settled = { ...model, switcher: { ...switcher, isEntered: false } };
+  // The reader did not see that the open project has a problem, and would end up in another one.
+  const waits = switcher.open && switcher.isEntered && switcher.problem === undefined;
+  const first = waits ? firstPick(switcher, place) : undefined;
+
+  if (first === undefined) {
+    return countNext(settled);
+  }
+
+  return 'folder' in first ? goTo(settled, first.folder) : showBranches(settled, first.named);
 };
 
 /** Opens the list of branches and goes to another one. */
@@ -118,7 +129,6 @@ export const switchingUpdates = {
       gaveUp: false,
       counted: [],
       counting: isCounting ? ('before' as const) : ('no' as const),
-      showsQuiet: false,
       isEntered: false,
       checkingOut: gettingStill(model, { isLeft: true }),
     };
@@ -191,9 +201,9 @@ export const switchingUpdates = {
       return model;
     }
 
-    const next = searchFor(model, name + ' ');
+    const next = showBranches(model, name);
 
-    return context.set(next.model).run(...next.run, GoToEnd.make({}));
+    return context.set(next.model).run(...next.run);
   }),
   WentToEnd: ReviewDefinition.update('WentToEnd', ({ model }) => model),
   CountedLeft: ReviewDefinition.update('CountedLeft', (context, { folder, left }) => {
@@ -281,11 +291,6 @@ export const switchingUpdates = {
 
     return context.set(next.model).run(...next.run);
   }),
-  TurnedQuiet: ReviewDefinition.update('TurnedQuiet', ({ model }) =>
-    model.state === 'ready'
-      ? { ...model, switcher: { ...model.switcher, showsQuiet: !model.switcher.showsQuiet } }
-      : model,
-  ),
   PickedBranch: ReviewDefinition.update('PickedBranch', (context, { folder }) => {
     const { model } = context;
 

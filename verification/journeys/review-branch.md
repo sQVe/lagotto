@@ -65,10 +65,13 @@ opened.
 6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
    the last branches under Recent.
 7. Open another repository with branches through “Open project…”, and then the first one again.
-   Press Ctrl+O. Expect at most three of its branches under its name. Pick one, and expect the name
-   of its repository in the header. Press Ctrl+O and Enter, and expect to be back. Click a
-   repository’s name in the list, and expect all its branches. Type on without a click, and expect
-   fewer.
+   Press Ctrl+O. Expect at most two branches under Recent, and then one row for each repository, the
+   open one first. The other one names the branch that you had open there. Pick it, and expect that
+   branch and the name of its repository in the header. Press Ctrl+O and Enter, and expect to be
+   back. Type a part of the other name, and expect its row with “Continue” above its branches. Click
+   the name above those, and expect all of them. Type on, and expect fewer. Add a third repository
+   and remove what you opened there by deleting that worktree. Pick its row, and expect its branches
+   and no review.
 8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 9. In the desktop app, open a repository with 100 worktrees or more. Press Ctrl+O, and press the
@@ -1375,14 +1378,13 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
     system’s menu with suggestions, Cut, Copy and Paste. Pick a suggestion and expect it in the
     comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and
     expect Cut and Copy grey and Paste to work. Right-click a file header, and expect only our menu.
-11. Add a second repository and press Ctrl+O. Right-click its name above its branches. Expect
-    Project settings…, Copy folder path and Remove from Lagotto, and copy the path. Expect the whole
-    path, without ~. Expect the list to stay open. Open the menu again and press Escape twice.
-    Expect first the menu and then the list to close. Repeat after typing a part of its name, and on
-    a project behind “more projects”. Pick Project settings… and expect the list gone and Settings
-    on the page of that project, not the one on screen. Right-click a branch in the list and expect
-    no menu. Press Ctrl+K, type `project settings`, press Enter and expect the page of the project
-    on screen.
+11. Add a second repository and press Ctrl+O. Type a part of its name and right-click the name above
+    its branches. Expect Project settings…, Copy folder path and Remove from Lagotto, and copy the
+    path. Expect the whole path, without ~. Expect the list to stay open. Open the menu again and
+    press Escape twice. Expect first the menu and then the list to close. Repeat on the row of a
+    project. Pick Project settings… and expect the list gone and Settings on the page of that
+    project, not the one on screen. Right-click a branch in the list and expect no menu. Press
+    Ctrl+K, type `project settings`, press Enter and expect the page of the project on screen.
 12. In Electron, type `one src/two.ts three` in the field of Filter files, in Ctrl+F, in Ctrl+K and
     in a comment. Put the cursor before `three` and press Ctrl+W. Expect the path and the space
     after it gone, and what the field finds to follow. Press Ctrl+Z and expect them back, then

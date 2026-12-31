@@ -5,11 +5,15 @@ const week = 604_800_000;
 const isGone = ({ remote, isEdited }: ListedBranch) => remote === 'deleted' && !isEdited;
 const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead !== false || isEdited;
 
-/** The folders of those that the reader opened in the last week, the last one first. */
-export const lastOpened = (branches: readonly ListedBranch[], now: number): readonly string[] =>
+/** The folders of those that the reader opened, by default in the last week, the last one first. */
+export const lastOpened = (
+  branches: readonly ListedBranch[],
+  now: number,
+  longest: number = week,
+): readonly string[] =>
   branches
     .flatMap(({ folder, seen }) =>
-      seen === undefined || now - seen.at > week ? [] : [{ folder, at: seen.at }],
+      seen === undefined || now - seen.at > longest ? [] : [{ folder, at: seen.at }],
     )
     .toSorted((one, other) => other.at - one.at)
     .map(({ folder }) => folder);

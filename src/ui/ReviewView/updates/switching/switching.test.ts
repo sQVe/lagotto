@@ -79,6 +79,7 @@ const found = {
       changed: 0,
       made: 0,
       comments: 0,
+      seen: { at: 0, isOutdated: false },
     },
   ],
 };
@@ -856,7 +857,7 @@ it.effect('waits for a slow project once, also when others answer meanwhile', ()
       .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
       .keepPending(FindBranches);
 
-    for (const { folder } of [...found.branches, ...others.branches]) {
+    for (const folder of ['/work/other', '/work/a']) {
       story.resolve(CountLeft, countedLeft(folder, 1)).keepPending(FindBranches);
     }
 

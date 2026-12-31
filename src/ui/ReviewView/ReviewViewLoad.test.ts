@@ -886,7 +886,6 @@ it.effect('a successful review replaces an earlier failure', () =>
         found: [],
         finding: [],
         gaveUp: false,
-        showsQuiet: false,
         problem: undefined,
         left: [],
         counted: [],
