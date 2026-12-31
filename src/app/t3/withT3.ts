@@ -57,6 +57,16 @@ export const withT3 = ({
   const findWork = workFinder(t3, isAdded, home);
   const offered = new Set<string>();
   let connection = 0;
+
+  const forgetOffered = () => {
+    offered.clear();
+    connection += 1;
+  };
+
+  /** Forgets last, because an answer can come meanwhile. A change that fails can still be saved. */
+  const thenForget = <A, E>(change: Effect.Effect<A, E>) =>
+    Effect.ensuring(change, Effect.sync(forgetOffered));
+
   const { take, checkOut, findNewer } = awayBranches({ opening, isAdded });
 
   return {
@@ -67,14 +77,21 @@ export const withT3 = ({
       Effect.suspend(() => {
         const asked = connection;
 
-        return Effect.tap(findWork(repositories), ({ newProjects = [] }) =>
+        return Effect.tap(findWork(repositories), ({ state, newProjects = [] }) =>
           Effect.sync(() => {
-            // An answer from before the reader disconnected says nothing any more.
-            if (asked === connection) {
-              // Another window can know more projects, and still list what this one does not.
-              for (const folder of foldersOf(newProjects)) {
-                offered.add(folder);
-              }
+            // An answer from another connection says nothing any more.
+            if (asked !== connection) {
+              return;
+            }
+
+            // Another Lagotto can disconnect, and T3 can end the sign-in.
+            if (state !== 'on' && state !== 'stopped') {
+              forgetOffered();
+            }
+
+            // Another window can know more projects, and still list what this one does not.
+            for (const folder of foldersOf(newProjects)) {
+              offered.add(folder);
             }
           }),
         );
@@ -84,12 +101,7 @@ export const withT3 = ({
 
       return root === undefined ? withoutReview : findNewer(root, pushed);
     },
-    connectT3: ({ code }) => t3?.connect(code) ?? withoutT3,
-    disconnectT3: () => {
-      offered.clear();
-      connection += 1;
-
-      return t3?.disconnect ?? withoutT3;
-    },
+    connectT3: ({ code }) => (t3 ? thenForget(t3.connect(code)) : withoutT3),
+    disconnectT3: () => (t3 ? thenForget(t3.disconnect) : withoutT3),
   };
 };

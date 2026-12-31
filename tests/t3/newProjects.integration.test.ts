@@ -1,15 +1,17 @@
 import { it } from '@effect/vitest';
-import { Effect, Fiber } from 'effect';
+import { Deferred, Effect, Fiber } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { expect } from 'vitest';
 
 import { withT3 } from '../../src/app/t3/withT3.ts';
 import { workFinder } from '../../src/app/t3/workFinder.ts';
+import { ReviewError } from '../../src/core/review.ts';
+import type { T3 } from '../../src/core/t3/t3.ts';
 import { runGit } from '../runGit.ts';
 import { platform, startLagotto } from './startLagotto.ts';
 
 const start = Effect.gen(function* () {
-  const { t3, server, files, connect } = yield* startLagotto;
+  const { t3, server, files, connect, make: other } = yield* startLagotto;
   const root = yield* files.realPath(yield* files.makeTempDirectoryScoped());
 
   const make = Effect.fnUntraced(function* (name: string) {
@@ -51,8 +53,17 @@ const start = Effect.gen(function* () {
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recording),
   );
 
-  return { t3, server, root, make, garden, shed, find, ran };
+  return { t3, other, server, root, make, garden, shed, find, ran };
 });
+
+const answersFor = (t3: T3) =>
+  withT3({
+    t3,
+    opening: { allow: () => {}, repositoryIn: () => Effect.undefined },
+    isAdded: () => Effect.succeed(true),
+    home: undefined,
+    rootOf: () => undefined,
+  });
 
 const thread = { status: 'running', branch: 'topic' };
 
@@ -136,13 +147,7 @@ it.live('offers the folders of a project only while T3 is connected', () =>
 
     server.computers = [{ name: 'desktop', projects: [{ id: 'two', folder: shed }], threads: [] }];
 
-    const { isOffered, findT3, disconnectT3 } = withT3({
-      t3,
-      opening: { allow: () => {}, repositoryIn: () => Effect.undefined },
-      isAdded: () => Effect.succeed(true),
-      home: root,
-      rootOf: () => undefined,
-    });
+    const { isOffered, findT3, disconnectT3 } = answersFor(t3);
 
     expect(isOffered(shed)).toBe(false);
     yield* findT3({ repositories: [] });
@@ -158,6 +163,105 @@ it.live('offers the folders of a project only while T3 is connected', () =>
     yield* Effect.yieldNow;
     yield* disconnectT3();
     yield* Fiber.join(asking);
+    expect(isOffered(shed)).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+/** Lets a test hold back the next answer about T3, after T3 gave it. */
+const holdingBack = Effect.fnUntraced(function* (t3: T3) {
+  const isRead = yield* Deferred.make<undefined>();
+  const goesOn = yield* Deferred.make<undefined>();
+  let isHeld = false;
+
+  const find = Effect.suspend(() => {
+    if (!isHeld) {
+      return t3.find;
+    }
+
+    isHeld = false;
+
+    return t3.find.pipe(
+      Effect.tap(() => Deferred.succeed(isRead, undefined)),
+      Effect.tap(() => Deferred.await(goesOn)),
+    );
+  });
+
+  const answers = answersFor({ ...t3, find });
+
+  const holdBack = Effect.gen(function* () {
+    isHeld = true;
+
+    const slow = yield* Effect.forkChild(answers.findT3({ repositories: [] }));
+
+    yield* Deferred.await(isRead);
+
+    return { goOn: Effect.andThen(Deferred.succeed(goesOn, undefined), Fiber.join(slow)) };
+  });
+
+  return { ...answers, holdBack };
+});
+
+it.live('forgets the folders of T3 when another Lagotto disconnects', () =>
+  Effect.gen(function* () {
+    const { t3, server, shed, other } = yield* start;
+
+    server.computers = [{ name: 'desktop', projects: [{ id: 'two', folder: shed }], threads: [] }];
+
+    const { isOffered, findT3, holdBack } = yield* holdingBack(t3);
+
+    yield* findT3({ repositories: [] });
+    expect(isOffered(shed)).toBe(true);
+
+    const { goOn } = yield* holdBack;
+
+    yield* (yield* other).disconnect;
+    yield* findT3({ repositories: [] });
+    expect(isOffered(shed)).toBe(false);
+
+    // The other window asked before, and hears later.
+    expect((yield* goOn).newProjects).toHaveLength(1);
+    expect(isOffered(shed)).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('keeps the folders of a new connection when an older answer comes late', () =>
+  Effect.gen(function* () {
+    const { t3, server, shed } = yield* start;
+
+    server.computers = [{ name: 'desktop', projects: [{ id: 'two', folder: shed }], threads: [] }];
+    server.codes.add('again');
+    yield* t3.disconnect;
+
+    const { isOffered, findT3, connectT3, holdBack } = yield* holdingBack(t3);
+    const { goOn } = yield* holdBack;
+
+    yield* connectT3({ code: 'again' });
+    yield* findT3({ repositories: [] });
+    expect(isOffered(shed)).toBe(true);
+
+    expect((yield* goOn).state).toBe('off');
+    expect(isOffered(shed)).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+it.live('forgets a folder that another window finds while disconnecting fails', () =>
+  Effect.gen(function* () {
+    const { t3, server, shed } = yield* start;
+
+    server.computers = [{ name: 'desktop', projects: [{ id: 'two', folder: shed }], threads: [] }];
+
+    const { isOffered, findT3, disconnectT3 } = answersFor({
+      ...t3,
+      disconnect: Effect.suspend(() =>
+        findT3({ repositories: [] }).pipe(
+          Effect.provide(platform),
+          Effect.andThen(t3.disconnect),
+          Effect.andThen(new ReviewError({ message: 'T3 still has the sign-in.' })),
+        ),
+      ),
+    });
+
+    yield* Effect.flip(disconnectT3());
     expect(isOffered(shed)).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(platform)),
 );
