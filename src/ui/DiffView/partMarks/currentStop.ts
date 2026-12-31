@@ -315,6 +315,10 @@ export const currentStop = ({
     return Math.min(roomAtTop, Math.max(roomAtBottom, topOf(stop) - depth));
   };
 
+  /** Whether a change fits on a screen. Where the columns are not level, it can start above it. */
+  const fitsBelow = (stop: Stop, room: number, top: number) =>
+    topOf(stop) >= top && room <= top + viewHeight();
+
   /** Where to scroll to keep what was marked just before this change on screen. */
   const landingBelowMarked = (stop: Stop) => {
     const target = chosen();
@@ -330,7 +334,7 @@ export const currentStop = ({
     if (end) {
       const room = roomBelow(end);
       const top = landingOf(above);
-      const fits = marked.left === undefined && room <= top + viewHeight();
+      const fits = marked.left === undefined && fitsBelow(stop, room, top);
       const landing = fits ? top : landingBelowEnd(stop, room, above, marked);
 
       if (landing !== undefined) {
@@ -416,13 +420,24 @@ export const currentStop = ({
     return stop ? (landingBelowMarked(stop) ?? landingOf(stop)) : startOf(index);
   };
 
+  /** The place in the list of the first change that starts at or below a place in the review. */
+  const firstBelow = (top: number) => {
+    const all = stops.all();
+
+    if (isLevel()) {
+      return firstStop(all, (stop) => topOf(stop) < top);
+    }
+
+    const start = firstStop(all, ({ block }) => block.top + block.height < top);
+    const found = all.findIndex((stop, place) => place >= start && topOf(stop) >= top);
+
+    return found === -1 ? all.length : found;
+  };
+
   const fromScreen = (direction: number) => {
     // Near the end, the active file can start further down than the top of the screen.
     const top = Math.max(scrollPosition(), startOf(active()));
-    const all = stops.all();
-    const next = all.findIndex((stop) => topOf(stop) >= top - 1);
-    const last = next === -1 ? all.length : next;
-    const below = isLevel() ? firstStop(all, (stop) => topOf(stop) < top - 1) : last;
+    const below = firstBelow(top - 1);
 
     return direction > 0 ? below : below - 1;
   };

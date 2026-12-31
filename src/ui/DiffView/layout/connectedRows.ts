@@ -13,11 +13,11 @@ export interface ConnectedRows {
   readonly left: Column;
   readonly right: Column;
   /**
-   * From where the change in a row goes on to where it ends so far, in both columns. A column that has
-   * none of its lines does not count, because its place there can be far from them. An unchanged row
-   * has only its own lines.
+   * From where the change in a row goes on to where it ends so far, in both columns. A change goes
+   * from its own row in `starts` to the next one, and its unchanged lines do not count, because they
+   * can be far from the changed ones. An unchanged row has only its own lines.
    */
-  readonly extentOf: (row: number) => Extent | undefined;
+  readonly extentOf: (row: number, starts: readonly number[]) => Extent | undefined;
   /** The line in a row, the new one if there are two and no version is asked for. */
   readonly lineIn: (row: number, side?: Side) => HTMLElement | undefined;
 }
@@ -25,6 +25,19 @@ export interface ConnectedRows {
 const isOld = ({ element }: Column[number]) => element.closest('[data-deletions]') !== null;
 
 const boxOf = (line: Column[number] | undefined) => line?.element.getBoundingClientRect();
+
+const isChanged = ({ element }: Column[number]) =>
+  element.dataset.lineType?.startsWith('change-') === true;
+
+/** From the highest of some lines to the lowest of others. */
+const around = (below: Column, above: Column): Extent | undefined => {
+  const tops = below.flatMap((line) => boxOf(line)?.top ?? []);
+  const bottoms = above.flatMap((line) => boxOf(line)?.bottom ?? []);
+
+  return tops.length === 0 || bottoms.length === 0
+    ? undefined
+    : { top: Math.min(...tops), bottom: Math.max(...bottoms) };
+};
 
 /** Where the lines of one column from one row to another are, or would be when it has none there. */
 export const extentIn = (column: Column, from: number, to: number): Extent | undefined => {
@@ -48,19 +61,21 @@ export const connectedRows = (root: ShadowRoot, selector = '[data-line]'): Conne
   return {
     left,
     right,
-    extentOf(row): Extent | undefined {
-      const isIn = (line: Column[number] | undefined) =>
-        line?.row === row || line?.element.dataset.lineType?.startsWith('change-') === true;
+    extentOf(row, starts): Extent | undefined {
+      const own = rows.filter((line) => line.row === row);
 
-      const columns = [left, right];
-      const below = columns.map((column) => column.find((line) => line.row >= row));
-      const above = columns.map((column) => column.findLast((line) => line.row <= row));
-      const tops = below.filter(isIn).flatMap((line) => boxOf(line)?.top ?? []);
-      const bottoms = above.filter(isIn).flatMap((line) => boxOf(line)?.bottom ?? []);
+      if (own.length > 0 && !own.some(isChanged)) {
+        return around(own, own);
+      }
 
-      return tops.length === 0 || bottoms.length === 0
-        ? undefined
-        : { top: Math.min(...tops), bottom: Math.max(...bottoms) };
+      const from = starts.findLast((start) => start <= row) ?? 0;
+      const next = starts.find((start) => start > row) ?? Infinity;
+      const changed = rows.filter((line) => line.row >= from && line.row < next && isChanged(line));
+
+      return around(
+        changed.filter((line) => line.row >= row),
+        changed.filter((line) => line.row <= row),
+      );
     },
     lineIn(row, side): HTMLElement | undefined {
       const own = (column: Column) => column.find((line) => line.row === row)?.element;

@@ -25,6 +25,8 @@ interface Options {
   readonly isStep?: boolean;
   /** Whether the pages that say where the changes end are still to be read. */
   readonly isUnread?: boolean;
+  /** How many rows higher the next change is, in the other of two columns that are not level. */
+  readonly raised?: number;
 }
 
 const rowHeight = rowHeights.line;
@@ -57,6 +59,7 @@ const goPast = (
     isCommented = false,
     isStep = false,
     isUnread = false,
+    raised = 0,
   }: Options = {},
 ) => {
   const changes = [marked, next].toSorted(([one], [other]) => one - other);
@@ -86,6 +89,7 @@ const goPast = (
   /** How many rows a comment below the next change takes. */
   let noted = 0;
   let isRead = !isUnread;
+  const isInNext = (row: number) => row >= next[0] && row <= next[1];
 
   const spot: { chosen: Chosen | undefined; current: number; checkChosen: () => void } = {
     chosen: undefined,
@@ -119,14 +123,16 @@ const goPast = (
       const inNext = row > next[0] ? nextWrapped : 0;
       const afterNext = row > next[1] ? noted : 0;
 
-      return (row + inMarked + afterMarked + inNext + afterNext) * rowHeight;
+      const higher = isInNext(row) ? raised : 0;
+
+      return (row - higher + inMarked + afterMarked + inNext + afterNext) * rowHeight;
     },
-    isLevel: () => true,
+    isLevel: () => raised === 0,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
     isStopViewed: () => false,
-    bottomOf: ({ row }) => (row + 1) * rowHeight,
+    bottomOf: ({ row }) => (row + 1 - (isInNext(row) ? raised : 0)) * rowHeight,
     isDrawn: () => isDrawn,
     spot: { isInLastScreen: false, isAtNewFile: false },
     isDrawing: () => false,
@@ -234,6 +240,13 @@ test.for([
 
   expect(topRow()).toBe(row);
   expect(chosenRow()).toBe(next[0]);
+});
+
+test('after a mark, the review goes up to a next change that is higher in the other column', () => {
+  const { chosenRow, topRow } = goPast([48, 49], { marked: [44, 45], raised: 30 });
+
+  expect(topRow()).toBe(15);
+  expect(chosenRow()).toBe(48);
 });
 
 test('puts the marked change near the top while the page of the next one is not drawn', () => {

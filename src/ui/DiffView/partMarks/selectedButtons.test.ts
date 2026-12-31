@@ -63,6 +63,7 @@ const prepare = async ({ selected = [{}], viewed = false }: Given = {}) => {
   const canvas = new FakeElement();
   const marked: unknown[] = [];
   const now = { selected, stop: stopAt(1) };
+  const lineDepthOf = vi.fn<(place: unknown, side: unknown) => number>(() => 0);
 
   const buttons = selectedButtons({
     node: node as unknown as HTMLElement,
@@ -80,7 +81,7 @@ const prepare = async ({ selected = [{}], viewed = false }: Given = {}) => {
     stops: { again: ({ row }) => (row === now.stop.row ? now.stop : stopAt(row)) },
     aboutHere: () => Promise.resolve({ first: { block: {}, row: 0 } } as never),
     noteName: () => false,
-    lineDepthOf: () => 0,
+    lineDepthOf,
     rowHeight: () => 0,
     scrollPosition: () => 0,
     physicalScrollTop: () => 0,
@@ -99,6 +100,8 @@ const prepare = async ({ selected = [{}], viewed = false }: Given = {}) => {
     ...buttons,
     now,
     marked,
+    /** The version whose line the buttons are beside. */
+    side: () => lineDepthOf.mock.lastCall?.[1],
     click: (detail: number) => {
       send('click', detail, 100);
     },
@@ -142,6 +145,12 @@ test('the buttons take a click as soon as the pointer moves on after a double-cl
 
   moveTo(110);
   expect(takesClicks()).toEqual([true]);
+});
+
+test('the buttons are beside the version that has the selected text', async () => {
+  const { side } = await prepare({ selected: [{ kind: 'code', side: 'left' }] });
+
+  expect(side()).toBe('left');
 });
 
 test('a change that was clicked at its edge has the buttons until the reader goes elsewhere', async () => {

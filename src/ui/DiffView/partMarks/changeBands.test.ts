@@ -1,6 +1,10 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-import { stretchesIn } from './changeBands.ts';
+import { changeBands, stretchesIn } from './changeBands.ts';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const line = (row: number, type: string, ...marks: readonly string[]) => ({
   row,
@@ -56,4 +60,53 @@ test('an unchanged line that is current for its comment is no change', () => {
   expect(stretchesIn({ left: both, right: both })).toMatchObject([
     { from: 0, to: 0, isOld: false, isNew: false, isCurrent: true },
   ]);
+});
+
+test('a page whose lines moved is told about, and a page that is gone is not', () => {
+  class FakeRoot {
+    readonly host;
+
+    constructor(isConnected: boolean) {
+      this.host = { isConnected };
+    }
+
+    querySelector() {
+      return null;
+    }
+
+    querySelectorAll() {
+      return [{ getRootNode: () => this }];
+    }
+  }
+
+  let resize: ((entries: readonly { target: unknown }[]) => void) | undefined;
+
+  vi.stubGlobal('ShadowRoot', FakeRoot);
+
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: NonNullable<typeof resize>) {
+        resize = callback;
+      }
+
+      observe() {}
+
+      unobserve() {}
+    },
+  );
+
+  const [shown, gone] = [new FakeRoot(true), new FakeRoot(true)];
+  const moved = vi.fn<(root: ShadowRoot) => void>();
+  const { expect: wait, draw } = changeBands(new AbortController().signal, moved);
+
+  for (const root of [shown, gone]) {
+    wait(root as unknown as ShadowRoot);
+  }
+
+  draw();
+  gone.host.isConnected = false;
+  resize?.([shown, gone].flatMap((root) => root.querySelectorAll().map((target) => ({ target }))));
+
+  expect(moved.mock.calls).toEqual([[shown]]);
 });

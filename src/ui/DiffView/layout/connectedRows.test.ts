@@ -24,23 +24,31 @@ const page = (old: readonly number[], next: readonly number[], edited: readonly 
 test('an unchanged row reaches from its highest line to its lowest one', () => {
   const { extentOf } = page([0, 4, 5], [0, 1, 2, 3, 4, 5]);
 
-  expect(extentOf(0)).toEqual({ top: 0, bottom: 20 });
-  expect(extentOf(4)).toEqual({ top: 20, bottom: 100 });
+  expect(extentOf(0, [1])).toEqual({ top: 0, bottom: 20 });
+  expect(extentOf(4, [1])).toEqual({ top: 20, bottom: 100 });
 });
 
 test('an added line is where it is drawn, and not where the old version lacks it', () => {
   // Row 1 to 3 are only new, so the old column goes on three lines higher.
   const { extentOf } = page([0, 4, 6], [0, 1, 2, 3, 4, 5, 6]);
 
-  expect(extentOf(5)).toEqual({ top: 100, bottom: 120 });
+  expect(extentOf(5, [1, 5])).toEqual({ top: 100, bottom: 120 });
 });
 
 test('a change reaches over the lines of both columns, up to its last row', () => {
   // Three old lines became one, below two that were only removed.
   const { extentOf } = page([0, 1, 2, 3, 4, 5, 6], [0, 3, 4, 6], [4]);
 
-  expect(extentOf(4)).toEqual({ top: 40, bottom: 100 });
-  expect(extentOf(5)).toEqual({ top: 100, bottom: 120 });
+  expect(extentOf(4, [1, 4])).toEqual({ top: 40, bottom: 100 });
+  expect(extentOf(5, [1, 4])).toEqual({ top: 100, bottom: 120 });
+});
+
+test('a change has all of its lines, though its last one is above its first one', () => {
+  // Row 1 to 4 are only new. The change from row 6 adds one, and removes row 8 below an unchanged one.
+  const { extentOf } = page([0, 5, 7, 8, 9], [0, 1, 2, 3, 4, 5, 6, 7, 9]);
+
+  expect(extentOf(6, [1, 6])).toEqual({ top: 60, bottom: 140 });
+  expect(extentOf(8, [1, 6])).toEqual({ top: 60, bottom: 140 });
 });
 
 test('a row has the line of the version that is asked for, or the only one', () => {
@@ -54,5 +62,5 @@ test('a row has the line of the version that is asked for, or the only one', () 
 test('a page without lines has no place for a row', () => {
   const { extentOf } = page([], []);
 
-  expect(extentOf(0)).toBeUndefined();
+  expect(extentOf(0, [])).toBeUndefined();
 });

@@ -1,6 +1,7 @@
 import { connectedRows } from '../layout/connectedRows.ts';
 import type { Layout, Side } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
+import type { Block } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { rowBox, rowDepths } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
@@ -68,18 +69,22 @@ export const stopDepths = ({
     );
   };
 
-  const boxOf = (drawn: ShadowRoot, row: number) =>
-    drawing().connected ? connectedRows(drawn).extentOf(row) : rowBox(drawn, drawing().layout, row);
+  const startsIn = (block: Block) => stops.ofBlock(block).map((stop) => stop.row);
 
-  const depthsIn = (drawn: ShadowRoot, rows: ReadonlySet<number>, containerTop: number) => {
+  const boxOf = (drawn: ShadowRoot, { block, row }: Pick<Stop, 'block' | 'row'>) =>
+    drawing().connected
+      ? connectedRows(drawn).extentOf(row, startsIn(block))
+      : rowBox(drawn, drawing().layout, row);
+
+  const depthsIn = (drawn: ShadowRoot, rows: readonly number[], containerTop: number) => {
     if (!drawing().connected) {
-      return rowDepths(drawn, drawing().layout, rows, containerTop);
+      return rowDepths(drawn, drawing().layout, new Set(rows), containerTop);
     }
 
     const { extentOf } = connectedRows(drawn);
 
-    const depths = Array.from(rows).flatMap((row) => {
-      const extent = extentOf(row);
+    const depths = rows.flatMap((row) => {
+      const extent = extentOf(row, rows);
 
       return extent ? [[row, extent.top - containerTop] as const] : [];
     });
@@ -102,9 +107,8 @@ export const stopDepths = ({
       return undefined;
     }
 
-    const rows = stops.ofBlock(item.block).map((stop) => stop.row);
     const containerTop = item.element.getBoundingClientRect().top;
-    const depths = depthsIn(drawn, new Set(rows), containerTop);
+    const depths = depthsIn(drawn, startsIn(item.block), containerTop);
 
     item.stopDepths = depths;
 
@@ -118,7 +122,7 @@ export const stopDepths = ({
       return measured;
     }
 
-    const top = boxOf(drawn, row)?.top;
+    const top = boxOf(drawn, { block: item.block, row })?.top;
 
     return top === undefined ? undefined : top - item.element.getBoundingClientRect().top;
   };
@@ -160,7 +164,7 @@ export const stopDepths = ({
 
     const isKnown = !item || isUnwrapped(item) || isDrawing();
     const drawn = isKnown ? undefined : drawnIn(mounted, block.page);
-    const box = drawn && boxOf(drawn, row);
+    const box = drawn && boxOf(drawn, { block, row });
 
     return item && box
       ? box.bottom - item.element.getBoundingClientRect().top
