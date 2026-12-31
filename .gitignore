@@ -1,4 +1,5 @@
 node_modules/
+build/
 dist/
 mods/**/main.js
 mods/**/gpui-kit.d.ts

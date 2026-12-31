@@ -56,8 +56,8 @@ to see it alone. A script can read `/ui-library/list.json`, which names every ex
 
 To add a component, put its examples beside it in `<component>.cases.ts`. Then run `pnpm check:ui`,
 which opens every example in a browser and looks for errors, cut text and accessibility faults. It
-uses Google Chrome, or the browser that `CHROMIUM_PATH` names. [ADR 0050](adr/0050-ui-library.md)
-says why the page exists.
+uses Chromium or Google Chrome from the `PATH`, or the browser that `CHROMIUM_PATH` names.
+[ADR 0050](adr/0050-ui-library.md) says why the page exists.
 
 Run `pnpm compare:ui <folder> build/ui-changes.html` to see what a change does to the look. The
 folder is another checkout with its packages installed. The page shows each example that looks
