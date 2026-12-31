@@ -131,7 +131,7 @@ const props = {
   leftFor: Schema.optionalKey(Schema.Array(Schema.Int)),
   /** Whether Markdown and SVG files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
-  layout: Schema.Literals(['automatic', 'split', 'unified']),
+  layout: Schema.Literals(['automatic', 'split', 'connected', 'unified']),
   wrap: Schema.Boolean,
   /** The font of the code, or nothing for the one that comes with Lagotto. */
   font: Schema.String,

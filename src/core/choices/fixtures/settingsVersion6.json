@@ -1,0 +1,9 @@
+{
+  "version": 6,
+  "wrap": false,
+  "oneFile": true,
+  "editor": "zed {file}:{line}",
+  "commentKey": "enter",
+  "letters": false,
+  "layout": "connected"
+}

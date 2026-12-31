@@ -30,12 +30,14 @@ const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: 
   } as unknown as Mounted;
 
   changeMarks({
+    signal: new AbortController().signal,
     canvas: { append: () => {} } as unknown as HTMLElement,
     mounted: new Map([[0, item]]),
     marks: { endOf: () => undefined, isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
     stops: { after: () => undefined },
     depths: { bottomOf: () => 0, depthOf: () => 0, isUnwrapped: () => true },
     layout: () => 'unified',
+    drawing: () => ({ connected: false }),
     isFileViewed: () => isFileViewed,
     isDrawing: () => false,
   }).show([item], undefined);

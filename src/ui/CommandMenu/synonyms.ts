@@ -98,6 +98,8 @@ export const layoutSynonyms: Record<typeof Layout.Type, Synonyms> = {
     'auto, adaptive, responsive, fit window, screen width, choose layout, switch automatically, available space, default layout, resize',
   split:
     'split, two columns, horizontal, left right, parallel, old new, before after, dual pane, compare versions, split view',
+  connected:
+    'ribbons, bands, curves, no gaps, without empty lines, joined, linked sides, two columns, natural, diffbandit, intellij',
   unified:
     'inline, single column, one pane, combined, stacked, vertical, together, single view, interleaved, one column',
 };

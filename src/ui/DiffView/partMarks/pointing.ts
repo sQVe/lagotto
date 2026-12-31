@@ -1,4 +1,5 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
+import { pointedRow } from '../layout/connectedRows.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { firstStop } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
@@ -12,6 +13,7 @@ interface Context {
   readonly mounted: MountedBlocks;
   readonly stops: () => readonly Stop[];
   readonly depthOf: (stop: Stop) => number;
+  readonly drawing: () => { readonly connected: boolean };
 }
 
 interface Watched {
@@ -62,7 +64,7 @@ const isBeforeText = (row: HTMLElement, { clientX }: MouseEvent) => {
   return text !== null && clientX < text.getBoundingClientRect().left;
 };
 
-export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChange => {
+export const pointedChange = ({ mounted, stops, depthOf, drawing }: Context): PointedChange => {
   const changeAt = ({ block, element }: Mounted, event: MouseEvent) => {
     const onLine = event.composedPath().some((item) => {
       const { lineType, gutterBuffer } = item instanceof HTMLElement ? item.dataset : {};
@@ -80,8 +82,13 @@ export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChan
     const all = stops();
     const depth = event.clientY - element.getBoundingClientRect().top;
 
+    // Connected columns have lines of several changes at the same height.
+    const row = drawing().connected ? pointedRow(event) : undefined;
+
+    const isPassed = (stop: Stop) => (row === undefined ? depthOf(stop) <= depth : stop.row <= row);
+
     const place = firstStop(all, (stop) => {
-      const isHere = stop.block === block && depthOf(stop) <= depth;
+      const isHere = stop.block === block && isPassed(stop);
 
       return isHere || stop.block.top < block.top;
     });

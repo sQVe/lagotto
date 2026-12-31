@@ -256,3 +256,89 @@
   background: var(--color-selection);
   color: var(--color-selection-text);
 }
+
+/* Two columns that each have only their own lines, with room for the bands between them. */
+:host([data-connected]) {
+  position: relative;
+}
+
+:host([data-connected]) [data-diff-type='split'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: calc(var(--space-8) * 2);
+  align-items: start;
+
+  & [data-content-buffer],
+  & [data-gutter-buffer='buffer'] {
+    display: none;
+  }
+
+  /* Pierre makes room for a comment beside the other version too. */
+  & [data-line-annotation] {
+    min-height: 0;
+  }
+
+  & [data-gutter] {
+    grid-column: 1;
+    border-inline: 0;
+  }
+
+  & [data-content] {
+    grid-column: 2;
+    border-inline: 0;
+  }
+}
+
+/* Pierre puts both columns in one grid here, which keeps their lines level. */
+:host([data-connected]) [data-diff-type='split'][data-overflow='wrap'] > [data-code] {
+  display: grid;
+  overflow: clip;
+}
+
+/* Above the line numbers, which stay in place while long lines pan. */
+.bands {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.band {
+  fill: url('#edited');
+
+  &[data-kind='added'] {
+    fill: var(--color-code-added);
+    stroke: var(--color-code-added);
+  }
+
+  &[data-kind='removed'] {
+    fill: var(--color-code-removed);
+    stroke: var(--color-code-removed);
+  }
+}
+
+.bandStart {
+  stop-color: var(--color-code-removed);
+}
+
+.bandEnd {
+  stop-color: var(--color-code-added);
+}
+
+/* Where the lines of the other version would be. */
+.bandPlace {
+  fill: none;
+  stroke: var(--color-added-bar);
+  opacity: 0.5;
+
+  &[data-kind='removed'] {
+    stroke: var(--color-removed-bar);
+  }
+}
+
+.bandOutline {
+  fill: none;
+  stroke: var(--color-control-edge);
+}

@@ -29,6 +29,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
   it.effect.each([
     ['Automatic', 'automatic'],
     ['Side by side', 'split'],
+    ['Connected', 'connected'],
     ['Unified', 'unified'],
   ] as const)('picks %s', ([name, layout]) =>
     Effect.gen(function* () {

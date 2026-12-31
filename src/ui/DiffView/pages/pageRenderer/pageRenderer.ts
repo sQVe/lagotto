@@ -30,6 +30,8 @@ export interface DiffSlot {
 
 export interface Drawing extends CodeStyle {
   readonly layout: Layout;
+  /** Whether two columns each keep only their own lines, with bands between their changes. */
+  readonly connected: boolean;
   readonly wrap: boolean;
   readonly columns: number;
 }
@@ -180,7 +182,7 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
       return recycled;
     }
 
-    const { layout, wrap, font, tabWidth } = drawing;
+    const { layout, connected, wrap, font, tabWidth } = drawing;
     const overflow = wrap ? 'wrap' : 'scroll';
     const space = spaceWidth(font);
 
@@ -196,6 +198,8 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
           disableFileHeader: true,
           renderAnnotation: ({ metadata }) => metadata,
           onPostRender: (container, _viewer, phase) => {
+            container.toggleAttribute('data-connected', connected);
+
             if (wrap && phase !== 'unmount' && container.shadowRoot) {
               markIndents(container.shadowRoot, tabWidth, space);
             }
