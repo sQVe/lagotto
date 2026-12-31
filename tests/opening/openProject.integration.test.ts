@@ -142,3 +142,21 @@ it.live('says why a folder does not open, and opens none that the reader did not
     );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('never opens a folder as a project of T3 that T3 did not give', () =>
+  Effect.gen(function* () {
+    const other = yield* makeRepository;
+    const inWindow = yield* startWith(undefined);
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const failure = yield* client.findProject({ inT3: other }).pipe(Effect.flip);
+
+        expect(failure.message).toBe('T3 does not have this project any more.');
+        const { repositories } = yield* client.readChoices();
+
+        expect(repositories.map(({ folder }) => folder)).not.toContain(other + '/.git');
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

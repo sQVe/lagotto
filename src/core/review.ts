@@ -628,11 +628,14 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   /**
-   * Finds the worktree to read for a folder that the reader picks now, or that they dropped. Nothing
-   * when they pick none.
+   * Finds the worktree to read for a folder that the reader picks now, or that they dropped or picked
+   * among the projects of T3. Nothing when they pick none.
    */
   Rpc.make('findProject', {
-    payload: { dropped: Schema.optionalKey(Schema.String) },
+    payload: {
+      dropped: Schema.optionalKey(Schema.String),
+      inT3: Schema.optionalKey(Schema.String),
+    },
     success: Schema.NullOr(Schema.String),
     error: ReviewError,
   }),

@@ -69,6 +69,12 @@ both: load them. A load then fetches them and moves the branch forward before it
 are edits or commits here that the pushed branch lacks, change nothing, say why and load what is
 here. Never merge or rebase, also not after a push that replaced commits.
 
+Offer the projects of this computer that T3 has and Lagotto does not, because the reader already
+works in them. List one when it has a thread or when a search finds it, and say that picking it adds
+it. Lagotto runs no Git in a project before the reader picks it, and the host opens only the folders
+that T3 itself just gave. Leave out projects that are only on another computer: there is nothing
+here to open.
+
 Do not follow the thread that is open in T3. The reader decides when Lagotto leaves a review, and
 the list of branches takes them to any thread with a few keys.
 

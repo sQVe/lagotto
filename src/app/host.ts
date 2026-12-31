@@ -57,6 +57,11 @@ export interface FolderPicker {
   readonly isDropped: (folder: string) => Effect.Effect<boolean>;
 }
 
+interface AskedProject {
+  readonly dropped?: string;
+  readonly inT3?: string;
+}
+
 interface Session {
   readonly loaded: Loaded;
   /** What the window shows, which is the comparison when there is one. */
@@ -447,10 +452,11 @@ export const host = Effect.fn('host')(function* (
   const findBranches = branchLists({ opening, visits, comments, isAdded });
   const rootOf = (client: number) => sessions.get(client)?.loaded.review.root;
 
-  const { take, ...asksOfT3 } = withT3({
+  const { take, isOffered, ...asksOfT3 } = withT3({
     t3,
     opening,
     isAdded,
+    home: folders.home,
     rootOf,
   });
 
@@ -611,15 +617,21 @@ export const host = Effect.fn('host')(function* (
     return gate.withPermit(Effect.uninterruptibleMask(reload));
   };
 
-  const pickProject = Effect.fn('pickProject')(function* (dropped: string | undefined) {
+  const askFolder = Effect.fnUntraced(function* (dropped: string | undefined) {
     const isAllowed =
       dropped === undefined || (yield* picker?.isDropped(dropped) ?? Effect.succeed(false));
 
-    if (!picker || !isAllowed) {
-      return yield* new ReviewError({ message: 'Lagotto cannot open a folder here.' });
+    return picker && isAllowed
+      ? (dropped ?? (yield* picker.pick))
+      : yield* new ReviewError({ message: 'Lagotto cannot open a folder here.' });
+  });
+
+  const pickProject = Effect.fn('pickProject')(function* ({ dropped, inT3 }: AskedProject) {
+    if (inT3 !== undefined && !isOffered(inT3)) {
+      return yield* new ReviewError({ message: 'T3 does not have this project any more.' });
     }
 
-    const folder = dropped ?? (yield* picker.pick);
+    const folder = inT3 ?? (yield* askFolder(dropped));
 
     if (folder === undefined) {
       return null;
@@ -634,7 +646,7 @@ export const host = Effect.fn('host')(function* (
   });
 
   const handlers = Reviews.toLayer({
-    findProject: ({ dropped }) => pickProject(dropped),
+    findProject: pickProject,
     findOpened: () => openedLast({ opening, visits: listedVisits, choices, home: folders.home }),
     readReview: ({ folder, base: picked, previous, pushed }, { client }) => {
       const { ask, save } = askFor(picked);

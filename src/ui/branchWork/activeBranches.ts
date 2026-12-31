@@ -1,5 +1,5 @@
 import type { ListedBranch, ListedBranches } from '../../core/review.ts';
-import type { AwayBranch, Work } from '../../core/t3/work.ts';
+import type { AwayBranch, NewProject, Work } from '../../core/t3/work.ts';
 import { awayBranches } from './awayBranches.ts';
 import { threadsOn } from './branchWork.ts';
 
@@ -78,14 +78,30 @@ export const mostActive = (
   work: readonly Work[],
   here: readonly ActiveBranch[],
   away: readonly ActiveAway[],
-): { readonly here: readonly ActiveBranch[]; readonly away: readonly ActiveAway[] } => {
-  const all: readonly Active[] = lastChangedFirst(work, [...here, ...away]);
+  newProjects: readonly NewProject[],
+): {
+  readonly here: readonly ActiveBranch[];
+  readonly away: readonly ActiveAway[];
+  readonly added: readonly NewProject[];
+} => {
+  const all = lastChangedFirst<Active>(work, [...here, ...away]);
 
-  const workingFirst = all.toSorted(
+  const added = newProjects
+    .filter(({ threads }) => threads.length > 0)
+    .map((project) => ({
+      project,
+      isWorking: project.threads.some(({ state }) => state === 'works'),
+    }));
+
+  const workFirst = [...all, ...added].toSorted(
     (one, other) => Number(other.isWorking) - Number(one.isWorking),
   );
 
-  const kept = new Set(workingFirst.slice(0, mostListed));
+  const kept = new Set<object>(workFirst.slice(0, mostListed));
 
-  return { here: here.filter((one) => kept.has(one)), away: away.filter((one) => kept.has(one)) };
+  return {
+    here: here.filter((one) => kept.has(one)),
+    away: away.filter((one) => kept.has(one)),
+    added: added.filter((one) => kept.has(one)).map(({ project }) => project),
+  };
 };

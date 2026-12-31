@@ -1,3 +1,5 @@
+import { basename, join, resolve } from 'node:path';
+
 import { Clock, Effect, Fiber, FileSystem, Option, Predicate, Schema } from 'effect';
 
 import type { Ask, Failure } from './mcp.ts';
@@ -6,6 +8,8 @@ import type { WorkState } from './work.ts';
 interface Place {
   /** The folder on this computer, for a thread that works here. */
   readonly folder?: string;
+  /** The project on this computer, by the id that T3 gives it. */
+  readonly project?: string;
   /** Where it works on another computer. A folder there means nothing here. */
   readonly elsewhere?: {
     readonly computer: string;
@@ -22,11 +26,22 @@ export interface Thread {
   readonly place: Place;
 }
 
+/** A repository on this computer that T3 has as a project. */
+export interface Project {
+  readonly id: string;
+  readonly name: string;
+  readonly folder: string;
+  /** The Git folder that its worktrees share. */
+  readonly repository: string;
+  readonly remote: string | undefined;
+}
+
 /** What goes on in T3. The thread whose state changed last comes first. */
 interface Followed {
   readonly threads: readonly Thread[];
   /** The other computers that answer, by name. */
   readonly computers: readonly string[];
+  readonly projects: readonly Project[];
 }
 
 /** One that is linked in T3. */
@@ -63,15 +78,16 @@ const Links = Schema.Struct({
   ),
 });
 
-const Project = Schema.Struct({
+const ListedProject = Schema.Struct({
   id: Schema.String,
+  title: Schema.optional(Schema.String),
   workspaceRoot: Schema.String,
   repositoryIdentity: Schema.optional(
     Schema.NullOr(Schema.Struct({ canonicalKey: Schema.String })),
   ),
 });
 
-const Projects = Schema.Struct({ projects: Schema.Array(Project), nextCursor });
+const Projects = Schema.Struct({ projects: Schema.Array(ListedProject), nextCursor });
 
 const Listed = Schema.Struct({
   threadId: Schema.String,
@@ -202,6 +218,9 @@ export const followThreads = (
   let others: readonly Known[] = [];
   let linked = -Infinity;
   let linking: Fiber.Fiber<void> | undefined;
+  let own: readonly Project[] = [];
+  let ownAsked = -Infinity;
+  let listing: Fiber.Fiber<void> | undefined;
 
   const readProjects = Effect.fnUntraced(function* (computer: Computer | undefined) {
     const projects = yield* readPages((cursor) =>
@@ -217,7 +236,7 @@ export const followThreads = (
 
   const findPlace = Effect.fnUntraced(function* (
     { threadId }: typeof Listed.Type,
-    project: typeof Project.Type | undefined,
+    project: typeof ListedProject.Type | undefined,
     computer: Computer | undefined,
   ): Effect.fn.Return<Place, Failure, FileSystem.FileSystem> {
     const files = yield* FileSystem.FileSystem;
@@ -235,7 +254,10 @@ export const followThreads = (
       // A review goes by the real path.
       return folder === undefined
         ? {}
-        : { folder: yield* Effect.orElseSucceed(files.realPath(folder), () => folder) };
+        : {
+            folder: yield* Effect.orElseSucceed(files.realPath(folder), () => folder),
+            ...(project && { project: project.id }),
+          };
     }
 
     const remote = project?.repositoryIdentity?.canonicalKey;
@@ -387,8 +409,66 @@ export const followThreads = (
     yield* Effect.forEach(others, follow, { concurrency: 'unbounded', discard: true });
   });
 
+  /** Finds the Git folder that a worktree shares with others. Git itself must not run in it yet. */
+  const readRepository = Effect.fnUntraced(function* (folder: string) {
+    const files = yield* FileSystem.FileSystem;
+    const place = join(folder, '.git');
+    const { type } = yield* files.stat(place);
+
+    if (type === 'Directory') {
+      return yield* files.realPath(place);
+    }
+
+    const [, gitFolder = ''] = /^gitdir: (.+)/.exec(yield* files.readFileString(place)) ?? [];
+    const git = resolve(folder, gitFolder);
+
+    // A submodule has no such file, and neither has the only worktree of a bare folder.
+    const shared = yield* Effect.orElseSucceed(
+      files.readFileString(join(git, 'commondir')),
+      () => '',
+    );
+
+    return yield* files.realPath(resolve(git, shared.trim()));
+  });
+
+  /** Lists what is a repository here. T3 also has projects without one. */
+  const listOwn = Effect.fnUntraced(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const all = yield* readProjects(undefined);
+
+    const found = yield* Effect.forEach(
+      all.values(),
+      Effect.fnUntraced(
+        function* ({ id, title, workspaceRoot, repositoryIdentity }) {
+          const folder = yield* files.realPath(workspaceRoot);
+          const repository = yield* readRepository(folder);
+          const remote = repositoryIdentity?.canonicalKey;
+
+          return [{ id, name: title ?? basename(folder), folder, repository, remote }];
+        },
+        Effect.orElseSucceed(() => []),
+      ),
+      { concurrency: 'unbounded' },
+    );
+
+    own = found.flat();
+  }, Effect.ignore);
+
+  const followOwn = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+
+    if (now - ownAsked >= minute) {
+      ownAsked = now;
+      listing = yield* Effect.forkDetach(listOwn());
+    }
+
+    if (listing) {
+      yield* Effect.timeoutOption(Fiber.await(listing), longestWait);
+    }
+  });
+
   return Effect.gen(function* () {
-    yield* Effect.all([follow(here), followOthers], { concurrency: 'unbounded' });
+    yield* Effect.all([follow(here), followOthers, followOwn], { concurrency: 'unbounded' });
 
     if (here.failure) {
       return yield* here.failure;
@@ -402,6 +482,7 @@ export const followThreads = (
         .flatMap(threadsOf)
         .toSorted((one, other) => other.since - one.since),
       computers: answering.flatMap(({ computer }) => computer?.name ?? []),
+      projects: own,
     };
   });
 };

@@ -5,9 +5,9 @@ import { expect } from 'vitest';
 
 import { loaded } from '../../../../../tests/reviewStories.ts';
 import { isReady, isUnread, projectsOf } from '../../../switcher.ts';
-import { GoToEnd, WaitForProject } from '../../browser.ts';
+import { FadeSwitcher, GoToEnd, WaitForProject } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
-import { CountLeft, FindBranches, ReadReview } from '../../host.ts';
+import { CountLeft, FindBranches, FindProject, ReadReview } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const unseen = {
@@ -190,5 +190,24 @@ it.effect('lists the branches of a project where the reader never was after an e
       .keepPending(CountLeft);
 
     story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/new', left: 1 }));
+  }),
+);
+
+it.effect('closes the list and adds a project that only T3 has', () =>
+  Effect.gen(function* () {
+    const { story } = yield* startSettled;
+
+    story.resolve(FindBranches, failed(here)).keepPending(FindBranches);
+    story.resolve(FindBranches, failed(there));
+    story.send(ReviewMessage.PickedNewProject({ folder: '/code/shed' }));
+
+    story
+      .expectExact(FadeSwitcher.make({}), FindProject.make({ inT3: '/code/shed' }))
+      .keepPending(FindProject)
+      .keepPending(FadeSwitcher);
+
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher()).keepPending(FindProject);
+    story.resolve(FindProject, ReviewMessage.FailedProject({ message: 'It is gone.' }));
+    expect(story.model).toMatchObject({ switcher: { open: false }, loadProblem: 'It is gone.' });
   }),
 );

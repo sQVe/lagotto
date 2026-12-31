@@ -5,15 +5,17 @@ import type { Html } from 'effect/ui/html';
 import { lastOpened, relevantBranches } from '../core/branchList.ts';
 import { ListedBranches } from '../core/review.ts';
 import type { ListedBranch, Repository, Review } from '../core/review.ts';
-import type { AwayBranch, Work } from '../core/t3/work.ts';
+import type { AwayBranch, NewProject, Work } from '../core/t3/work.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { drawBranch, drawProject, lastName, marksIn, wordsOf } from './branchRow/branchRow.ts';
+import { drawNewProject, folderToAdd } from './branchRow/newProjectRows.ts';
 import { listProjects } from './branchRow/projectRows.ts';
 import type { ProjectRow } from './branchRow/projectRows.ts';
+import { fitOf, searchBranches, startsIn, textOf, matchProjects } from './branchRow/searching.ts';
 import { activeAway, activeBranches, mostActive, titleFor } from './branchWork/activeBranches.ts';
 import type { ActiveAway } from './branchWork/activeBranches.ts';
 import { CheckingOut } from './branchWork/awayBranches.ts';
@@ -31,6 +33,8 @@ interface Place {
   readonly projects: readonly Project[];
   /** What T3 does in them. */
   readonly work: readonly Work[];
+  /** Those that T3 has and Lagotto does not. */
+  readonly newProjects?: readonly NewProject[];
 }
 
 interface SwitcherDialog<M> extends Place {
@@ -39,6 +43,7 @@ interface SwitcherDialog<M> extends Place {
   readonly closed: M;
   readonly picked: (folder: string) => M;
   readonly pickedAway: (away: AwayBranch) => M;
+  readonly pickedNew: (folder: string) => M;
   /** Fills the field with the name of a project. */
   readonly named: (name: string) => M;
   /** Asks for a folder, where that can be done. */
@@ -48,6 +53,12 @@ interface SwitcherDialog<M> extends Place {
   readonly notice: View.Input<M>;
 }
 
+/** A worktree to open, a project whose branches to list, or the folder of one to add. */
+type FirstPick =
+  | { readonly folder: string }
+  | { readonly named: string }
+  | { readonly added: string };
+
 type Listing = Pick<
   typeof Switcher.Type,
   'found' | 'finding' | 'gaveUp' | 'query' | 'left' | 'problem' | 'checkingOut'
@@ -56,6 +67,7 @@ type Listing = Pick<
 interface Rows<M> {
   readonly picked: (folder: string) => M;
   readonly pickedAway: (away: AwayBranch) => M;
+  readonly pickedNew: (folder: string) => M;
   readonly named: (name: string) => M;
   readonly openedProject?: M | undefined;
 }
@@ -77,6 +89,8 @@ interface BranchGroup {
   readonly projects?: readonly ProjectRow[];
   /** Those that only other computers have, which come after these. */
   readonly away?: readonly ActiveAway[];
+  /** Those of T3 to add, which come last. */
+  readonly added?: readonly NewProject[];
 }
 
 /** Whether the branches of the open project are known. */
@@ -196,45 +210,10 @@ export const nameReview = ({
 }: Pick<typeof Review.Type, 'branch' | 'folder'>): string =>
   branch === 'HEAD' ? lastName(folder) : branch;
 
-/** All branches that the words find, those that matter first. */
-const searchBranches = (
-  branches: readonly ListedBranch[],
-  relevant: readonly ListedBranch[],
-  words: readonly string[],
-  /** What T3 calls the threads on a branch. */
-  titlesOf: (branch: ListedBranch) => readonly string[],
+const prepareGroups = (
+  { found }: Listing,
+  { folder: current, visited, projects, work, newProjects = [] }: Place,
 ) => {
-  const others = branches
-    .filter((branch) => !relevant.includes(branch))
-    .toSorted((one, other) => other.changed - one.changed);
-
-  return [...relevant, ...others].filter((branch) => {
-    const { name, folder } = branch;
-    const text = [name, lastName(folder), ...titlesOf(branch)].join(' ').toLowerCase();
-
-    return words.every((word) => text.includes(word));
-  });
-};
-
-/** Whether something in the text starts with a word. */
-const startsIn = (text: string, word: string) =>
-  text
-    .split(word)
-    .slice(0, -1)
-    .some((before) => !/[\p{L}\p{N}]$/u.test(before));
-
-/** What a branch itself is called. The name of its project in that of its folder says nothing. */
-const textOf = (
-  { name: project }: Project,
-  { name, folder }: ListedBranch,
-  titles: readonly string[],
-) => [name, lastName(folder).replace(project, ''), ...titles].join(' ').toLowerCase();
-
-/** How well words fit. Letters inside a word are often there by chance, as "go" in "logout". */
-const fitOf = (text: string, words: readonly string[]) =>
-  words.reduce((fit, word) => fit + Number(text.includes(word)) + Number(startsIn(text, word)), 0);
-
-const prepareGroups = ({ found }: Listing, { folder: current, visited, projects, work }: Place) => {
   const foundIn = new Map(found.map((listed) => [listed.repository, listed]));
   // Most readers look for a branch of the project that is open.
   const ordered = projects.toSorted((one, other) => Number(other.current) - Number(one.current));
@@ -281,6 +260,10 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
     work,
     active,
     away: activeAway(work, listed),
+    // The host cannot tell for each layout of folders that a project is there already.
+    newProjects: newProjects.filter(
+      ({ folder }) => !everything.some((branch) => branch.folder === folder),
+    ),
     titlesOf: ({ folder }: ListedBranch) => titles.get(folder) ?? [],
   };
 };
@@ -288,8 +271,19 @@ const prepareGroups = ({ found }: Listing, { folder: current, visited, projects,
 const listRows = (projects: readonly ProjectRow[]): readonly BranchGroup[] =>
   projects.length > 0 ? [{ name: 'Projects', items: [], projects }] : [];
 
+const listAdded = (added: readonly NewProject[]): readonly BranchGroup[] =>
+  added.length > 0 ? [{ name: 'Only in T3', items: [], added }] : [];
+
 const searchGroups = (
-  { listed, headingOf, current, projects, rows, titlesOf }: ReturnType<typeof prepareGroups>,
+  {
+    listed,
+    headingOf,
+    current,
+    projects,
+    rows,
+    titlesOf,
+    ...known
+  }: ReturnType<typeof prepareGroups>,
   query: string,
 ): readonly BranchGroup[] => {
   const picked = projects
@@ -352,44 +346,15 @@ const searchGroups = (
 
   const sorted = groups.toSorted((one, other) => other.rank - one.rank || 0);
 
-  const typed = wordsOf(query);
+  const { wanted, first, last, others } = matchProjects(rows, known.newProjects, query, headingOf);
 
-  const lowered = query.toLowerCase();
-
-  const named = rows.filter(({ project }) => {
-    const heading = headingOf(project).toLowerCase();
-
-    // The whole name with a space asks for its branches.
-    return !project.current && !lowered.startsWith(heading + ' ');
-  });
-
-  const isStarted = ({ project }: ProjectRow) => {
-    const heading = headingOf(project).toLowerCase();
-
-    return typed.every((word) => startsIn(heading, word));
-  };
-
-  const isInside = ({ project: { name } }: ProjectRow) =>
-    typed.every((word) => name.toLowerCase().includes(word));
-
-  const isWhole = ({ project }: ProjectRow) =>
-    headingOf(project).toLowerCase() === lowered.trimEnd();
-
-  // Another name can start with the whole name of the one whose branches are asked for.
-  const isAsked = rows.some((row) => isWhole(row) && lowered !== lowered.trimEnd());
-
-  const first = isAsked
-    ? []
-    : named
-        .filter(isStarted)
-        .toSorted((one, other) => Number(isWhole(other)) - Number(isWhole(one)));
-
-  const isMatch = (row: ProjectRow) => isStarted(row) || isInside(row);
-
-  // Letters inside a name are often there by chance, so those come after the branches.
-  const last = named.filter((row) => !first.includes(row) && isMatch(row));
-
-  return [...listRows(first), ...sorted.map(({ group }) => group), ...listRows(last)];
+  return [
+    ...listAdded(wanted),
+    ...listRows(first),
+    ...sorted.map(({ group }) => group),
+    ...listRows(last),
+    ...listAdded(others),
+  ];
 };
 
 const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly BranchGroup[] => {
@@ -422,7 +387,7 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
     ({ branch }) => branch.folder !== current && !recent.includes(branch),
   );
 
-  const { here, away } = mostActive(work, others, prepared.away);
+  const { here, away, added } = mostActive(work, others, prepared.away, prepared.newProjects);
   const isActive = new Set(here.map(({ branch }) => branch));
 
   /** Among several projects, a row starts with the one that it leads to. */
@@ -446,6 +411,7 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
     name: 'In T3',
     items: here.map(({ branch, repository, last: { title } }) => drawIn(repository, branch, title)),
     away,
+    added,
   };
 
   const isAnyHere = recent.length > 0 || here.length > 0;
@@ -453,7 +419,7 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
   if (isAmongProjects) {
     const all = { name: 'Projects', items: [], projects: rows };
 
-    // Enter picks the first one, and must not check out a branch that is only on another computer.
+    // Enter picks the first one, and must not check out a branch or add a project by chance.
     return isAnyHere ? [last, inT3, all] : [all, inT3];
   }
 
@@ -480,7 +446,7 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
     return [last, inT3, ...groups];
   }
 
-  if (away.length === 0) {
+  if (away.length + added.length === 0) {
     return [last, ...groups];
   }
 
@@ -491,7 +457,7 @@ const browseGroups = (prepared: ReturnType<typeof prepareGroups>): readonly Bran
   return [
     { ...last, items: [...last.items, ...own.map((branch) => ({ branch }))] },
     ...groups,
-    { ...inT3, away: isSafe ? away : [] },
+    ...(isSafe ? [inT3] : []),
   ];
 };
 
@@ -627,6 +593,7 @@ export const listGroups = <M>(
     items,
     projects = [],
     away = [],
+    added = [],
   }: BranchGroup): PaletteGroup<M> => {
     return {
       name,
@@ -635,6 +602,7 @@ export const listGroups = <M>(
       commands: [
         ...items.map(drawItem),
         ...drawAway(away),
+        ...added.map((one) => drawNewProject(one, wordsOf(listing.query), rows.pickedNew)),
         ...projects.map((row) => {
           const heading = headingOf(row.project);
           const message = row.last ? rows.picked(row.last.folder) : rows.named(heading);
@@ -697,27 +665,31 @@ const listFolders = (switcher: typeof Switcher.Type, place: Place) => {
   return groups.flatMap(({ items }) => items.map(({ branch }) => branch.folder));
 };
 
-/** What Enter picks when nobody moved through the list: a worktree, or the branches of a project. */
-export const firstPick = (
-  switcher: typeof Switcher.Type,
-  place: Place,
-): { readonly folder: string } | { readonly named: string } | undefined => {
+/** What Enter picks when nobody moved through the list: a worktree, or a project to list or add. */
+export const firstPick = (switcher: typeof Switcher.Type, place: Place): FirstPick | undefined => {
   if (!isReady({ ...switcher, ...place })) {
     return undefined;
   }
 
   const { groups, headingOf } = orderedBranches(switcher, place);
 
-  const first = groups.find(({ items, projects = [] }) => items.length > 0 || projects.length > 0);
-  const branch = first?.items[0]?.branch;
-  const row = first?.projects?.[0];
-  const folder = branch?.folder ?? row?.last?.folder;
+  const all = groups.flatMap(({ items, projects = [], added = [] }): readonly FirstPick[] => {
+    const folder = items[0]?.branch.folder ?? projects[0]?.last?.folder;
+    const [row] = projects;
+    const [one] = added;
 
-  if (folder !== undefined) {
-    return { folder };
-  }
+    if (folder !== undefined) {
+      return [{ folder }];
+    }
 
-  return row && { named: headingOf(row.project) };
+    if (row) {
+      return [{ named: headingOf(row.project) }];
+    }
+
+    return one ? [{ added: folderToAdd(one, wordsOf(switcher.query)) }] : [];
+  });
+
+  return all[0];
 };
 
 /** The next folder to count the files left in, while the list is open. */
@@ -757,6 +729,7 @@ export const switcherDialog = <M>(
     closed,
     picked,
     pickedAway,
+    pickedNew,
     named,
     openedProject,
     rightClick,
@@ -769,7 +742,7 @@ export const switcherDialog = <M>(
   const searches = state.work.length > 0 ? 'branch, thread or project' : 'branch or project';
 
   const groups = drawn
-    ? listGroups(state, state, { picked, pickedAway, named, openedProject })
+    ? listGroups(state, state, { picked, pickedAway, pickedNew, named, openedProject })
     : [];
 
   // Without a list there is nothing to pick, so Enter waits for it.
