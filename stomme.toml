@@ -322,7 +322,7 @@ imports = []
 
 [modules."kit/controls/button.cases"]
 path = "src/kit/controls/button.cases.ts"
-imports = ["kit/controls/button", "kit/example", "kit/icons", "kit/overlays/Tooltip"]
+imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip"]
 
 [modules."kit/controls/numberField"]
 path = "src/kit/controls/numberField.ts"
@@ -330,7 +330,7 @@ imports = ["kit/controls/button"]
 
 [modules."kit/controls/numberField.cases"]
 path = "src/kit/controls/numberField.cases.ts"
-imports = ["kit/controls/numberField", "kit/example"]
+imports = ["kit/controls/numberField"]
 
 [modules."kit/controls/resizer"]
 path = "src/kit/controls/resizer.ts"
@@ -342,7 +342,7 @@ imports = []
 
 [modules."kit/controls/select.cases"]
 path = "src/kit/controls/select.cases.ts"
-imports = ["kit/controls/select", "kit/example"]
+imports = ["kit/controls/select"]
 
 [modules."kit/controls/switch"]
 path = "src/kit/controls/switch.ts"
@@ -350,20 +350,16 @@ imports = []
 
 [modules."kit/controls/switch.cases"]
 path = "src/kit/controls/switch.cases.ts"
-imports = ["kit/controls/switch", "kit/example"]
+imports = ["kit/controls/switch"]
 
 [modules."kit/controls/undoNotice"]
 path = "src/kit/controls/undoNotice.ts"
 imports = ["kit/controls/button"]
 
-[modules."kit/example"]
-path = "src/kit/example.ts"
-imports = []
-
 [modules."kit/icons"]
 path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
-imports = ["kit/example"]
+imports = []
 
 [modules."kit/keyboard/holdKeys"]
 path = "src/kit/keyboard/holdKeys.ts"
@@ -375,7 +371,7 @@ imports = ["kit/icons"]
 
 [modules."kit/keyboard/keyHints.cases"]
 path = "src/kit/keyboard/keyHints.cases.ts"
-imports = ["kit/example", "kit/keyboard/keyHints"]
+imports = ["kit/keyboard/keyHints"]
 
 [modules."kit/keyboard/platform"]
 path = "src/kit/keyboard/platform.ts"
@@ -427,7 +423,7 @@ imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup", "kit/overlays/menu
 
 [modules."kit/overlays/contextMenu.cases"]
 path = "src/kit/overlays/contextMenu.cases.ts"
-imports = ["kit/example", "kit/overlays/contextMenu"]
+imports = ["kit/overlays/contextMenu"]
 
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
@@ -435,7 +431,7 @@ imports = ["kit/keyboard/keyHints"]
 
 [modules."kit/overlays/dialog.cases"]
 path = "src/kit/overlays/dialog.cases.ts"
-imports = ["kit/controls/button", "kit/example", "kit/overlays/dialog"]
+imports = ["kit/controls/button", "kit/overlays/dialog"]
 
 [modules."kit/overlays/enlargedPicture"]
 path = "src/kit/overlays/enlargedPicture.ts"
@@ -469,7 +465,7 @@ imports = [
 
 [modules."kit/overlays/optionMenu.cases"]
 path = "src/kit/overlays/optionMenu.cases.ts"
-imports = ["kit/example", "kit/icons", "kit/overlays/optionMenu"]
+imports = ["kit/icons", "kit/overlays/optionMenu"]
 
 [modules."kit/overlays/restingPointer"]
 path = "src/kit/overlays/restingPointer.ts"
@@ -477,7 +473,7 @@ imports = []
 
 [modules."kit/overlays/tooltip.cases"]
 path = "src/kit/overlays/tooltip.cases.ts"
-imports = ["kit/controls/button", "kit/example", "kit/overlays/Tooltip"]
+imports = ["kit/controls/button", "kit/overlays/Tooltip"]
 
 [modules."kit/plural"]
 path = "src/kit/plural.ts"
@@ -729,7 +725,6 @@ imports = [
   "core/picturePath",
   "core/review",
   "kit/controls/button",
-  "kit/example",
   "kit/icons",
   "kit/keyboard/terminalKeys",
   "kit/overlays/Tooltip",
@@ -754,7 +749,6 @@ path = "src/ui/DiffView/fileHeader"
 public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeader/headers.ts"]
 imports = [
   "kit/controls/button",
-  "kit/example",
   "kit/icons",
   "kit/oneLine",
   "kit/overlays/Tooltip",

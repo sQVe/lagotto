@@ -50,14 +50,18 @@ path to either runner. See [verification](../verification/README.md) for the jou
 
 ## See the components
 
-Run `pnpm dev` and open `/tools/uiLibrary/` at the address that it prints. Pick a component to see
-it in all its states. You can use each one, and Reset brings back how it began. Press the name of a
-state to see it alone. A script can wait until `data-library` on `#library` is `ready` or `failed`.
+Run `pnpm dev` and open `/ui-library/` at the address that it prints. Pick a component to see it in
+all its states. You can use each one, and Reset brings back how it began. Press the name of a state
+to see it alone. A script can read `/ui-library/list.json`, which names every example.
 
 To add a component, put its examples beside it in `<component>.cases.ts`. Then run `pnpm check:ui`,
-which opens every example in a browser and looks for errors and accessibility faults. It uses Google
-Chrome, or the browser that `CHROMIUM_PATH` names. [ADR 0050](adr/0050-ui-library.md) says why the
-page exists.
+which opens every example in a browser and looks for errors, cut text and accessibility faults. It
+uses Google Chrome, or the browser that `CHROMIUM_PATH` names. [ADR 0050](adr/0050-ui-library.md)
+says why the page exists.
+
+Run `pnpm compare:ui <folder> build/ui-changes.html` to see what a change does to the look. The
+folder is another checkout with its packages installed. The page shows each example that looks
+different, before and after. CI does the same for each pull request.
 
 ## Update a branch
 

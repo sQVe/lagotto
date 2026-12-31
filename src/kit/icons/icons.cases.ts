@@ -1,15 +1,15 @@
+import type { Example } from '@sqve/stomme-ui-library';
+import { viewExamplesOf } from '@sqve/stomme-ui-library/effect-ui';
 import { Schema } from 'effect';
 
-import { examplesOf } from '../example.ts';
-import type { Example } from '../example.ts';
 import { drawIcon } from './iconElement.ts';
 import { icons } from './icons.ts';
 
-const example = examplesOf('Icon', Schema.Null);
+const example = viewExamplesOf('Icon', Schema.Null);
 
 export const examples: readonly Example[] = [
   {
-    ...example('all', 'Every icon, with its name in the code.', null, (h) => {
+    ...example('all', null, 'Every icon, with its name in the code.', (h) => {
       const items = Object.entries(icons).map(([name, lines]) =>
         h.li
           .class('libraryBeside')

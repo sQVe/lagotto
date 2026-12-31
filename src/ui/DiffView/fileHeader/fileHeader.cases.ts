@@ -1,5 +1,6 @@
-import { builtExamplesOf } from '../../../kit/example.ts';
-import type { Example } from '../../../kit/example.ts';
+import { builtExamplesOf } from '@sqve/stomme-ui-library';
+import type { Example } from '@sqve/stomme-ui-library';
+
 import { attachHeader } from './fileHeader.ts';
 
 type Header = Parameters<typeof attachHeader>[0];
@@ -58,37 +59,58 @@ const header = (shown: Header['file'], actions: Partial<Actions> = {}) => {
 };
 
 export const examples: readonly Example[] = [
-  example('standard', 'The folder is quieter than the name. The counts follow it.', () =>
-    header(file),
-  ),
-  example('renamed', 'A quiet note says what it was called.', () =>
-    header({ ...file, label: 'Renamed', note: 'from start.ts' }),
-  ),
-  example('partlyViewed', 'How many changed lines are left, at the right edge.', () =>
-    header(file, { left: 4 }),
-  ),
-  example('viewed', '“Viewed” at the right edge.', () => header(file, { viewed: true })),
-  example('outdated', '“Out of date” in orange.', () => header(file, { state: 'outdated' })),
-  example(
-    'whitespace',
-    'A crossed-out space bar after the rest. Press it to show the whitespace again.',
-    () => header(file, { left: 4, whitespace: 'hidden', hidesWhitespace: true }),
-  ),
-  example('failed', '“Preview unavailable” in orange.', () => header(file, { failed: true })),
-  example(
-    'narrow',
-    'The folder gives way first, so the name stays readable.',
-    () => header(longFile, { left: 4, whitespace: 'shown' }),
-    'narrow',
-  ),
-  example(
-    'crowded',
-    'More than fits. The labels give way before the name.',
-    () =>
+  {
+    ...example('standard', 'The folder is quieter than the name. The counts follow it.', () =>
+      header(file),
+    ),
+    width: 'wide',
+  },
+  {
+    ...example('renamed', 'A quiet note says what it was called.', () =>
+      header({ ...file, label: 'Renamed', note: 'from start.ts' }),
+    ),
+    width: 'wide',
+  },
+  {
+    ...example('partlyViewed', 'How many changed lines are left, at the right edge.', () =>
+      header(file, { left: 4 }),
+    ),
+    width: 'wide',
+  },
+  {
+    ...example('viewed', '“Viewed” at the right edge.', () => header(file, { viewed: true })),
+    width: 'wide',
+  },
+  {
+    ...example('outdated', '“Out of date” in orange.', () => header(file, { state: 'outdated' })),
+    width: 'wide',
+  },
+  {
+    ...example(
+      'whitespace',
+      'A crossed-out space bar after the rest. Press it to show the whitespace again.',
+      () => header(file, { left: 4, whitespace: 'hidden', hidesWhitespace: true }),
+    ),
+    width: 'wide',
+  },
+  {
+    ...example('failed', '“Preview unavailable” in orange.', () => header(file, { failed: true })),
+    width: 'wide',
+  },
+  {
+    ...example('narrow', 'The folder gives way first, so the name stays readable.', () =>
+      header(longFile, { left: 4, whitespace: 'shown' }),
+    ),
+    width: 'narrow',
+  },
+  {
+    ...example('crowded', 'More than fits. The labels give way before the name.', () =>
       header(
         { ...longFile, note: 'from preferences.ts' },
         { left: 4, whitespace: 'shown', state: 'outdated', hidden: true },
       ),
-    'narrow',
-  ),
+    ),
+    width: 'narrow',
+    widths: [280, 326, 420],
+  },
 ];

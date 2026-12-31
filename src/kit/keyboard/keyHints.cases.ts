@@ -1,20 +1,20 @@
+import type { Example } from '@sqve/stomme-ui-library';
+import { viewExamplesOf } from '@sqve/stomme-ui-library/effect-ui';
 import { Schema } from 'effect';
 
-import { examplesOf } from '../example.ts';
-import type { Example } from '../example.ts';
 import { keyHints } from './keyHints.ts';
 
-const example = examplesOf('KeyHints', Schema.Array(Schema.String));
+const example = viewExamplesOf('KeyHints', Schema.Array(Schema.String));
 
 export const examples: readonly Example[] = [
-  example('letter', 'One key.', ['J'], (h, keys) => keyHints(h, keys)),
-  example('together', 'Keys to press together, side by side.', ['Ctrl', 'K'], (h, keys) =>
+  example('letter', ['J'], 'One key.', (h, keys) => keyHints(h, keys)),
+  example('together', ['Ctrl', 'K'], 'Keys to press together, side by side.', (h, keys) =>
     keyHints(h, keys),
   ),
   example(
     'symbols',
-    'A symbol only for keys that most people know.',
     ['Shift', 'Enter'],
+    'A symbol only for keys that most people know.',
     (h, keys) => keyHints(h, keys),
   ),
 ];

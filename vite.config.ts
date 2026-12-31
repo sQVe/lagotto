@@ -1,8 +1,20 @@
 import { effectUi, format, lint, vitest } from '@sqve/stomme-style';
+import { uiLibrary } from '@sqve/stomme-ui-library/vite';
 import { defineConfig } from 'vite-plus';
 import { configDefaults } from 'vite-plus/test/config';
 
 export default defineConfig({
+  plugins: [
+    uiLibrary({
+      title: 'Lagotto',
+      examples: { Kit: 'src/kit/**/*.cases.ts', Review: 'src/ui/**/*.cases.ts' },
+      styles: ['src/app/renderer.css', 'tools/uiLibrary/examples.css'],
+      tokens: ['src/kit/style/tokens.css', 'src/kit/style/theme.css'],
+      setup: 'tools/uiLibrary/setUp.ts',
+      // The file header says "12 lines added" where it shows "+12".
+      skippedAxeRules: ['label-content-name-mismatch'],
+    }),
+  ],
   lint: {
     extends: [lint, effectUi, vitest],
     ignorePatterns: ['mods/**/main.js', 'mods/**/gpui-kit.d.ts'],

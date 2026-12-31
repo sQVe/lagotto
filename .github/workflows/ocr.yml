@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: sQVe/stomme/.github/workflows/ocr-review.yml@cf1b74843d84006080a1e976e8d23849b5200c36 # v0.13.0
+    uses: sQVe/stomme/.github/workflows/ocr-review.yml@222e8660e7f269eb1fd05bc0660763771f089738 # v0.14.0
     secrets:
       model-token: ${{ secrets.OPENAI_API_KEY }}
       fallback-model-token: ${{ secrets.ANTHROPIC_API_KEY }}
