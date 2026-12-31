@@ -265,7 +265,7 @@
 :host([data-connected]) [data-diff-type='split'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: calc(var(--space-8) * 2);
+  column-gap: calc(var(--space-8) * 1.5);
   align-items: start;
 
   & [data-content-buffer],
@@ -286,6 +286,17 @@
   & [data-content] {
     grid-column: 2;
     border-inline: 0;
+  }
+}
+
+/* Colors the line numbers too, so that a band goes on into its lines. */
+:host([data-connected]) [data-diff-type='split'] [data-column-number]:not([data-viewed]) {
+  &[data-line-type='change-addition'] {
+    --diffs-computed-diff-line-bg: var(--color-code-added);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --diffs-computed-diff-line-bg: var(--color-code-removed);
   }
 }
 
@@ -310,12 +321,10 @@
 
   &[data-kind='added'] {
     fill: var(--color-code-added);
-    stroke: var(--color-code-added);
   }
 
   &[data-kind='removed'] {
     fill: var(--color-code-removed);
-    stroke: var(--color-code-removed);
   }
 }
 
@@ -331,7 +340,7 @@
 .bandPlace {
   fill: none;
   stroke: var(--color-added-bar);
-  opacity: 0.5;
+  shape-rendering: crispedges;
 
   &[data-kind='removed'] {
     stroke: var(--color-removed-bar);

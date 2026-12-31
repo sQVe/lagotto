@@ -34,6 +34,8 @@ const splitPage = 'pre[data-diff-type="split"]';
 const straight = 0.4;
 /** Keeps the outline inside the page, where half of its line would be cut off. */
 const inset = 0.5;
+/** How far a band goes on over the lines at either end, so that no light line is left between them. */
+const overlap = 1;
 
 export const hasBands = (root: ShadowRoot): boolean => root.querySelector(splitPage) !== null;
 
@@ -132,7 +134,8 @@ const pathsOf = (stretch: Stretch, old: Extent, next: Extent, { start, end, widt
   const paths: Element[] = [];
 
   if (isChange(stretch) && !stretch.isViewed) {
-    const d = `M${start} ${old.top}${down}V${next.bottom}${back}Z`;
+    const across = `H${start}${down}H${end + overlap}V${next.bottom}H${end}${back}`;
+    const d = `M${start - overlap} ${old.top}${across}H${start - overlap}Z`;
 
     paths.push(svg('path', { class: 'band', 'data-kind': kind, d }));
 
