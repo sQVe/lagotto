@@ -1,4 +1,3 @@
-import { watch } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
@@ -13,6 +12,12 @@ import { takeFolder } from './desktop/sentFolder.ts';
 import { HostQuestion } from './hostMessages.ts';
 import type { HostRequest } from './hostMessages.ts';
 import { textFieldMenu } from './textFieldMenu.ts';
+
+/**
+ * How long to wait between two looks for a folder that another program left, in milliseconds. Linux
+ * can run out of watches for files, so a watch could miss it.
+ */
+const betweenLooks = 500;
 
 const decodeQuestion = Schema.decodeUnknownSync(HostQuestion);
 
@@ -221,11 +226,10 @@ const main = Effect.gen(function* () {
   window.once('close', forgetPage);
 
   yield* Effect.acquireRelease(
-    // Without a watch, a folder still arrives when the page asks for the next one.
-    Effect.sync(() => watch(runFolder, passFolder).on('error', () => undefined)),
-    (watcher) =>
+    Effect.sync(() => setInterval(passFolder, betweenLooks)),
+    (looking) =>
       Effect.sync(() => {
-        watcher.close();
+        clearInterval(looking);
       }),
   );
 
