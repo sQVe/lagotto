@@ -6,6 +6,7 @@ import { Bases, PickedBase } from '../../core/bases.ts';
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { Outside } from '../../core/hiddenFiles.ts';
 import { LineRange, Lines } from '../../core/lineRanges.ts';
+import { OpenedLast } from '../../core/opened/last.ts';
 import {
   Cleared,
   Code,
@@ -21,7 +22,6 @@ import {
   Mark,
   ListedBranches,
   Marks,
-  OpenedLast,
   OpenedLines,
   Part,
   Placed,
@@ -35,7 +35,7 @@ import {
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
-import { Work } from '../../core/t3/work.ts';
+import { AwayBranch, Work } from '../../core/t3/work.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside, BesideKind } from '../beside/beside.ts';
 import { Act } from '../DiffView/acts.ts';
@@ -259,6 +259,10 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Without a number when they cannot be counted. */
   CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
   PickedBranch: { folder: Schema.String },
+  /** Wants a branch here that another computer pushed. */
+  PickedAway: AwayBranch.fields,
+  CheckedOut: { ...AwayBranch.fields, folder: Schema.String },
+  FailedCheckOut: { ...AwayBranch.fields, problem: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },

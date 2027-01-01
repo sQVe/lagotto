@@ -61,6 +61,8 @@ interface Palette<M> {
   readonly searches: string;
   /** Shown when nothing matches. */
   readonly nothing: string;
+  /** What came of the last pick, for as long as the reader stays here. */
+  readonly says?: string | undefined;
   readonly open: boolean;
   /** Keeps the content while the closed dialog fades out. */
   readonly drawn: boolean;
@@ -282,6 +284,10 @@ export const commandPalette = <M>(
             .onMount(IgnoreHeldEnter({}))
             .children(groups),
           more,
+          h.p
+            .class('paletteSays')
+            .attr('role', 'status')
+            .children(palette.says ?? null),
         );
       },
     });

@@ -9,7 +9,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import { workOn } from '../branchWork.ts';
+import { awayOn, workOn } from '../branchWork/branchWork.ts';
 import { baseName, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
@@ -445,7 +445,21 @@ export const drawWork = (h: H, { review, work }: Ready): Drawn<HTMLDivElement, '
   const { repository, folder, branch: name } = review;
   const going = workOn(work, { repository, folder, name });
 
-  return going ? h.div.class('goingOn').children(drawStatus(h, going)) : null;
+  if (going === undefined) {
+    return null;
+  }
+
+  const away = awayOn(work, { repository, folder, name });
+
+  const note =
+    away === undefined
+      ? null
+      : h.p
+          .class('pushedOnly')
+          .attrs(tip('Work on ' + away.computer + ' shows here once it is pushed.'))
+          .children('Shows pushed work only');
+
+  return h.div.class('goingOn').children(drawStatus(h, going), note);
 };
 
 /** Fills the place of the diff in a review without files. */

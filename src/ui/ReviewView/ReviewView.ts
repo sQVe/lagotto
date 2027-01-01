@@ -94,6 +94,7 @@ import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping/stepping.ts';
 import { stoppingUpdates } from './updates/stopping.ts';
+import { checkingOutUpdates } from './updates/switching/checkingOut.ts';
 import { switchingUpdates } from './updates/switching/switching.ts';
 import { describeStep } from './updates/undoing/steps.ts';
 import { historyKeys, nextRedo, undoingUpdates } from './updates/undoing/undoing.ts';
@@ -177,6 +178,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...stoppingUpdates,
     ...sinceUpdates,
     ...switchingUpdates,
+    ...checkingOutUpdates,
     ...openingProjectUpdates,
     ...removingUpdates,
     ...openingUpdates,
@@ -485,6 +487,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           entered: ReviewMessage.EnteredBranch(),
           closed: ReviewMessage.ClosedSwitcher(),
           picked: (folder) => ReviewMessage.PickedBranch({ folder }),
+          pickedAway: (away) => ReviewMessage.PickedAway(away),
           named: (name) => ReviewMessage.PickedProject({ name }),
           turnedQuiet: ReviewMessage.TurnedQuiet(),
           openedProject: requestProject(h.props),

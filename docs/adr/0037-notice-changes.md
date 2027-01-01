@@ -27,9 +27,10 @@ a branch hides from Git counts too, because the review shows it
 Take the first answer just before the review is read. An edit between the two then counts as a
 change too early, which a load clears.
 
-Never write to the repository, also not when a review loads or the list of branches opens.
-`git diff` locks the index to refresh it, so it gets a copy. Otherwise a `git add` or a commit at
-the same moment could fail.
+Never write to the repository by itself, also not when a review loads or the list of branches opens.
+Only a branch from another computer that the reader asks for does
+([ADR 0052](./0052-t3-connection.md)). `git diff` locks the index to refresh it, so it gets a copy.
+Otherwise a `git add` or a commit at the same moment could fail.
 
 Wait two seconds between checks, or 20 times as long as the last one took when that is more, but at
 most a minute. Read a file again only when its size, times or place on the disk changed. Say nothing

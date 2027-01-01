@@ -723,7 +723,7 @@ export const host = Effect.fn('host')(function* (
 
       return session ? openInEditor(session, place) : reviewGone;
     },
-    ...withT3({ t3, isAdded }),
+    ...withT3({ t3, opening, isAdded }),
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
     findName: (at, { client }) => sessions.get(client.id)?.review.findName(at) ?? reviewGone,

@@ -222,6 +222,12 @@
   font-size: var(--text-small);
 }
 
+.paletteSays:not(:empty) {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-5);
+  overflow-wrap: anywhere;
+}
+
 .paletteEmpty:not(:empty) {
   padding: var(--space-8);
   color: var(--color-text-quiet);

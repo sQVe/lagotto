@@ -77,7 +77,8 @@ open one, and put those without such branches behind one row.
 
 A review holds only what the branch changes, also after the base has moved. It can start before
 anything is committed. The reviewer cannot see which changes are committed. A base that has not been
-fetched is an old one, because Lagotto does not fetch.
+fetched is an old one, because Lagotto fetches only a branch that the reader asks for
+([ADR 0052](./0052-t3-connection.md)).
 
 When the parent drops a commit on purpose, this branch still has it, and a diff with the commit from
 last time hides that until this branch is rebased.
