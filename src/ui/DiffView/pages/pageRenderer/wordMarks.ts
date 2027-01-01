@@ -71,14 +71,11 @@ const markTabs = (row: HTMLElement, { start, end }: ChangedPart, widthOf: Indent
   }
 };
 
-/** Notes which lines have no word that stayed the same. */
-const noteAllChanged = (rows: readonly HTMLElement[], parts: readonly ChangedPart[]) => {
-  for (const [line, own] of Map.groupBy(parts, (part) => part.line)) {
-    const row = rows[line];
-
-    row?.toggleAttribute('data-all-changed', isAllChanged(row.textContent, own));
-  }
-};
+/** Leaves out the lines that changed as a whole, because their color says so. */
+const partly = (rows: readonly HTMLElement[], parts: readonly ChangedPart[]) =>
+  Array.from(Map.groupBy(parts, ({ line }) => line)).flatMap(([line, own]) =>
+    isAllChanged(rows[line]?.textContent ?? '', own) ? [] : own,
+  );
 
 const rangesIn = (
   rows: readonly HTMLElement[],
@@ -148,12 +145,9 @@ export const wordMarks = (widthOf: IndentWidth): WordMarks => {
 
     const [left, right] = [linesOf(root, 'left'), linesOf(root, 'right')];
 
-    noteAllChanged(left, words.left);
-    noteAllChanged(right, words.right);
-
     const ranges = [
-      ...rangesIn(left, words.left, widthOf),
-      ...rangesIn(right, words.right, widthOf),
+      ...rangesIn(left, partly(left, words.left), widthOf),
+      ...rangesIn(right, partly(right, words.right), widthOf),
     ];
 
     ranges.forEach((range) => highlight.add(range));

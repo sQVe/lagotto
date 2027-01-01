@@ -13,13 +13,17 @@ export const hasChangedWords = (diff: Pick<FileDiffMetadata, 'hunks' | 'type'>):
   !isWhole(diff) &&
   diff.hunks.some(({ hunkContent }) => hunkContent.some(({ type }) => type === 'change'));
 
-/** Whether no word of a line stayed the same, whatever its signs did. The parts go from left to right. */
+/** What counts in a line: its words, or its signs if it has no words, or else its spaces. */
+const counted = [/[\p{L}\p{N}_]/u, /\S/u, /\s/u];
+
+/** Whether nothing that counts in a line stayed the same. The parts go from left to right. */
 export const isAllChanged = (
   text: string,
   parts: readonly Pick<ChangedPart, 'start' | 'end'>[],
 ): boolean => {
   const starts = [...parts.map(({ start }) => start), text.length];
   const kept = starts.map((start, place) => text.slice(parts[place - 1]?.end ?? 0, start));
+  const known = counted.find((kind) => kind.test(text));
 
-  return !/[\p{L}\p{N}_]/u.test(kept.join(' '));
+  return known?.test(kept.join('')) !== true;
 };

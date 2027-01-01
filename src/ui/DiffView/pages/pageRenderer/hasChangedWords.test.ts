@@ -46,6 +46,10 @@ test.for([
     ],
     true,
   ],
+  ['a line of only signs, where one is new', '}),', [[2, 3]], false],
+  ['a new line of only signs', '});', [[0, 3]], true],
+  ['a blank line with one more tab', '\t\t', [[1, 2]], false],
+  ['a new blank line of spaces', '  ', [[0, 2]], true],
 ] as const)('%s counts as changed as a whole, or not', ([, text, parts, isAll]) => {
   const own = parts.map(([start, end]) => ({ start, end }));
 
