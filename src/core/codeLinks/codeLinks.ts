@@ -156,15 +156,18 @@ const gap = String.raw`(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/|\/\/[^\n]*\n)*`;
 const wholeImports = new RegExp(
   String.raw`(?:\*${gap}(?:as(?=[\s\/])${gap}[\p{ID_Continue}$\\{}]+${gap})?from|\b(?:import|require)${gap}\()` +
     gap +
-    String.raw`['"\u0060]([^'"\u0060]+)['"\u0060]`,
+    String.raw`(?<quote>['"\u0060])(?<from>(?:(?!\k<quote>)[^\n])+)\k<quote>`,
   'gu',
 );
 
-/** All that takes names from a module. */
-const namedImports = new RegExp(
-  String.raw`\b(?:from|require${gap}\()${gap}['"\u0060]([^'"\u0060]+)['"\u0060]`,
-  'gu',
-);
+/** Finds text in quotes that ends with one of these names, as the place of a module does. */
+const endingWith = (stems: readonly string[]) => {
+  const ends = stems
+    .map((stem) => stem.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`))
+    .join('|');
+
+  return new RegExp(String.raw`(?:${ends})(?:\.\w+)*(?:['"\u0060]|(?<=['"]))`, 'u');
+};
 
 const importOf = (link: Link) => ('binding' in link ? link.binding.imported : link.imported);
 
@@ -558,13 +561,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
   /** Whether a file takes a name from the file that gives it, and exports it again. */
   const handsOn = Effect.fnUntraced(function* (path: string, given: string, binding: Binding) {
-    const text = (yield* read(path)) ?? '';
     const isGiven = (from: string) => moduleFile(path, from, has) === given;
-
-    // Most files only have the same word in them, and reading the names of all would be slow.
-    if (!Array.from(text.matchAll(namedImports)).some((match) => isGiven(match[1] ?? ''))) {
-      return false;
-    }
 
     const { exports } = yield* readNames(path);
 
@@ -593,10 +590,15 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
     for (const given of giving) {
       const stems = importsOf(given);
+      const naming = endingWith(stems);
 
       for (const file of yield* containing(stems)) {
         const text = (yield* read(file)) ?? '';
-        const modules = Array.from(text.matchAll(wholeImports), (match) => match[1] ?? '');
+
+        const modules = Array.from(
+          text.matchAll(wholeImports),
+          ({ groups }) => groups?.['from'] ?? '',
+        );
 
         const isTaking = modules.some((from) => {
           const last = from.split('/').at(-1) ?? '';
@@ -611,7 +613,8 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
           taking.push(file);
         }
 
-        if (yield* handsOn(file, given, binding)) {
+        // Most files only have the same word in them, and reading the names of all would be slow.
+        if (naming.test(text) && (yield* handsOn(file, given, binding))) {
           giving.add(file);
         }
       }

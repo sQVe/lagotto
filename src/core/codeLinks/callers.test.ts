@@ -345,6 +345,39 @@ it.effect('follows a property that another one uses through the object', () =>
   }),
 );
 
+it.effect('follows a file that exports a name again, whatever else it says', () =>
+  Effect.gen(function* () {
+    const folder = "today's";
+    const whole = 'import * as all from "./index";\nall[key]();';
+
+    const files = {
+      'leaf.ts': 'export const ‸leaf = () => 1;',
+      [`${folder}/add.ts`]: "import { leaf } from '../leaf';\nexport const add = () => leaf();",
+      'use.ts': whole,
+    };
+
+    const again = `export { add } from "./${folder}/add";`;
+
+    for (const text of [again, "export const FROM = 'from';\n" + again]) {
+      expect(yield* lead(main, { ...files, 'index.ts': text })).toEqual({
+        lost: 'leaf',
+        steps: [],
+      });
+    }
+
+    const odd = {
+      '[add].$.ts': 'export const ‸add = () => 1;\nexport const twice = () => add();',
+      'index.ts': "export { twice } from './[add].$';",
+    };
+
+    expect(yield* lead(main, { ...odd, 'use.ts': whole })).toEqual({ lost: 'add', steps: [] });
+
+    const direct = { ...files, 'use.ts': `import * as all from "./${folder}/add";\nall[key]();` };
+
+    expect(yield* lead(main, direct)).toEqual({ lost: 'leaf', steps: [] });
+  }),
+);
+
 it.effect('knows an older name that now shares its declaration', () =>
   Effect.gen(function* () {
     const callers = yield* lead(
