@@ -1,7 +1,7 @@
 import { join, resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Effect, Option, Schema } from 'effect';
+import { Config, Effect, FileSystem, Option, Schema } from 'effect';
 import type { IpcMainEvent, MessagePortMain } from 'electron';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, utilityProcess } from 'electron';
 
@@ -11,26 +11,9 @@ import { pageUrl } from './desktop/pageFile.ts';
 import { HostQuestion } from './hostMessages.ts';
 import type { HostRequest } from './hostMessages.ts';
 import { textFieldMenu } from './textFieldMenu.ts';
+import { windowColorsIn } from './windowColors.ts';
 
 const decodeQuestion = Schema.decodeUnknownSync(HostQuestion);
-
-const Frame = Schema.Struct({
-  surface: Schema.String,
-  header: Schema.String,
-  text: Schema.String,
-});
-
-const decodeFrame = Schema.decodeUnknownSync(Frame);
-
-const readFrame = `(() => {
-  const style = getComputedStyle(document.documentElement);
-
-  return {
-    surface: style.backgroundColor,
-    header: style.getPropertyValue('--color-surface-sidebar').trim(),
-    text: style.color,
-  };
-})()`;
 
 /** Starts the host in its own process, because each start of Git holds up the one that it is in. */
 const startHost = Effect.acquireRelease(
@@ -80,14 +63,29 @@ const main = Effect.gen(function* () {
 
   const { child, ended, send } = yield* startHost;
 
+  const files = yield* FileSystem.FileSystem;
+  const theme = yield* files.readFileString(resolvePath('src/kit/style/theme.css'));
+
+  const colors = () => {
+    const { surface, header, text } = windowColorsIn(theme, nativeTheme.shouldUseDarkColors);
+
+    return {
+      surface,
+      buttons: { color: header, symbolColor: text, height: rowHeights.windowHeader },
+    };
+  };
+
+  const { surface, buttons } = colors();
+
   const window = new BrowserWindow({
     name: 'main',
     windowStatePersistence: !isTrial,
     width: 1280,
     height: 840,
-    show: false,
+    title: 'Lagotto',
+    backgroundColor: surface,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { height: rowHeights.windowHeader },
+    titleBarOverlay: buttons,
     icon: resolvePath('assets/icons/lagotto-256.png'),
     webPreferences: {
       preload: join(import.meta.dirname, 'preload.cjs'),
@@ -190,53 +188,29 @@ const main = Effect.gen(function* () {
 
   window.removeMenu();
 
-  const loaded = yield* Effect.promise(() =>
-    window.loadURL(url).then(
-      () => true,
-      (error: unknown) => {
-        if (!closing) {
-          throw error;
-        }
+  const matchTheme = () => {
+    const next = colors();
 
-        return false;
-      },
-    ),
+    window.setBackgroundColor(next.surface);
+
+    if (process.platform !== 'darwin') {
+      window.setTitleBarOverlay(next.buttons);
+    }
+  };
+
+  nativeTheme.on('updated', matchTheme);
+
+  window.once('close', () => {
+    nativeTheme.off('updated', matchTheme);
+  });
+
+  yield* Effect.promise(() =>
+    window.loadURL(url).catch((error: unknown) => {
+      if (!closing) {
+        throw error;
+      }
+    }),
   );
-
-  if (loaded && !window.isDestroyed()) {
-    window.show();
-
-    // The page owns the colors, and the window works without them.
-    const matchPage = () => {
-      window.webContents
-        .executeJavaScript(readFrame)
-        .then((values: unknown) => {
-          const { surface, header, text } = decodeFrame(values);
-
-          if (window.isDestroyed()) {
-            return;
-          }
-
-          window.setBackgroundColor(surface);
-
-          if (process.platform !== 'darwin') {
-            window.setTitleBarOverlay({
-              color: header,
-              symbolColor: text,
-              height: rowHeights.windowHeader,
-            });
-          }
-        })
-        .catch(() => undefined);
-    };
-
-    matchPage();
-    nativeTheme.on('updated', matchPage);
-
-    window.once('close', () => {
-      nativeTheme.off('updated', matchPage);
-    });
-  }
 
   const hostEnded = Effect.flatMap(
     Effect.promise(() => ended),

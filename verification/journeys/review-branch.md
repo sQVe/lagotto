@@ -1434,6 +1434,9 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 6. In Electron, resize the window after the switch. The edge should not flash the old background.
    The window buttons should match the file header and not cover its controls. Drag the window by
    the top of the sidebar, then check that the filter button below it still responds to a click.
+7. In Electron, start Lagotto in each theme. Expect an empty window in the color of the page, with
+   its buttons, before the review shows, and no flash of another color. Start it again and close the
+   window while it is empty. Expect the runner to end without an error.
 
 ## Show hidden code
 

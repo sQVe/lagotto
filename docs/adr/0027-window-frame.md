@@ -17,7 +17,7 @@ left move the window: that of the sidebar, or that of the diff while the sidebar
 
 The code starts at the top of the window, and the theme covers all of it. The page must keep room
 for the window buttons, and the host gives them the height and, outside macOS, the colors of the
-page.
+page. The window opens before the page has loaded, so the host reads those colors from `theme.css`.
 
 An area that moves the window gets no clicks and no pointer. What has a tooltip, a menu or an action
 must be taken out of it, and the window cannot be moved by those parts. The name of the base stays
