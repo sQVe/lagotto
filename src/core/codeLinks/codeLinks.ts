@@ -154,7 +154,7 @@ const gap = String.raw`(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/|\/\/[^\n]*\n)*`;
 
 /** `import * as name`, `export *`, `import()` and `require()`. */
 const wholeImports = new RegExp(
-  String.raw`(?:\*${gap}(?:as\s${gap}[\p{ID_Continue}$]+${gap})?from|\b(?:import|require)${gap}\()` +
+  String.raw`(?:\*${gap}(?:as(?=[\s\/])${gap}[\p{ID_Continue}$\\{}]+${gap})?from|\b(?:import|require)${gap}\()` +
     gap +
     String.raw`['"\u0060]([^'"\u0060]+)['"\u0060]`,
   'gu',
@@ -550,31 +550,55 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     return names.find((name) => name.line === line && name.start === start)?.takes;
   });
 
+  /** Whether a file exports a name of another file again. */
+  const handsOn = Effect.fnUntraced(function* (path: string, binding: Binding) {
+    const { exports } = yield* readNames(path);
+
+    for (const link of exports.values()) {
+      const target = link && importOf(link) ? yield* follow(path, link) : undefined;
+
+      if (target?.binding === binding) {
+        return true;
+      }
+    }
+
+    return false;
+  });
+
   /**
    * Finds the files that take all of a module at once, and so can use any export by a name that the
    * rules do not see.
    */
   const takenWhole = Effect.fnUntraced(function* ({ path, binding }: Target) {
     const { reachable } = yield* readNames(path);
-    const stems = importsOf(path);
-    const files = reachable.has(binding) ? yield* containing(stems) : [];
     const taking: string[] = [];
+    // Grows by each file that exports the name again.
+    const first = reachable.has(binding) ? [path] : [];
+    const giving = new Set(first);
 
-    for (const file of files) {
-      const text = (yield* read(file)) ?? '';
-      const modules = Array.from(text.matchAll(wholeImports), (match) => match[1] ?? '');
+    for (const given of giving) {
+      const stems = importsOf(given);
 
-      const isTaking = modules.some((from) => {
-        const last = from.split('/').at(-1) ?? '';
-        const name = stemOf(last);
-        // The rules do not follow other ways to write where a module is.
-        const isLikely = from.includes('/') && stems.includes(name);
+      for (const file of yield* containing(stems)) {
+        const text = (yield* read(file)) ?? '';
+        const modules = Array.from(text.matchAll(wholeImports), (match) => match[1] ?? '');
 
-        return from.startsWith('.') ? moduleFile(file, from, has) === path : isLikely;
-      });
+        const isTaking = modules.some((from) => {
+          const last = from.split('/').at(-1) ?? '';
+          const name = stemOf(last);
+          // The rules do not follow other ways to write where a module is.
+          const isLikely = from.includes('/') && stems.includes(name);
 
-      if (isTaking) {
-        taking.push(file);
+          return from.startsWith('.') ? moduleFile(file, from, has) === given : isLikely;
+        });
+
+        if (isTaking) {
+          taking.push(file);
+        }
+
+        if (yield* handsOn(file, binding)) {
+          giving.add(file);
+        }
       }
     }
 

@@ -42,7 +42,9 @@ const handingOn = (node: Node): Owner => ({
 /** The methods of a class, and its fields that hold a function. A constructor runs as the class. */
 const methodsOf = (body: Node, className: string): Owner[] =>
   childrenOf(body).flatMap((member) => {
-    const isField = fields.has(member.type) && isFunction(member.childForFieldName('value'));
+    const isField =
+      fields.has(member.type) && isFunction(unwrap(member.childForFieldName('value')));
+
     const name = member.childForFieldName('name') ?? member.childForFieldName('property');
     const isMethod = member.type === 'method_definition' && name?.text !== 'constructor';
     const isCode = isField || isMethod;

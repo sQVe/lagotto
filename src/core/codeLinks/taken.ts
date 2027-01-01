@@ -41,10 +41,11 @@ const keysOf = (pattern: Node): readonly string[] | undefined => {
   return keys.length > 0 && keys.length === parts.length ? keys : undefined;
 };
 
-/** Notes that code takes only this property of an object. */
+/** Notes that code takes only this property of an object, by its name or in brackets. */
 export const noteMember = (object: Node | null, member: Node | null, { taken }: Reading): void => {
   const name = unwrap(object);
-  const key = keyOf(member);
+  // In brackets, a name stands for a value that only running the code tells.
+  const key = member?.type === 'identifier' ? undefined : keyOf(member);
 
   if (name?.type === 'identifier' && key !== undefined) {
     taken.set(name.id, [key]);

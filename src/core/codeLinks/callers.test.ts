@@ -146,6 +146,7 @@ it.effect('stops at a method, which other code reaches through an object', () =>
   Effect.gen(function* () {
     const add = { 'add.ts': 'export const ‸add = () => 1;' };
     const sum = { 'shop.ts': shop('  sum() { return add(); }') };
+    const field = { 'shop.ts': shop('  sum = (() => add());') };
     const made = { 'shop.ts': shop('  constructor() { add(); }') };
 
     const using = {
@@ -163,9 +164,11 @@ it.effect('stops at a method, which other code reaches through an object', () =>
     ]);
 
     // The class was there before this method.
-    expect(yield* lead({ ...main, 'shop.ts': shop('') }, { ...add, ...sum })).toMatchObject({
-      lost: 'Shop.sum',
-    });
+    for (const method of [sum, field]) {
+      expect(yield* lead({ ...main, 'shop.ts': shop('') }, { ...add, ...method })).toMatchObject({
+        lost: 'Shop.sum',
+      });
+    }
   }),
 );
 
@@ -209,6 +212,8 @@ it.effect('claims nothing of a module that other code takes whole', () =>
       "import(/* webpackChunkName: 'a' */ './add').then((all) => all[key]());",
       "import /* now */ (\n  // All of it.\n  './add'\n).then((all) => all[key]());",
       "import * as all from '@/add';",
+      "import * as/* all */every from './add';",
+      "import * as \\u0061ll from './add';",
     ]) {
       expect(yield* lead(main, { ...add, 'use.ts': text })).toEqual(lost);
       expect(yield* lead(main, { ...add, ...test, 'use.ts': text })).toEqual(lost);
@@ -223,6 +228,16 @@ it.effect('claims nothing of a module that other code takes whole', () =>
 
     expect(yield* lead(main, { ...add, ...twice })).toEqual({ only: 'new', steps: [] });
     expect(yield* lead(main, { ...add, ...twice, ...lazy })).toEqual(lost);
+
+    const again = {
+      'again.ts': "export { twice } from './twice';",
+      'index.ts': "import { twice } from './again';\nexport { twice as both };",
+    };
+
+    const whole = { 'use.ts': "import * as all from './index';\nall[key]();" };
+
+    expect(yield* lead(main, { ...add, ...twice, ...again })).toEqual({ only: 'new', steps: [] });
+    expect(yield* lead(main, { ...add, ...twice, ...again, ...whole })).toEqual(lost);
 
     expect(yield* lead(main, { ...add, 'use.ts': "import * as all from './other/add';" })).toEqual({
       only: 'nothing',
@@ -306,6 +321,12 @@ it.effect('tells properties apart whose keys are numbers or empty', () =>
 
       expect(yield* lead(main, { ...files, ...using('shop.size') })).toMatchObject({ steps: [] });
       expect((yield* lead(main, { ...files, ...using(`shop[${key}]`) }))?.steps).toHaveLength(2);
+
+      const other = { 'add.ts': `${add}{ run: add, ${key}: 2 };` };
+
+      expect(yield* lead(main, { ...other, ...using(`shop[${key}]`) })).toMatchObject({
+        steps: [],
+      });
     }
   }),
 );

@@ -141,7 +141,7 @@ const visitMember: Visit = (node, scope, reading) => {
   const isName = object?.type === 'identifier';
   const find = isName ? linkTo(object, scope, [outside]) : () => undefined;
 
-  noteMember(object, member, reading);
+  noteMember(object, node.childForFieldName('index') ?? member, reading);
 
   for (const child of childrenOf(node)) {
     if (isName && isSame(child, object)) {

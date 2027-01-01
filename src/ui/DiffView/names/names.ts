@@ -179,9 +179,16 @@ export const diffNames = ({
   const askLines = async () => {
     const isHere = selecting.hold();
     const places = await aboutPlaces();
-    const about = places.find(({ index }) => isRuled(index));
+    const [about, ...others] = places.filter(({ index }) => isRuled(index));
 
     if (!about || !isHere() || signal.aborted) {
+      return;
+    }
+
+    // No function is around lines of two files.
+    if (others.length > 0) {
+      report(undefined, true);
+
       return;
     }
 
