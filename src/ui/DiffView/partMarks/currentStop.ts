@@ -66,6 +66,10 @@ interface Context {
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block a row ends, without the comment below it. */
   readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** The same with the comments below it, where the columns are not level. */
+  readonly noteEndOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** Whether no row starts above an earlier one. */
+  readonly isLevel: () => boolean;
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly viewHeight: () => number;
@@ -137,6 +141,8 @@ export const currentStop = ({
   rangeIn,
   depthOf,
   bottomOf,
+  noteEndOf,
+  isLevel,
   rowHeight,
   scrollPosition,
   viewHeight,
@@ -205,6 +211,10 @@ export const currentStop = ({
 
   /** Where a row ends, with the comment below it. */
   const rowEnd = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+    if (!isLevel() && block.rows !== undefined) {
+      return block.top + noteEndOf({ block, row });
+    }
+
     const isLast = block.rows === undefined || row + 1 >= block.rows;
 
     return block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
@@ -308,6 +318,10 @@ export const currentStop = ({
     return Math.min(roomAtTop, Math.max(roomAtBottom, topOf(stop) - depth));
   };
 
+  /** Whether a change fits on a screen. Where the columns are not level, it can start above it. */
+  const fitsBelow = (stop: Stop, room: number, top: number) =>
+    topOf(stop) >= top && room <= top + viewHeight();
+
   /** Where to scroll to keep what was marked just before this change on screen. */
   const landingBelowMarked = (stop: Stop) => {
     const target = chosen();
@@ -323,7 +337,7 @@ export const currentStop = ({
     if (end) {
       const room = roomBelow(end);
       const top = landingOf(above);
-      const fits = marked.left === undefined && room <= top + viewHeight();
+      const fits = marked.left === undefined && fitsBelow(stop, room, top);
       const landing = fits ? top : landingBelowEnd(stop, room, above, marked);
 
       if (landing !== undefined) {
@@ -409,10 +423,24 @@ export const currentStop = ({
     return stop ? (landingBelowMarked(stop) ?? landingOf(stop)) : startOf(index);
   };
 
+  /** The place in the list of the first change that starts at or below a place in the review. */
+  const firstBelow = (top: number) => {
+    const all = stops.all();
+
+    if (isLevel()) {
+      return firstStop(all, (stop) => topOf(stop) < top);
+    }
+
+    const start = firstStop(all, ({ block }) => block.top + block.height < top);
+    const found = all.findIndex((stop, place) => place >= start && topOf(stop) >= top);
+
+    return found === -1 ? all.length : found;
+  };
+
   const fromScreen = (direction: number) => {
     // Near the end, the active file can start further down than the top of the screen.
     const top = Math.max(scrollPosition(), startOf(active()));
-    const below = firstStop(stops.all(), (stop) => topOf(stop) < top - 1);
+    const below = firstBelow(top - 1);
 
     return direction > 0 ? below : below - 1;
   };
@@ -456,8 +484,22 @@ export const currentStop = ({
 
   const startsOnScreen = (stop: Stop) => topOf(stop) >= scrollPosition() - 1;
 
+  /** Goes through all changes of the blocks on screen, because only blocks are sure to be in order. */
+  const shownUnlevel = () => {
+    const all = stops.all();
+    const start = scrollPosition();
+    const first = firstStop(all, ({ block }) => block.top + block.height <= start);
+    const end = firstStop(all, ({ block }) => block.top < start + viewHeight());
+
+    return all.slice(Math.max(0, first - 1), end).filter(isPartlyShown);
+  };
+
   /** The changes of which some is on screen, from the top down. */
   const shownStops = () => {
+    if (!isLevel()) {
+      return shownUnlevel();
+    }
+
     const all = stops.all();
     const first = firstStop(all, (stop) => topOf(stop) < scrollPosition() - 1);
     const end = firstStop(all, (stop) => !isBelowScreen(stop));

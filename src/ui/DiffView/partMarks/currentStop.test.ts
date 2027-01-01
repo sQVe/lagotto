@@ -54,6 +54,9 @@ const review = (...first: readonly (readonly Change[])[]) => {
 
   let chosen: Chosen | undefined;
   let isDrawing = false;
+  /** Where rows are that have only old lines, when those are higher than the new ones around them. */
+  let raised: ReadonlyMap<number, number> = new Map();
+  const drawnAt = (row: number) => raised.get(row) ?? row;
   let isLoaded = true;
 
   const spot = {
@@ -76,8 +79,10 @@ const review = (...first: readonly (readonly Change[])[]) => {
       files.findLastIndex((_, index) => startOf(index) <= node.scrollTop),
     searching: () => undefined,
     rangeIn: () => undefined,
-    depthOf: ({ row }) => row * rowHeight,
-    bottomOf: ({ row }) => (row + 1) * rowHeight,
+    depthOf: ({ row }) => drawnAt(row) * rowHeight,
+    bottomOf: ({ row }) => (drawnAt(row) + 1) * rowHeight,
+    noteEndOf: ({ row }) => (drawnAt(row) + 1) * rowHeight,
+    isLevel: () => raised.size === 0,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
@@ -146,6 +151,9 @@ const review = (...first: readonly (readonly Change[])[]) => {
 
       return now();
     },
+    raise(rows: ReadonlyMap<number, number>) {
+      raised = rows;
+    },
     load(loaded: boolean) {
       isLoaded = loaded;
     },
@@ -188,6 +196,19 @@ test('a change longer than the screen stays the current one while it fills half 
   expect(scrollTo(0, 30)).toBe('0:10');
   expect(scrollTo(0, 60)).toBe('0:10');
   expect(scrollTo(0, 61)).toBe('0:72');
+});
+
+test('a change beside a later one that is higher stays the current one', () => {
+  const { raise, scrollTo } = review([
+    [10, 39],
+    [44, 44],
+    [70, 71],
+  ]);
+
+  raise(new Map([[44, 14]]));
+
+  expect(scrollTo(0, 20)).toBe('0:10');
+  expect(scrollTo(0, 60)).toBe('0:70');
 });
 
 test('a scroll goes past the last rows of a change to one that is all on screen', () => {

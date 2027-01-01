@@ -200,7 +200,11 @@ const lineIndexOf = (element: HTMLElement, place: 0 | 1): number => {
  * The elements of a drawn page with their rows. Pierre numbers rows as `<in one column>,<in two>`,
  * counted from the start of the file as far as the page tells.
  */
-const rowsOf = (root: ShadowRoot, selector: string, layout: Layout) => {
+export const rowsOf = (
+  root: ShadowRoot,
+  selector: string,
+  layout: Layout,
+): readonly { readonly element: HTMLElement; readonly row: number }[] => {
   const place = layout === 'unified' ? 0 : 1;
   const elements = root.querySelectorAll<HTMLElement>(selector);
   const rows: { element: HTMLElement; index: number }[] = [];

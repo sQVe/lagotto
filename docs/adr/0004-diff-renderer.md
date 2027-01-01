@@ -73,6 +73,17 @@ wrong for another text size. It allows for line numbers of four digits, so one v
 not decide the layout of the whole review. Change the layout only once a resize has stopped and the
 pointer is let go, so it never flickers.
 
+Offer a third layout in which each column has only its own lines, because empty rows and lines
+pulled apart make the code harder to read as it is written. Join the old and the new lines of each
+change with a band between the columns. In a column that has none of its lines, end the band at the
+edge, because a line across the code looks like a change of its own. Start both columns level at
+each page, and leave what is empty at its end. A review of only changed code has many short pages,
+so lines that belong together stay close without scrolling the columns apart. Keep the rows of two
+columns for everything that counts rows, and measure where their lines are. Outline the current
+change along its band, because a rectangle around both sides would hold lines that are not in it.
+Pierre has no such layout, so hide its empty rows in CSS and draw the bands ourselves. Automatic
+never picks it.
+
 Wrap long lines unless the reader turns it off. Pierre wraps and keeps both versions of a line
 level. We add how far continued rows start in, in CSS, so selection still works on real text.
 Splitting lines into rows ourselves would give exact heights early, but copying would have to undo
@@ -145,7 +156,13 @@ crosses a page boundary in one column can have marks on more words than changed,
 is compared alone. One person maintains vscode-diff. If that ends, copy the few files that we use.
 Copying a large selection can require reading many pages.
 
+Connected columns rely on the attributes that Pierre gives its empty rows, so check them with each
+new version. A change that crosses a page boundary has a band on each page.
+
 ## Alternatives considered
+
+Scrolling connected columns at different speeds keeps them level through a whole file, but every
+part that places, measures or scrolls pages assumes one position for both.
 
 Pierre’s CodeView recycles rows, but native text selection lost its starting point when the anchor
 row left the viewport. Its line selection cannot represent two partial lines.

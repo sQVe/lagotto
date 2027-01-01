@@ -2,7 +2,7 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 
 import { boundary, linesOf } from '../../selection/codeRange.ts';
 import type { ChangedPart, ChangedWords } from './changedWords.ts';
-import { hasChangedWords, isWhole } from './hasChangedWords.ts';
+import { hasChangedWords, isAllChanged, isWhole } from './hasChangedWords.ts';
 import type { Answer, Question } from './wordWorker.ts';
 
 type Compared = Pick<FileDiffMetadata, 'additionLines' | 'deletionLines' | 'hunks' | 'type'>;
@@ -68,6 +68,15 @@ const markTabs = (row: HTMLElement, { start, end }: ChangedPart, widthOf: Indent
     row.dataset.changedTabs = '';
     row.style.setProperty('--tabs-start', String(widthOf(indent.slice(0, start))));
     row.style.setProperty('--tabs-end', String(widthOf(indent.slice(0, end))));
+  }
+};
+
+/** Notes which lines have no word that stayed the same. */
+const noteAllChanged = (rows: readonly HTMLElement[], parts: readonly ChangedPart[]) => {
+  for (const [line, own] of Map.groupBy(parts, (part) => part.line)) {
+    const row = rows[line];
+
+    row?.toggleAttribute('data-all-changed', isAllChanged(row.textContent, own));
   }
 };
 
@@ -137,9 +146,14 @@ export const wordMarks = (widthOf: IndentWidth): WordMarks => {
 
     const highlight = sharedHighlight();
 
+    const [left, right] = [linesOf(root, 'left'), linesOf(root, 'right')];
+
+    noteAllChanged(left, words.left);
+    noteAllChanged(right, words.right);
+
     const ranges = [
-      ...rangesIn(linesOf(root, 'left'), words.left, widthOf),
-      ...rangesIn(linesOf(root, 'right'), words.right, widthOf),
+      ...rangesIn(left, words.left, widthOf),
+      ...rangesIn(right, words.right, widthOf),
     ];
 
     ranges.forEach((range) => highlight.add(range));

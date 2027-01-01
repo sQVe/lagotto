@@ -5,7 +5,7 @@ import type { Layout } from './place.ts';
 
 /** How the reader wants the code to look. */
 export interface Choice extends CodeStyle {
-  readonly layout: Layout | 'automatic';
+  readonly layout: Layout | 'automatic' | 'connected';
   readonly wrap: boolean;
 }
 
@@ -25,6 +25,12 @@ export interface CodeLook {
 const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
+const isSameDrawing = (a: Drawing, b: Drawing) => {
+  const isSameText = a.columns === b.columns && isSameStyle(a, b);
+
+  return isSameText && isSame(a, b) && a.connected === b.connected;
+};
+
 /** Takes how many characters fit in each of two columns. */
 export const codeLook = (
   initial: Choice,
@@ -37,10 +43,13 @@ export const codeLook = (
     const style = { font, textSize, tabWidth };
     const { fits, room } = capacity(style);
     const fitting = fits ? 'split' : 'unified';
-    const drawn = layout === 'automatic' ? fitting : layout;
-    const columns = wrap && drawn === 'split' ? room : Infinity;
+    const connected = layout === 'connected';
+    const picked = connected ? 'split' : layout;
+    const drawn = picked === 'automatic' ? fitting : picked;
+    // Connected lines are not level, so a taller one beside another moves nothing.
+    const columns = wrap && drawn === 'split' && !connected ? room : Infinity;
 
-    return { layout: drawn, columns, wrap, ...style };
+    return { layout: drawn, connected, columns, wrap, ...style };
   };
 
   let drawing = wanted();
@@ -62,7 +71,7 @@ export const codeLook = (
     next(): Drawing | undefined {
       const next = wanted();
 
-      return isSame(next, drawing) && next.columns === drawing.columns ? undefined : next;
+      return isSameDrawing(next, drawing) ? undefined : next;
     },
     use(next): void {
       drawing = next;

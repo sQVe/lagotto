@@ -110,7 +110,10 @@ test.for([
   ['{"version":4,"commentKey":"enter"}', { state: 'saved', saved: { commentKey: 'enter' } }],
   ['{"version":4,"letters":false}', { state: 'damaged' }],
   ['{"version":5,"letters":false}', { state: 'saved', saved: { letters: false } }],
-  ['{"version":6}', { state: 'newer' }],
+  ['{"version":5,"layout":"split"}', { state: 'saved', saved: { layout: 'split' } }],
+  ['{"version":5,"layout":"connected"}', { state: 'damaged' }],
+  ['{"version":6,"layout":"connected"}', { state: 'saved', saved: { layout: 'connected' } }],
+  ['{"version":7}', { state: 'newer' }],
 ] as const)('reads the settings in %s', ([text, parsed]) => {
   expect(parseSettings(text)).toEqual(parsed);
 });
@@ -118,6 +121,7 @@ test.for([
 test.for([
   [4, {}],
   [5, { letters: false }],
+  [6, { letters: false, layout: 'connected' }],
 ] as const)('keeps every setting of a file of version %s', ([version, added]) => {
   const text = readFileSync(`src/core/choices/fixtures/settingsVersion${version}.json`, 'utf8');
   const shared = { wrap: false, oneFile: true, editor: 'zed {file}:{line}', commentKey: 'enter' };

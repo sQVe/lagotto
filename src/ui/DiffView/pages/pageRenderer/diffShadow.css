@@ -256,3 +256,145 @@
   background: var(--color-selection);
   color: var(--color-selection-text);
 }
+
+/* Two columns that each have only their own lines, with room for the bands between them. */
+:host([data-connected]) {
+  position: relative;
+}
+
+:host([data-connected]) [data-diff-type='split'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--space-8);
+  align-items: start;
+
+  & [data-content-buffer],
+  & [data-gutter-buffer='buffer'] {
+    display: none;
+  }
+
+  /* Pierre makes room for a comment beside the other version too. */
+  & [data-line-annotation] {
+    min-height: 0;
+  }
+
+  & [data-gutter] {
+    grid-column: 1;
+    border-inline: 0;
+  }
+
+  & [data-content] {
+    grid-column: 2;
+    border-inline: 0;
+  }
+}
+
+/* Colors the line numbers too, so that a band goes on into its lines. */
+:host([data-connected]) [data-diff-type='split'] [data-column-number]:not([data-viewed]) {
+  &[data-line-type='change-addition'] {
+    --diffs-computed-diff-line-bg: var(--color-code-added);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --diffs-computed-diff-line-bg: var(--color-code-removed);
+  }
+}
+
+/* The bar would part a band from its lines, so it shows only where a click is for the change. */
+:host([data-connected])
+  [data-diff-type='split']
+  [data-column-number][data-line-type^='change-']:not(
+    [data-viewed],
+    [data-change-lit],
+    [data-selected]
+  )::before {
+  background: var(--diffs-line-bg, var(--diffs-computed-diff-line-bg));
+}
+
+/* Marks on all of a line say no more than its color does. */
+:host([data-connected]) [data-diff-type='split'] [data-line][data-all-changed] {
+  --changed-word: transparent;
+}
+
+/* Pierre puts both columns in one grid here, which keeps their lines level. */
+:host([data-connected]) [data-diff-type='split'][data-overflow='wrap'] > [data-code] {
+  display: grid;
+  overflow: clip;
+}
+
+/* Above the line numbers, which stay in place while long lines pan. */
+.bands {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+
+  --band-old: var(--color-code-removed);
+  --band-new: var(--color-code-added);
+
+  & [id$='-lit'],
+  & [data-lit] {
+    --band-old: var(--color-code-removed-current);
+    --band-new: var(--color-code-added-current);
+  }
+}
+
+.bandStart {
+  stop-color: var(--band-old);
+}
+
+.bandEnd {
+  stop-color: var(--band-new);
+}
+
+.band {
+  fill: url('#edited');
+
+  &[data-lit] {
+    fill: url('#edited-lit');
+  }
+
+  &[data-kind='added'] {
+    fill: var(--band-new);
+  }
+
+  &[data-kind='removed'] {
+    fill: var(--band-old);
+  }
+}
+
+/* Viewed lines have no fill that a band could join, so only its edges say why lines are not level. */
+.band[data-kind][data-viewed] {
+  fill: none;
+
+  &[data-lit]:not([data-selected]) {
+    fill: var(--color-surface-inset);
+  }
+}
+
+.band[data-kind][data-selected] {
+  fill: var(--color-selection-line);
+}
+
+.bandEdges {
+  fill: none;
+  stroke: var(--color-surface-inset);
+  stroke-width: 2px;
+
+  &[data-lit],
+  &[data-selected] {
+    stroke: none;
+  }
+}
+
+.bandOutline {
+  fill: none;
+  stroke: var(--color-control-edge);
+}
+
+/* The colored lines have square ends, so cover what is outside the round corners. */
+.bandCorner {
+  fill: var(--color-code);
+}

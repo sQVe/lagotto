@@ -37,7 +37,7 @@ const bottomIn = (
   const { bottomOf } = stopDepths({
     mounted: new Map([[0, { block, element } as unknown as Mounted]]),
     stops: { ofBlock: () => [] },
-    drawing: () => ({ layout: 'unified', wrap: true }),
+    drawing: () => ({ layout: 'unified', connected: false, wrap: true }),
     rowHeight: () => rowHeight,
     isDrawing: () => isDrawing,
   });

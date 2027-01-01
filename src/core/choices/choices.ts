@@ -25,7 +25,9 @@ export const TabWidth = Schema.Literals([tabs.narrow, tabs.odd, tabs.usual, tabs
 
 export const textSizes = { min: 10, max: 24 };
 
-export const Layout = Schema.Literals(['automatic', 'split', 'unified']);
+const levelLayouts = ['automatic', 'split', 'unified'] as const;
+
+export const Layout = Schema.Literals([...levelLayouts, 'connected']);
 
 /** The key that saves a comment. The other one starts a new line in it. */
 export const CommentKey = Schema.Literals(['enter', 'shiftEnter']);
@@ -247,7 +249,12 @@ const settingVersions = {
   editor: 3,
   commentKey: 4,
   letters: 5,
+  connected: 6,
 } as const;
+
+/** The layouts that could be saved before the one that connects both sides. */
+const sinceConnected = { layout: Schema.optionalKey(Schema.Literals(levelLayouts)) };
+const levelSettings = SavedSettings.mapFields(Struct.assign(sinceConnected));
 
 const sinceLetters = ['letters'] as const;
 const sinceCommentKey = [...sinceLetters, 'commentKey'] as const;
@@ -260,20 +267,21 @@ export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
   Struct.pick(changes, settingNames);
 
 export const { parse: parseSettings, format: formatSettings } = savedFormat(
-  settingVersions.letters,
+  settingVersions.connected,
   new Map<number, Schema.Decoder<SavedSettings>>([
-    [settingVersions.letters, SavedSettings],
-    [settingVersions.commentKey, SavedSettings.mapFields(Struct.omit(sinceLetters))],
-    [settingVersions.editor, SavedSettings.mapFields(Struct.omit(sinceCommentKey))],
-    [settingVersions.oneFile, SavedSettings.mapFields(Struct.omit(sinceEditor))],
-    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(sinceOneFile))],
+    [settingVersions.connected, SavedSettings],
+    [settingVersions.letters, levelSettings],
+    [settingVersions.commentKey, levelSettings.mapFields(Struct.omit(sinceLetters))],
+    [settingVersions.editor, levelSettings.mapFields(Struct.omit(sinceCommentKey))],
+    [settingVersions.oneFile, levelSettings.mapFields(Struct.omit(sinceEditor))],
+    [settingVersions.beforeOneFile, levelSettings.mapFields(Struct.omit(sinceOneFile))],
   ]),
   2,
 );
 
 /** Settings that were saved with the choices, until they are moved. */
 const oldSettings = {
-  ...Struct.omit(SavedSettings.fields, ['rendered', ...sinceOneFile]),
+  ...Struct.omit(levelSettings.fields, ['rendered', ...sinceOneFile]),
   markdown: Schema.optionalKey(Schema.Literals(['rendered', 'source'])),
 };
 

@@ -7,17 +7,21 @@ import { holdsChange, markLines, rowFrom, showViewedLines } from '../layout/stop
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn } from '../mounted.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
+import type { Drawing } from '../pages/pageRenderer/pageRenderer.ts';
+import { changeBands, hasBands } from './changeBands.ts';
 import { changeFrame } from './changeFrame.ts';
 import type { PartMarks } from './partMarks.ts';
 import type { StopDepths } from './stopDepths.ts';
 
 interface Context {
+  readonly signal: AbortSignal;
   readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
   readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'viewed'>;
   readonly stops: Pick<StopList, 'after'>;
   readonly depths: Pick<StopDepths, 'bottomOf' | 'depthOf' | 'isUnwrapped'>;
   readonly layout: () => Layout;
+  readonly drawing: () => Pick<Drawing, 'connected'>;
   readonly isFileViewed: (index: number) => boolean;
   /** Whether pages are being drawn, when each measurement would lay them out again. */
   readonly isDrawing: () => boolean;
@@ -35,16 +39,28 @@ export interface ChangeMarks {
 }
 
 export const changeMarks = ({
+  signal,
   canvas,
   mounted,
   marks,
   stops,
   depths,
   layout,
+  drawing,
   isFileViewed,
   isDrawing,
 }: Context): ChangeMarks => {
   const frame = changeFrame({ canvas, mounted, marks, stops, depths });
+
+  const bands = changeBands(signal, (root) => {
+    const page = root.host.closest<HTMLElement>('[data-page]')?.dataset.page;
+    const item = mounted.get(Number(page));
+
+    if (item) {
+      item.stopDepths = undefined;
+    }
+  });
+
   let viewedVersion = 1;
   const unmeasured = new Set<Mounted>();
 
@@ -62,8 +78,13 @@ export const changeMarks = ({
 
   const markPage = (item: Mounted, drawn: ShadowRoot, from: number, to: number) => {
     const { commented = [] } = item.block.file;
+    const isMarked = item.markedFrom === from && item.markedTo === to;
 
-    if (item.markedFrom !== from || item.markedTo !== to) {
+    if (drawing().connected && !(isMarked && item.viewedMark === viewedVersion)) {
+      bands.expect(drawn);
+    }
+
+    if (!isMarked) {
       markLines(drawn, layout(), { from, to, commented });
       item.markedFrom = from;
       item.markedTo = to;
@@ -95,6 +116,27 @@ export const changeMarks = ({
     }
   };
 
+  /** Puts what shows the current change around it: the bands in two connected columns, or the frame. */
+  const placeFrame = (current: Stop | undefined) => {
+    bands.draw();
+
+    const pages = Array.from(mounted.values()).filter(
+      ({ block }) => block.index === current?.block.index && block.rows !== undefined,
+    );
+
+    const isBanded =
+      drawing().connected &&
+      pages.some(({ block }) => {
+        const drawn = drawnIn(mounted, block.page);
+
+        return drawn !== undefined && hasBands(drawn);
+      });
+
+    const framed = isBanded ? undefined : current;
+
+    frame.place(framed);
+  };
+
   return {
     show(items, current): void {
       const next = current && stops.after(current);
@@ -107,10 +149,10 @@ export const changeMarks = ({
       }
 
       if (!isDrawing()) {
-        frame.place(current);
+        placeFrame(current);
       }
     },
-    placeFrame: frame.place,
+    placeFrame,
     renew(): void {
       viewedVersion++;
 

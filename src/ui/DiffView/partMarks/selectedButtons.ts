@@ -10,6 +10,7 @@ import type { Selected } from '../selection/selection.ts';
 import { commentButton, markButton, pickIn, showMark } from './partMarks.ts';
 import type { PartMarks, PickedLines } from './partMarks.ts';
 import { selectionIndex } from './selectionMenu.ts';
+import type { StopDepths } from './stopDepths.ts';
 
 type Place = Pick<PickedLines, 'first'>;
 
@@ -27,7 +28,7 @@ interface Context {
   readonly aboutHere: () => Promise<Place | undefined>;
   /** Remembers the name that was clicked or selected, and says whether there is one. */
   readonly noteName: () => boolean;
-  readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  readonly lineDepthOf: StopDepths['lineDepthOf'];
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
   readonly physicalScrollTop: () => number;
@@ -73,7 +74,7 @@ export const selectedButtons = ({
   stops,
   aboutHere,
   noteName,
-  depthOf,
+  lineDepthOf,
   rowHeight,
   scrollPosition,
   physicalScrollTop,
@@ -163,6 +164,12 @@ export const selectedButtons = ({
     return stop ?? firstLine;
   };
 
+  const selectedSide = () => {
+    const [picked] = selected();
+
+    return picked?.kind === 'code' ? picked.side : undefined;
+  };
+
   const place = () => {
     const first = placeNow();
 
@@ -173,7 +180,7 @@ export const selectedButtons = ({
     const item = mounted.get(blockKey(first.block));
     // The text of a document wraps, and its lines are as high as their style says.
     const line = item?.block.row && firstLineIn(item.element);
-    const depth = line?.top ?? depthOf(first);
+    const depth = line?.top ?? lineDepthOf(first, selectedSide());
     const height = line?.height ?? rowHeight();
     const middle = item?.top === undefined ? undefined : item.top + depth + height / 2;
     const isAbove = first.block.top < scrollPosition();

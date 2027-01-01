@@ -802,6 +802,7 @@ public = [
 imports = [
   "core/review",
   "ui/DiffView/gaps",
+  "ui/DiffView/layout/connectedRows",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/stopList",
@@ -825,6 +826,10 @@ imports = ["kit/style/codeStyle", "ui/DiffView/layout/place", "ui/DiffView/pages
 [modules."ui/DiffView/layout/columnRuler"]
 path = "src/ui/DiffView/layout/columnRuler.ts"
 imports = ["kit/style/codeStyle"]
+
+[modules."ui/DiffView/layout/connectedRows"]
+path = "src/ui/DiffView/layout/connectedRows.ts"
+imports = ["ui/DiffView/layout/place", "ui/DiffView/layout/stops"]
 
 [modules."ui/DiffView/layout/laidOut"]
 path = "src/ui/DiffView/layout/laidOut.ts"
@@ -1071,6 +1076,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/arranging/quietDiff",
   "ui/DiffView/gaps",
+  "ui/DiffView/layout/connectedRows",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",

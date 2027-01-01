@@ -385,7 +385,7 @@ export const viewport = (
     current: reading.here,
     aboutHere: subjects.aboutHere,
     noteName: names.note,
-    depthOf: depths.depthOf,
+    lineDepthOf: depths.lineDepthOf,
     presses: () => presses,
     comment: report.pressedComment,
   });
@@ -599,7 +599,8 @@ export const viewport = (
     },
   };
 
-  const pointed = pointedChange({ mounted, stops: stops.all, depthOf: depths.depthOf });
+  const pointed = pointedChange({ ...review, stops: stops.all, depthOf: depths.depthOf });
+
   const observer = new ResizeObserver(sizes.follow);
 
   node.addEventListener('scroll', actions.followScroll, { signal, passive: true });

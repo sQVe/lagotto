@@ -1,13 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Block } from '../layout/reviewLayout.ts';
 import type { Stop } from '../layout/stops.ts';
+import type { Mounted } from '../mounted.ts';
 import type { Row } from '../prose/markdown.ts';
 import { goOn } from './goOn.ts';
 
 const text = '@@ -1,4 +1,6 @@\n one\n+two\n three\n+four\n five\n six\n';
 
 const rowHeight = 20;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** Goes on from a line of the new version, where the changes are on its second and fourth row. */
 const goOnFrom = (line: number, holdsCurrent = true, findsChange = false, rows = [1, 3]) => {
@@ -28,7 +33,7 @@ const goOnFrom = (line: number, holdsCurrent = true, findsChange = false, rows =
     blocks: () => [],
     spot: { checkHeld: () => held, returned: undefined },
     stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
-    depths: { depthOf: ({ row }) => row * rowHeight },
+    depths: { depthOf: ({ row }) => row * rowHeight, isLevel: () => true },
     scrollPosition: () => 0,
     move: { pickAgain, toChange },
   })();
@@ -87,10 +92,55 @@ test.for([
     blocks: () => blocks,
     spot: { checkHeld: () => undefined, returned: rows[at] },
     stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
-    depths: { depthOf: () => 0 },
+    depths: { depthOf: () => 0, isLevel: () => true },
     scrollPosition: () => 0,
     move: { pickAgain: vi.fn<() => void>(), toChange },
   })();
 
   expect(toChange.mock.lastCall).toEqual([3, change, false]);
+});
+
+test.for([
+  ['a changed line', 1, 0],
+  ['the first line of a later change', 3, 1],
+  ['an unchanged line between two changes', 2, 1],
+] as const)('goes on by the row of %s when a later change is higher', ([, line, change]) => {
+  class FakeRoot {
+    readonly lines = Array.from({ length: 6 }, (_, row) => ({
+      dataset: { lineIndex: `${row},${row}` },
+      getRootNode: () => this,
+      getBoundingClientRect: () => ({ top: row * rowHeight }),
+    }));
+
+    querySelectorAll() {
+      return this.lines;
+    }
+  }
+
+  vi.stubGlobal('ShadowRoot', FakeRoot);
+
+  const block = { index: 3, page: 0, top: 0, rows: 6 } as Block;
+  const stops = [1, 3].map((row): Stop => ({ block, row, line: row + 1 }));
+  const toChange = vi.fn<(index: number, change: number, isShown: boolean) => void>();
+  const element = { querySelector: () => ({ shadowRoot: new FakeRoot() }) };
+  const place = { page: 0, side: 'right' as const, line };
+  const held = { place, offset: 0, top: line * rowHeight, index: 3, scroll: 0 };
+
+  goOn({
+    initial: { holdsCurrent: true },
+    // SAFETY: Only the top is read.
+    node: { getBoundingClientRect: () => ({ top: 0 }) as DOMRect },
+    // SAFETY: Only the drawn page is read from it.
+    mounted: new Map([[0, { block, element } as unknown as Mounted]]),
+    cache: { peek: () => text },
+    blocks: () => [block],
+    spot: { checkHeld: () => held, returned: undefined },
+    stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
+    // The second change only removes lines, which are at the top of the other column.
+    depths: { depthOf: ({ row }) => (row === 3 ? 0 : row * rowHeight), isLevel: () => false },
+    scrollPosition: () => 0,
+    move: { pickAgain: () => undefined, toChange },
+  })();
+
+  expect(toChange.mock.lastCall?.[1]).toBe(change);
 });

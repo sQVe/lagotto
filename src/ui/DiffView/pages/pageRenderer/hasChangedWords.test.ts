@@ -1,7 +1,7 @@
 import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
-import { hasChangedWords } from './hasChangedWords.ts';
+import { hasChangedWords, isAllChanged } from './hasChangedWords.ts';
 
 const header = 'diff --git a/file.ts b/file.ts\n';
 
@@ -22,4 +22,32 @@ test.each([
   const [diff] = parsePatchFiles(header + patch).flatMap(({ files }) => files);
 
   expect(diff && hasChangedWords(diff)).toBe(marked);
+});
+
+test.for([
+  ['a new line', 'const stop = 1;', [[0, 15]], true],
+  ['a new line whose last sign is also on another line', '  const stop = 1;', [[0, 16]], true],
+  ['a line with one other word', 'const limit = 256;', [[14, 17]], false],
+  [
+    'a line with words left between its changes',
+    'min(count, limit)',
+    [
+      [0, 4],
+      [9, 17],
+    ],
+    false,
+  ],
+  [
+    'a line with only signs left between its changes',
+    'one(two)',
+    [
+      [0, 3],
+      [4, 7],
+    ],
+    true,
+  ],
+] as const)('%s counts as changed as a whole, or not', ([, text, parts, isAll]) => {
+  const own = parts.map(([start, end]) => ({ start, end }));
+
+  expect(isAllChanged(text, own)).toBe(isAll);
 });

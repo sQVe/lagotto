@@ -15,6 +15,7 @@ export const DrawnLayout = Schema.Literals(['split', 'unified']);
 export const layouts: readonly (readonly [typeof Layout.Type, string])[] = [
   ['automatic', 'Automatic'],
   ['split', 'Side by side'],
+  ['connected', 'Connected'],
   ['unified', 'Unified'],
 ];
 
