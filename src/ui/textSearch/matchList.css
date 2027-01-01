@@ -6,7 +6,19 @@
 .matchFile,
 .matchLine {
   position: relative;
+  width: calc(100% - 2 * var(--space-2));
   height: 24px;
+  margin-inline: var(--space-2);
+  border-radius: var(--radius-control);
+
+  /* High contrast mode drops the fill, and draws a transparent outline in a color of its own. */
+  &:focus-visible {
+    outline-color: transparent;
+  }
+
+  :root:not([data-pointing]) &:focus-visible:not([aria-current]) {
+    background-color: var(--color-control-hover);
+  }
 
   &[aria-current] {
     background-color: var(--color-control-selected);
@@ -21,10 +33,15 @@
     width: 3px;
     background: var(--color-control-selected-mark);
   }
+
+  /* An opened row has its fill already, so its mark says that the keyboard is there. */
+  :root:not([data-pointing]) &[aria-current]:focus-visible::after {
+    width: 6px;
+  }
 }
 
 .matchFile {
-  padding: 0 var(--space-5) 0 var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-2);
 
   > svg {
     flex-shrink: 0;
@@ -67,7 +84,7 @@
 }
 
 .matchLine {
-  padding: 0 var(--space-4) 0 0;
+  padding: 0 var(--space-2) 0 0;
   gap: var(--space-4);
   font-family: var(--font-mono);
   font-size: var(--text-small);
@@ -86,7 +103,7 @@
 
 .matchNumber {
   flex-shrink: 0;
-  min-width: 42px;
+  min-width: 38px;
   color: var(--color-text-quiet);
   text-align: right;
   font-variant-numeric: tabular-nums;
