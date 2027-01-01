@@ -139,7 +139,11 @@ marks the wrong words when lines were added or moved. VS Code compares all lines
 text and joins marks with almost no text between them. We patch one number in the package, so the
 marks are the same as in codediff.nvim, which the owner finds easiest to read. Git still decides
 which lines changed, so draw marks only on those. A large change takes longer to compare than one
-frame, so do it in a worker, ahead of the scroll. The lines show at once and the marks follow.
+frame, so do it in a worker, ahead of the scroll. The lines show at once and the marks follow. Leave
+a line without marks when none of its words stayed the same, because its color already says that it
+is new or gone, and marks of uneven width in every line draw the eye from the edited words. In a
+line without words, its signs count instead, and in a blank line its spaces, so small edits keep
+their mark.
 
 For Markdown, compare parsed blocks from both revisions with markdown-it and use diff for inline
 word changes. Build DOM nodes from a small set of formatting tokens. Keep HTML inert, represent

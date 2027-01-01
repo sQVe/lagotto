@@ -311,11 +311,6 @@
   background: var(--diffs-line-bg, var(--diffs-computed-diff-line-bg));
 }
 
-/* Marks on all of a line say no more than its color does. */
-:host([data-connected]) [data-diff-type='split'] [data-line][data-all-changed] {
-  --changed-word: transparent;
-}
-
 /* Pierre puts both columns in one grid here, which keeps their lines level. */
 :host([data-connected]) [data-diff-type='split'][data-overflow='wrap'] > [data-code] {
   display: grid;
