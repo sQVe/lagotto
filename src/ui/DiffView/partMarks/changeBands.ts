@@ -296,7 +296,7 @@ const lightBands = (root: ShadowRoot) => {
   const { left, right } = connectedRows(root, '[data-column-number]');
   const lines = [...left, ...right];
 
-  for (const band of root.querySelectorAll<SVGElement>('.band, .bandPlace')) {
+  for (const band of root.querySelectorAll<SVGElement>('.band, .bandEdges, .bandPlace')) {
     const [from, to] = [Number(band.dataset.from), Number(band.dataset.to)];
     const own = lines.filter(({ row }) => row >= from && row <= to);
 

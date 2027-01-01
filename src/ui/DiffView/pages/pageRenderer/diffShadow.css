@@ -402,6 +402,11 @@
   fill: none;
   stroke: var(--color-surface-inset);
   stroke-width: 2px;
+
+  &[data-lit],
+  &[data-selected] {
+    stroke: none;
+  }
 }
 
 .bandOutline {
