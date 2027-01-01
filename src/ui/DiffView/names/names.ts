@@ -1,4 +1,5 @@
 import { hasRules } from '../../../core/codeLinks/languages.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { onMac } from '../../../kit/keyboard/platform.ts';
 import { isOnSelection } from '../../../kit/overlays/contextMenu.ts';
 import type { Side } from '../layout/place.ts';
@@ -7,18 +8,20 @@ import type { MatchMarks, Search } from '../matchMarks.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import { selectionIndex, selectionOf } from '../partMarks/selectionMenu.ts';
 import { boundary, linesOf, pageOf } from '../selection/codeRange.ts';
-import type { Within } from '../selection/selection.ts';
+import type { Selected, Within } from '../selection/selection.ts';
 import { nameAt, nameIn, nameOf, numbersOf } from './nameAt.ts';
 import type { DrawnName } from './nameAt.ts';
 import { placeMark } from './placeMark.ts';
 import type { NamePlace } from './placeMark.ts';
 
-/** A character of a name, in the version that the reader sees it in. */
+/** A character of a name, in the version that the reader sees it in, or the first of some lines. */
 export interface NameSpot {
   readonly index: number;
   readonly side: Side;
   readonly line: number;
   readonly character: number;
+  /** The last of the lines, to ask about the function around them. */
+  readonly last?: number;
 }
 
 interface Context {
@@ -28,11 +31,17 @@ interface Context {
   readonly blocks: () => readonly Block[];
   readonly selecting: {
     readonly within: () => Within | undefined;
+    readonly selected: () => readonly Selected[];
+    readonly hold: () => () => boolean;
     /** Selects some characters of a line, unless that would drop lines that were picked one by one. */
     readonly selectIn: (row: HTMLElement, start: number, end: number) => void;
   };
   readonly mounted: MountedBlocks;
   readonly matches: MatchMarks;
+  /** What is selected in each file. */
+  readonly aboutPlaces: () => Promise<
+    readonly { readonly index: number; readonly covered: { readonly lines: Lines } }[]
+  >;
   readonly report: (spot: NameSpot | undefined, wentOn: boolean) => void;
 }
 
@@ -83,10 +92,12 @@ export const diffNames = ({
   selecting,
   mounted,
   matches,
+  aboutPlaces,
   report,
 }: Context): Names => {
   const placed = placeMark();
-  let noted: NameSpot | undefined;
+  /** The name to ask about, or the selected lines. */
+  let noted: NameSpot | 'lines' | undefined;
   let notedFrom: string | undefined;
   /** Whether the reader went on to something that is no name. */
   let hasGoneOn = false;
@@ -144,6 +155,42 @@ export const diffNames = ({
     const name = row && nameIn(row.textContent, from.offset - reach, to + reach);
 
     return row && name ? { row, start: name[0], end: name[1] } : undefined;
+  };
+
+  /** Tells selected lines from others, when they are in a file with rules. */
+  const linesKey = () => {
+    const parts = selecting.within() ? [] : selecting.selected();
+    const coded = parts.filter((part) => part.kind === 'code');
+    const page = coded[0]?.first.page;
+    const block = blocks().find((one) => one.page === page);
+
+    const keys = coded.map(({ side, first, last }) =>
+      [side, first.page, first.line, last.page, last.line].join(' '),
+    );
+
+    const path = files[block?.index ?? -1]?.path ?? '';
+
+    return hasRules(path) ? keys.join(',') : undefined;
+  };
+
+  const askLines = async () => {
+    const isHere = selecting.hold();
+    const [about] = await aboutPlaces();
+
+    if (!about || !isHere() || signal.aborted) {
+      return;
+    }
+
+    const { index, covered } = about;
+    const isNew = covered.lines.new.length > 0;
+    const ranges = isNew ? covered.lines.new : covered.lines.old;
+    const side = isNew ? 'right' : 'left';
+    const line = ranges[0]?.[0];
+    const last = ranges.at(-1)?.[1];
+
+    if (line !== undefined && last !== undefined) {
+      report({ index, side, line, character: 0, last }, false);
+    }
   };
 
   const unlink = () => {
@@ -227,8 +274,8 @@ export const diffNames = ({
     const spot = spotOf(name ?? selectedName());
     const menu = selectionOf(Number(node.dataset.menuIndex));
 
-    noted = spot;
-    node.dataset.menuIndex = String(selectionIndex({ ...menu, named: spot !== undefined }));
+    noted = spot ?? (linesKey() === undefined ? undefined : 'lines');
+    node.dataset.menuIndex = String(selectionIndex({ ...menu, named: noted !== undefined }));
   };
 
   const selectForMenu = (event: MouseEvent) => {
@@ -327,13 +374,14 @@ export const diffNames = ({
     mark,
     note: () => {
       const within = selecting.within();
-      const from = within && keyOf(within);
-      const spot = spotOf(selectedName());
+      const lines = linesKey();
+      const from = within ? keyOf(within) : lines;
+      const spot = lines === undefined ? spotOf(selectedName()) : 'lines';
 
       // Going to a place drops the selection, and the diff also asks again about the same one.
       if (from !== undefined && from !== notedFrom) {
         noted = spot;
-        hasGoneOn = !spot;
+        hasGoneOn = spot === undefined;
       }
 
       notedFrom = from;
@@ -350,7 +398,16 @@ export const diffNames = ({
       hasGoneOn = true;
     },
     ask: () => {
-      report(noted ?? spotOf(matchedName()), hasGoneOn);
+      if (noted !== 'lines') {
+        report(noted ?? spotOf(matchedName()), hasGoneOn);
+      } else if (linesKey() === undefined) {
+        // The reader let go of the lines.
+        report(undefined, true);
+      } else {
+        askLines().catch(() => {
+          report(undefined, true);
+        });
+      }
     },
   };
 };

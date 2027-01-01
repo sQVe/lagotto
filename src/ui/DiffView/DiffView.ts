@@ -67,12 +67,14 @@ export const NamePlace = Schema.Struct({
   end: Schema.Int,
 });
 
-/** A character of a name that the reader asks about. */
+/** A character of a name that the reader asks about, or the first of some lines. */
 export const NameSpot = Schema.Struct({
   index: Schema.Int,
   side: Spot.fields.side,
   line: Schema.Int,
   character: Schema.Int,
+  /** The last of the selected lines, to ask about the function around them. */
+  last: Schema.optionalKey(Schema.Int),
 });
 
 const lineCounts = { additions: Schema.Int, deletions: Schema.Int };

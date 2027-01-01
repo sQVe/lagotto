@@ -419,6 +419,14 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 11. Look up a name on a removed line. Expect places from before the change.
 12. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
     here”.
+13. Add a function that only another new function uses, and call that one from a function on main.
+    Press D on the first. Expect “Called by, step by step” below the uses, with the second function
+    marked “New” and the last one “Already on main”. Visit each row with J, K and Enter, and expect
+    the diff at the line with the call. Press D on a new function that only a test uses, and on one
+    that nothing uses. Expect “Only tests use this.” and “Nothing uses this yet.” first.
+14. Select lines inside a function by their numbers and press D. Expect “The function around lines”
+    with their numbers, and the definition and uses of that function. Select lines of two functions
+    and expect that Lagotto finds no function around them.
 
 ## Go through a list
 

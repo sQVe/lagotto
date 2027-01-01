@@ -15,6 +15,7 @@ import {
 import type { Reading, Visit } from './reading.ts';
 import { declare, functionScopeOf, openScope } from './scopes.ts';
 import type { Meaning, Scope } from './scopes.ts';
+import { notePattern } from './taken.ts';
 
 const groups = new Set(['object_pattern', 'array_pattern', 'rest_pattern']);
 const defaults = new Set(['assignment_pattern', 'object_assignment_pattern']);
@@ -39,6 +40,7 @@ const declarePattern = (reading: Reading, node: Node, scope: Scope, target: Scop
       declarePattern(reading, child, scope, target);
     }
   } else if (defaults.has(node.type) && first && second) {
+    notePattern(first, second, reading);
     declarePattern(reading, first, scope, target);
     reading.visit(second, scope, reading);
   } else if (node.type === 'pair_pattern' && first && second) {
@@ -55,6 +57,8 @@ export const visitParameter: Visit = (node, scope, reading) => {
   const label = node.childForFieldName('name');
   // In a constructor it becomes a property too.
   const isProperty = node.children.some((child) => propertyMarks.has(child?.type ?? ''));
+
+  notePattern(pattern, node.childForFieldName('value'), reading);
 
   for (const child of childrenOf(node)) {
     if (isSame(child, pattern)) {
@@ -152,6 +156,8 @@ export const visitVariables: Visit = (node, scope, reading) => {
   for (const variable of childrenOf(node)) {
     const name = variable.childForFieldName('name');
     const from = requiredBy(variable.childForFieldName('value'));
+
+    notePattern(name, variable.childForFieldName('value'), reading);
 
     for (const child of childrenOf(variable)) {
       if (isSame(child, name) && child.type === 'identifier' && from !== undefined) {

@@ -16,6 +16,8 @@ export interface PlaceRow {
   readonly path: string;
   readonly line: number;
   readonly excerpt: (typeof NamedPlace.Type)['excerpt'];
+  /** The function that the line is in and what to say about it, to show in place of the code. */
+  readonly caller?: { readonly name: string; readonly note: string };
 }
 
 interface Places {
@@ -35,7 +37,7 @@ const leadSize = 28;
 
 const drawRow = (
   h: H,
-  { row, path, line, excerpt }: PlaceRow,
+  { row, path, line, excerpt, caller }: PlaceRow,
   { at, first = 0, clicked }: Places,
 ) => {
   const [lead, found, after] = excerpt;
@@ -44,25 +46,32 @@ const drawRow = (
   const marked = row === at ? 'true' : undefined;
   const tabIndex = row === (at ?? first) ? '0' : '-1';
   const mark = found === '' ? null : h.mark.class('matchFound').children(found);
+  const says = caller ? `${caller.name}, ${caller.note}` : `${before}${found}${after}`;
 
-  return plainButton(h, 'row')
-    .class('matchLine')
-    .on('click', clicked(row))
-    .attr('data-row', String(row))
-    .attr('aria-current', marked)
-    .attr('aria-label', `${name}, line ${line}: ${before}${found}${after}`)
-    .attr('tabindex', tabIndex)
-    .children(
-      h.span.class('matchNumber').children(String(line)),
-      h.span
+  const text = caller
+    ? h.span
+        .class('matchText', 'callerText')
+        .children(
+          h.span.class('callerName').children(caller.name),
+          h.span.class('placeNote').children(caller.note),
+        )
+    : h.span
         .class('matchText', 'placeText')
         .onMount(ColorCode({ path, excerpt, from }))
         .children(
           h.span.class('placeLead').children(before),
           mark,
           h.span.class('placeRest').children(after),
-        ),
-    );
+        );
+
+  return plainButton(h, 'row')
+    .class('matchLine')
+    .on('click', clicked(row))
+    .attr('data-row', String(row))
+    .attr('aria-current', marked)
+    .attr('aria-label', `${name}, line ${line}: ${says}`)
+    .attr('tabindex', tabIndex)
+    .children(h.span.class('matchNumber').children(String(line)), text);
 };
 
 const byFile = (rows: readonly PlaceRow[]) => {

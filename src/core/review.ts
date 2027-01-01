@@ -394,6 +394,8 @@ export const NameAt = Schema.Struct({
   side: Side,
   line: Schema.Int,
   character: Schema.Int,
+  /** The last of some lines, to ask about the function around them and not about a name. */
+  last: Schema.optionalKey(Schema.Int),
 });
 
 export const NamedPlace = Schema.Struct({
@@ -406,6 +408,8 @@ export const NamedPlace = Schema.Struct({
   end: Schema.Int,
   /** The name, between the text before it and a little of what is after it. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+  /** What it is in, for a step on the way to a name, and whether the base does not have that. */
+  caller: Schema.optionalKey(Schema.Struct({ name: Schema.String, isNew: Schema.Boolean })),
 });
 
 const NamedPlaces = Schema.Struct({
@@ -425,6 +429,12 @@ export const NamePlaces = Schema.Struct({
     Schema.Union([Schema.Int, Schema.Literals(['value', 'parameter', 'caller', 'forwarded'])]),
   ),
   uses: NamedPlaces,
+  /** What uses a new name, when that says enough about it. */
+  only: Schema.optionalKey(Schema.Literals(['tests', 'nothing', 'new'])),
+  /** Who uses a name that only new code uses, up to the first that was there before. */
+  callers: Schema.optionalKey(NamedPlaces),
+  /** The name whose users the rules cannot tell, so that the callers end there. */
+  lost: Schema.optionalKey(Schema.String),
   /** Places with the same name that can lead somewhere else. */
   unknown: NamedPlaces,
   /** How many files that hold the name are too long to look in. */

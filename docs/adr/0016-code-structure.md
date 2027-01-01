@@ -40,6 +40,14 @@ in a changed file moves the diff and keeps the list. Any other place opens besid
 the reader keeps their place in the review. Show unknown places apart from the uses, under words
 that say what is not known. Keep a long group of them closed, because it buries what is certain.
 
+When only new code uses a new name, its uses do not say what it is for. Then also list who leads to
+it, step by step, up to the first function that the base has too, because a reader can know that
+one. Count as one step what a file declares at its top, a method of a class there, or a property of
+an object there. Call it new when the base has no such name in that file, so a moved or renamed
+function counts as new. Take the way with the fewest steps. Say where the way ends when the rules
+cannot tell who uses the next step. Say that nothing uses a name only when no other place can, also
+not by taking its whole module.
+
 ## Consequences
 
 Name links need no project setup and run no project code. They work on a branch that does not build.

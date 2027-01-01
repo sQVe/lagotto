@@ -1,15 +1,19 @@
 import { Effect } from 'effect';
 
+import { functionAround } from './around.ts';
+import { callersOf, isTest } from './callers.ts';
+import type { Callers, Compared } from './callers.ts';
 import { hasRules, longestText } from './languages.ts';
 import { moduleFile } from './modules.ts';
 import { namesIn } from './names.ts';
 import type { FileNames, Name } from './names.ts';
+import { namesOfOwner, ownerAt } from './owners.ts';
 import { treeReader } from './parser.ts';
 import { passedName } from './passed.ts';
 import type { Target, Place, Call, Stop } from './passed.ts';
 import { assigned } from './reading.ts';
 import type { Link } from './reading.ts';
-import type { Binding, Imported } from './scopes.ts';
+import type { Binding, Imported, Position } from './scopes.ts';
 
 /** The files of one version of a repository. */
 export interface Sources<E, R> {
@@ -22,6 +26,8 @@ export interface Sources<E, R> {
   readonly containing: (texts: readonly string[]) => Effect.Effect<readonly string[], E, R>;
   /** Counts the files in languages without rules that hold one of these words. */
   readonly countOthers: (words: readonly string[]) => Effect.Effect<number, E, R>;
+  /** The version before, to say who leads to a name that is new. */
+  readonly compared?: Compared<E, R>;
 }
 
 interface NameLinks {
@@ -40,6 +46,8 @@ interface NameLinks {
   readonly tooLong: number;
   /** How many files in languages without rules hold the name, or an import that can lead to it. */
   readonly otherLanguages: number;
+  /** Who leads to it, for a name that is new at the top of a file. */
+  readonly callers?: Callers;
 }
 
 interface CodeLinks<E, R> {
@@ -49,6 +57,17 @@ interface CodeLinks<E, R> {
     line: number,
     character: number,
   ) => Effect.Effect<NameLinks | undefined, E, R>;
+  /** Finds the name of the function around some lines. */
+  readonly around: (
+    path: string,
+    first: number,
+    last: number,
+  ) => Effect.Effect<Position | undefined, E, R>;
+  /** Whether a file declares one of these names at its top, or nothing when the rules cannot read it all. */
+  readonly declares: (
+    path: string,
+    names: readonly string[],
+  ) => Effect.Effect<boolean | undefined, E, R>;
 }
 
 type Follow<E, R> = (
@@ -66,6 +85,8 @@ const noNames: FileNames = {
   stars: [],
   reachable: new Set(),
   held: new Set(),
+  owners: [],
+  isWhole: false,
 };
 
 const isDefinition = ({ path, binding }: Target, place: Place) =>
@@ -127,6 +148,17 @@ const importsOf = (path: string) => {
   // Dots alone can stand for the folder of an index file.
   return [file, ...(folder === undefined ? [] : [folder]), `.'`, `."`, `/'`, `/"`];
 };
+
+/** Space and comments between two parts of code. */
+const gap = String.raw`(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/|\/\/[^\n]*\n)*`;
+
+/** `import * as name`, `export *`, `import()` and `require()`. */
+const wholeImports = new RegExp(
+  String.raw`(?:\*${gap}(?:as\s${gap}[\p{ID_Continue}$]+${gap})?from|\b(?:import|require)${gap}\()` +
+    gap +
+    String.raw`['"\u0060]([^'"\u0060]+)['"\u0060]`,
+  'gu',
+);
 
 const importOf = (link: Link) => ('binding' in link ? link.binding.imported : link.imported);
 
@@ -244,6 +276,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   prepare,
   containing,
   countOthers,
+  compared,
 }: Sources<E, R>): Effect.fn.Return<CodeLinks<E, R>> {
   const readTree = yield* treeReader();
   const known = new Map<string, FileNames>();
@@ -483,10 +516,9 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     Effect.fnUntraced(function* (owner: Target) {
       const calls: Call[] = [];
       const state = { indirect: false };
-      const test = /(?:^|\/)(?:__tests__|tests?)(?:\/)|\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 
       const inspect = (file: string, written: Name) => {
-        if (test.test(file)) {
+        if (isTest(file)) {
           return;
         }
 
@@ -498,7 +530,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
       };
 
       const places = yield* findPlaces({ target: owner }, inspect);
-      const unknown = places.unknown.some((place) => !test.test(place.path));
+      const unknown = places.unknown.some((place) => !isTest(place.path));
 
       if (state.indirect || unknown || places.tooLong + places.otherLanguages > 0) {
         return undefined;
@@ -507,6 +539,63 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
       return calls;
     }),
   );
+
+  const ownerOf = Effect.fnUntraced(function* (place: Place) {
+    return ownerAt((yield* readNames(place.path)).owners, place);
+  });
+
+  const takenAt = Effect.fnUntraced(function* ({ path, line, start }: Place) {
+    const { names } = yield* readNames(path);
+
+    return names.find((name) => name.line === line && name.start === start)?.takes;
+  });
+
+  /**
+   * Finds the files that take all of a module at once, and so can use any export by a name that the
+   * rules do not see.
+   */
+  const takenWhole = Effect.fnUntraced(function* ({ path, binding }: Target) {
+    const { reachable } = yield* readNames(path);
+    const stems = importsOf(path);
+    const files = reachable.has(binding) ? yield* containing(stems) : [];
+    const taking: string[] = [];
+
+    for (const file of files) {
+      const text = (yield* read(file)) ?? '';
+      const modules = Array.from(text.matchAll(wholeImports), (match) => match[1] ?? '');
+
+      const isTaking = modules.some((from) => {
+        const last = from.split('/').at(-1) ?? '';
+        const name = stemOf(last);
+        // The rules do not follow other ways to write where a module is.
+        const isLikely = from.includes('/') && stems.includes(name);
+
+        return from.startsWith('.') ? moduleFile(file, from, has) === path : isLikely;
+      });
+
+      if (isTaking) {
+        taking.push(file);
+      }
+    }
+
+    return taking;
+  });
+
+  const callersIn =
+    compared &&
+    callersOf(
+      { ownerOf, takenAt, takenWhole, findUses: (target) => findPlaces({ target }) },
+      compared,
+    );
+
+  const findCallers = Effect.fnUntraced(function* (
+    target: Target | undefined,
+    places: Effect.Success<ReturnType<typeof findPlaces>>,
+  ) {
+    return target && target.from === undefined && callersIn
+      ? yield* callersIn(target, places)
+      : undefined;
+  });
 
   const find = Effect.fn('find')(function* (path: string, line: number, character: number) {
     const { names } = yield* readNames(path);
@@ -535,8 +624,11 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     const definitions = target?.binding.definitions ?? [];
     const from = target?.from;
 
+    const callers = yield* findCallers(target, places);
+
     return {
       name: name.text,
+      ...(callers && { callers }),
       ...(trace && { stopped: trace.stopped }),
       definitions: definitions.map(({ line: at, start, end }) => ({
         path: target?.path ?? path,
@@ -549,5 +641,22 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     };
   });
 
-  return { find };
+  const around = Effect.fn('around')(function* (path: string, first: number, last: number) {
+    const text = hasRules(path) ? yield* read(path) : undefined;
+
+    return text === undefined || text.length > longestText
+      ? undefined
+      : yield* readTree(path, text, (tree) => functionAround(tree, text, first, last));
+  });
+
+  const declares = Effect.fn('declares')(function* (path: string, names: readonly string[]) {
+    const { owners, isWhole } = yield* readNames(path);
+
+    const declared = new Set(owners.flatMap(namesOfOwner));
+    const isDeclared = names.some((name) => declared.has(name));
+
+    return isDeclared || (isWhole ? false : undefined);
+  });
+
+  return { find, around, declares };
 });

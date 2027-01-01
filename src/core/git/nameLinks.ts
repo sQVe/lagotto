@@ -28,6 +28,10 @@ type Links = Effect.Success<ReturnType<typeof codeLinks<ReviewError, Services>>>
 
 type Found = NonNullable<Effect.Success<ReturnType<Links['find']>>>;
 
+type Place = Found['uses'][number];
+
+type Callers = NonNullable<Found['callers']>;
+
 /** One version of the project: its files outside the review, and those of the review. */
 interface Version {
   readonly links: Links;
@@ -247,6 +251,15 @@ export const nameLinks = ({
     return [...found];
   });
 
+  /** The order of the review, with the files outside it last. */
+  const orderIn = (changed: Version['changed']) => {
+    const rankOf = (path: string) => changed.get(path) ?? files.length;
+
+    const byPath = (a: string, b: string) => rankOf(a) - rankOf(b) || Number(a > b) - Number(a < b);
+
+    return (a: Place, b: Place) => byPath(a.path, b.path) || a.line - b.line || a.start - b.start;
+  };
+
   const pathIn = (side: SideName, { path, status, from }: (typeof files)[number]) => {
     if (side === 'after') {
       return status === 'D' ? undefined : path;
@@ -255,7 +268,9 @@ export const nameLinks = ({
     return status === 'A' || status === '?' ? undefined : (from ?? path);
   };
 
-  const open = Effect.fnUntraced(function* (side: SideName) {
+  const open = Effect.fnUntraced(function* (
+    side: SideName,
+  ): Effect.fn.Return<Version, ReviewError, Services> {
     const known = versions.get(side);
 
     if (known) {
@@ -337,7 +352,16 @@ export const nameLinks = ({
     });
 
     const has = (path: string) => changed.has(path) || objects.has(path);
-    const links = yield* codeLinks({ has, read, prepare, containing, countOthers });
+
+    const links = yield* codeLinks({
+      has,
+      read,
+      prepare,
+      containing,
+      countOthers,
+      ...(side === 'after' && { compared: { has: isInBase, order: orderIn(changed) } }),
+    });
+
     const version = { links, changed, read };
 
     versions.set(side, version);
@@ -345,19 +369,31 @@ export const nameLinks = ({
     return version;
   });
 
-  /** Puts the places in the order of the review, with the files outside it last. */
+  /** Whether the base has a file of the new version, or what that declares under one of these names. */
+  const isInBase = Effect.fnUntraced(function* (path: string, names?: readonly string[]) {
+    const index = (yield* open('after')).changed.get(path);
+    const file = index === undefined ? undefined : files[index];
+
+    if (!file) {
+      return true;
+    }
+
+    const { links, changed } = yield* open('before');
+    // A file that Git no longer tracks is deleted and new at once.
+    const old = pathIn('before', file) ?? (changed.has(path) ? path : undefined);
+
+    if (old === undefined || names === undefined) {
+      return old !== undefined;
+    }
+
+    return yield* links.declares(old, names);
+  });
+
   const list = Effect.fnUntraced(function* (
     { changed, read }: Version,
     places: Found['uses'],
   ): Effect.fn.Return<typeof NamePlaces.Type.uses, ReviewError, Services> {
-    const rankOf = (path: string) => changed.get(path) ?? files.length;
-
-    const byFile = (a: string, b: string) => rankOf(a) - rankOf(b) || Number(a > b) - Number(a < b);
-
-    const inOrder = places.toSorted(
-      (a, b) => byFile(a.path, b.path) || a.line - b.line || a.start - b.start,
-    );
-
+    const inOrder = places.toSorted(orderIn(changed));
     const shown = Map.groupBy(inOrder.slice(0, matchLimit), ({ path }) => path);
     const listed: (typeof NamedPlace.Type)[] = [];
 
@@ -375,20 +411,53 @@ export const nameLinks = ({
     return { total: places.length, places: listed };
   });
 
-  return Effect.fn('findName')(function* ({ path, side, line, character }) {
+  /** Says who leads to a name. Each step leads to the next one, so they keep their order. */
+  const listCallers = Effect.fnUntraced(function* (version: Version, callers?: Callers) {
+    const { only, lost, steps = [] } = callers ?? {};
+    const places = [];
+
+    for (const { name, isNew, ...place } of steps) {
+      const listed = yield* list(version, [place]);
+
+      for (const one of listed.places) {
+        places.push({ ...one, caller: { name, isNew } });
+      }
+    }
+
+    return {
+      ...(only && { only }),
+      ...(lost !== undefined && { lost }),
+      ...(places.length > 0 && { callers: { total: steps.length, places } }),
+    };
+  });
+
+  /** Finds the name at a character, or that of the function around some lines. */
+  const findAt = Effect.fnUntraced(function* (
+    { links }: Version,
+    path: string,
+    { line, character, last }: Omit<typeof NameAt.Type, 'path' | 'side'>,
+  ) {
+    const around = last === undefined ? undefined : yield* links.around(path, line, last);
+    const at = last === undefined ? { line, start: character } : around;
+
+    return at && (yield* links.find(path, at.line, at.start));
+  });
+
+  return Effect.fn('findName')(function* ({ path, side, ...at }) {
     // A file that Git no longer tracks is deleted and new at once, under the same path.
     const match = files.findIndex((file) => file.path === path && pathIn(side, file) !== undefined);
     const index = match === -1 ? files.findIndex((file) => file.path === path) : match;
     const file = files[index];
     const version = yield* open(side);
     const own = file ? pathIn(side, file) : path;
-    const found = own === undefined ? undefined : yield* version.links.find(own, line, character);
+
+    const found = own === undefined ? undefined : yield* findAt(version, own, at);
 
     if (!found) {
       return undefined;
     }
 
-    const { name, definitions, from, uses, unknown, tooLong, otherLanguages } = found;
+    const { name, definitions, from, uses, unknown, tooLong, otherLanguages, callers } = found;
 
     return {
       name,
@@ -397,6 +466,7 @@ export const nameLinks = ({
       ...(found.passedIn && { passedIn: yield* list(version, [found.passedIn]) }),
       ...(found.stopped === undefined ? {} : { stopped: found.stopped }),
       uses: yield* list(version, uses),
+      ...(yield* listCallers(version, callers)),
       unknown: yield* list(version, unknown),
       tooLong,
       otherLanguages,

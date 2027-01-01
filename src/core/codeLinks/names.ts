@@ -16,6 +16,8 @@ import {
 } from './declarations.ts';
 import { visitExport, visitImport } from './exchange.ts';
 import { visitAmbient, visitEnum, visitNamespace } from './namespaces.ts';
+import { ownersIn } from './owners.ts';
+import type { Owner } from './owners.ts';
 import {
   assigned,
   childrenOf,
@@ -25,13 +27,14 @@ import {
   positionOf,
   type,
   unquote,
+  unwrap,
   value,
   visitChildren,
-  wrappers,
 } from './reading.ts';
 import type { Link, Reading, Visit } from './reading.ts';
 import { openScope } from './scopes.ts';
 import type { Binding, Meaning, Position, Scope } from './scopes.ts';
+import { noteMember, notePattern } from './taken.ts';
 
 export interface Name extends Position {
   call?: Expression[] | 'indirect';
@@ -40,6 +43,8 @@ export interface Name extends Position {
   readonly meaning: Meaning | undefined;
   /** Whether it is the name of a property, which code elsewhere can reach through an object. */
   readonly isMember: boolean;
+  /** The only properties that the code takes of it, when the code says which. */
+  readonly takes?: readonly string[];
 }
 
 /** What one file says about its names, without a look at other files. */
@@ -53,6 +58,9 @@ export interface FileNames {
   readonly reachable: ReadonlySet<Binding>;
   /** What other files can use only as the property of an object. */
   readonly held: ReadonlySet<Binding>;
+  readonly owners: readonly Owner[];
+  /** Whether the rules read all of its code, so that what is not found is not there. */
+  readonly isWhole: boolean;
 }
 
 const patternNames = ['identifier', 'shorthand_property_identifier_pattern'];
@@ -133,6 +141,8 @@ const visitMember: Visit = (node, scope, reading) => {
   const isName = object?.type === 'identifier';
   const find = isName ? linkTo(object, scope, [outside]) : () => undefined;
 
+  noteMember(object, member, reading);
+
   for (const child of childrenOf(node)) {
     if (isName && isSame(child, object)) {
       reading.references.push({ node: child, meaning: outside, find });
@@ -185,9 +195,6 @@ const visitElement: Visit = (node, scope, reading) => {
 
 const isPattern = ({ type: kind }: Node) => kind.endsWith('_pattern');
 
-const unwrap = (node: Node | null): Node | null =>
-  node && wrappers.has(node.type) ? unwrap(node.firstNamedChild) : node;
-
 const noteWritten = (target: Node | null, scope: Scope, { written }: Reading) => {
   const node = unwrap(target);
   const isName = node?.type === 'identifier';
@@ -200,11 +207,22 @@ const noteWritten = (target: Node | null, scope: Scope, { written }: Reading) =>
   }
 };
 
+/** Whether nothing uses what the code gives back. */
+const isStatement = ({ parent }: Node): boolean =>
+  parent?.type === 'parenthesized_expression'
+    ? isStatement(parent)
+    : parent?.type === 'expression_statement';
+
 const visitAssignment: Visit = (node, scope, reading) => {
   const left = node.childForFieldName('left');
   const right = node.childForFieldName('right');
 
   noteWritten(left, scope, reading);
+
+  // Elsewhere, the code around it gets the whole object too.
+  if (left?.type === 'object_pattern' && isStatement(node)) {
+    notePattern(left, right, reading);
+  }
 
   if (left?.text === 'module.exports' && right) {
     reading.given.push(node);
@@ -342,6 +360,7 @@ const visitTree = (rootNode: Node) => {
 
   const reading: Reading = {
     references: [],
+    taken: new Map(),
     declared: [],
     exported: new Map(),
     stars: [],
@@ -486,6 +505,7 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
 
   const names = references.map((reference): Name => {
     const { node, meaning, isMember = false, find } = reference;
+    const takes = reading.taken.get(node.id);
     const { line, start, end } = positionOf(node);
     const { text } = node;
     const link = check(find());
@@ -495,7 +515,16 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
     const isSure =
       !unsure.has(reference) || own.some((place) => place.line === line && place.start === start);
 
-    return { line, start, end, text, meaning, isMember, link: isSure ? link : undefined };
+    return {
+      line,
+      start,
+      end,
+      text,
+      meaning,
+      isMember,
+      link: isSure ? link : undefined,
+      ...(takes && { takes }),
+    };
   });
 
   readArguments(references, names);
@@ -517,8 +546,12 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
 
   const open = new Set([...reachable, ...given, ...shared]);
   const isTop = (binding: Binding) => top.bindings.get(binding.name) === binding;
+  const link = exports.get('default');
+  const byDefault = link && 'binding' in link ? link.binding : undefined;
 
   return {
+    owners: ownersIn(rootNode, top, byDefault),
+    isWhole: !rootNode.hasError,
     names: documented.length === 0 ? names : names.concat(documented),
     exports,
     stars,

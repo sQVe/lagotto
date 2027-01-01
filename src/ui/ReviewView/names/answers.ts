@@ -5,7 +5,7 @@ import type { FoundLine, NamedPlace } from '../../../core/review.ts';
 import type { NamePlace, NameSpot } from '../../DiffView/DiffView.ts';
 
 interface Group {
-  kind: 'definitions' | 'passedIn' | 'uses';
+  kind: 'definitions' | 'passedIn' | 'uses' | 'callers';
   group: FoundName['found']['uses'];
   from: number;
 }
@@ -53,11 +53,17 @@ export const nameIn = (
     return undefined;
   }
 
-  const { side, line, character } = spot;
+  const { side, line, character, last } = spot;
   // The comparison shows a deleted file for its comments as if the new version had it.
   const isBefore = side === 'left' || file.status === 'D';
 
-  return { path: file.path, side: isBefore ? 'before' : 'after', line, character };
+  return {
+    path: file.path,
+    side: isBefore ? 'before' : 'after',
+    line,
+    character,
+    ...(last !== undefined && { last }),
+  };
 };
 
 /** The first name in a match of a search. */
@@ -84,7 +90,7 @@ export const groupsOf = ({
   const groups: Group[] = [];
   let from = 0;
 
-  for (const kind of ['definitions', 'passedIn', 'uses'] as const) {
+  for (const kind of ['definitions', 'passedIn', 'uses', 'callers'] as const) {
     const group = found[kind];
 
     if (group) {
@@ -124,6 +130,10 @@ export const answerWith = (
 export const isAbout = (answer: NameAnswer | undefined, at: typeof NameAt.Type): boolean => {
   if (!answer?.at || answer.at.side !== at.side) {
     return false;
+  }
+
+  if (at.last !== undefined) {
+    return Equal.equals(answer.at, at);
   }
 
   const { path, line, character } = at;
