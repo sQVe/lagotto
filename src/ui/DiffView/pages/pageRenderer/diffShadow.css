@@ -265,7 +265,7 @@
 :host([data-connected]) [data-diff-type='split'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: calc(var(--space-8) * 1.5);
+  column-gap: var(--space-8);
   align-items: start;
 
   & [data-content-buffer],
@@ -300,6 +300,22 @@
   }
 }
 
+/* The bar would part a band from its lines, so it shows only where a click is for the change. */
+:host([data-connected])
+  [data-diff-type='split']
+  [data-column-number][data-line-type^='change-']:not(
+    [data-viewed],
+    [data-change-lit],
+    [data-selected]
+  )::before {
+  background: var(--diffs-line-bg, var(--diffs-computed-diff-line-bg));
+}
+
+/* Marks on all of a line say no more than its color does. */
+:host([data-connected]) [data-diff-type='split'] [data-line][data-all-changed] {
+  --changed-word: transparent;
+}
+
 /* Pierre puts both columns in one grid here, which keeps their lines level. */
 :host([data-connected]) [data-diff-type='split'][data-overflow='wrap'] > [data-code] {
   display: grid;
@@ -314,40 +330,80 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+
+  /* A band, and the line across a column that has none of its lines. */
+  --band-old: var(--color-code-removed);
+  --band-new: var(--color-code-added);
+  --band-old-place: var(--color-code-removed-current-word);
+  --band-new-place: var(--color-code-added-current-word);
+
+  & [id$='-lit'],
+  & [data-lit] {
+    --band-old: var(--color-code-removed-current);
+    --band-new: var(--color-code-added-current);
+    --band-old-place: var(--color-removed-bar);
+    --band-new-place: var(--color-added-bar);
+  }
+}
+
+.bandStart {
+  stop-color: var(--band-old);
+}
+
+.bandEnd {
+  stop-color: var(--band-new);
 }
 
 .band {
   fill: url('#edited');
 
+  &[data-lit] {
+    fill: url('#edited-lit');
+  }
+
   &[data-kind='added'] {
-    fill: var(--color-code-added);
+    fill: var(--band-new);
   }
 
   &[data-kind='removed'] {
-    fill: var(--color-code-removed);
+    fill: var(--band-old);
   }
 }
 
-.bandStart {
-  stop-color: var(--color-code-removed);
+/* Viewed lines look unchanged, but their band still says why the lines below are not level. */
+.band[data-kind][data-viewed] {
+  fill: var(--color-surface-panel);
+
+  &[data-lit] {
+    fill: var(--color-surface-inset);
+  }
 }
 
-.bandEnd {
-  stop-color: var(--color-code-added);
+.band[data-kind][data-selected] {
+  fill: var(--color-selection-line);
 }
 
-/* Where the lines of the other version would be. */
 .bandPlace {
   fill: none;
-  stroke: var(--color-added-bar);
+  stroke: var(--band-new-place);
+  stroke-width: 2px;
   shape-rendering: crispedges;
 
   &[data-kind='removed'] {
-    stroke: var(--color-removed-bar);
+    stroke: var(--band-old-place);
+  }
+
+  &[data-viewed] {
+    stroke: var(--color-surface-inset);
   }
 }
 
 .bandOutline {
   fill: none;
   stroke: var(--color-control-edge);
+}
+
+/* The colored lines have square ends, so cover what is outside the round corners. */
+.bandCorner {
+  fill: var(--color-code);
 }

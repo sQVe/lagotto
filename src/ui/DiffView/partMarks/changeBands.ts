@@ -31,11 +31,15 @@ export interface ChangeBands {
 const namespace = 'http://www.w3.org/2000/svg';
 const splitPage = 'pre[data-diff-type="split"]';
 /** How far a curve goes on straight at either end, as a part of the space between the columns. */
-const straight = 0.4;
+const straight = 0.3;
 /** Keeps the outline inside the page, where half of its line would be cut off. */
 const inset = 0.5;
 /** How far a band goes on over the lines at either end, so that no light line is left between them. */
 const overlap = 1;
+/** How high a band is in a column that has none of its lines. */
+const neck = 2;
+/** The radius of the outline, as of the frame around a change in other layouts. */
+const round = 4;
 
 export const hasBands = (root: ShadowRoot): boolean => root.querySelector(splitPage) !== null;
 
@@ -115,8 +119,8 @@ const svg = (name: string, attributes: Readonly<Record<string, string>>) => {
 };
 
 /** Goes from old to new lines, so the color does too. */
-const gradient = () => {
-  const element = svg('linearGradient', { id: 'edited' });
+const gradient = (id: string) => {
+  const element = svg('linearGradient', { id });
 
   element.append(
     svg('stop', { class: 'bandStart', offset: '0' }),
@@ -126,33 +130,174 @@ const gradient = () => {
   return element;
 };
 
-const pathsOf = (stretch: Stretch, old: Extent, next: Extent, { start, end, width }: Room) => {
+/** The two curves between the columns: down along the tops, and back along the bottoms. */
+const curvesOf = (old: Extent, next: Extent, { start, end }: Room) => {
   const bend = (end - start) * straight;
-  const down = `C${start + bend} ${old.top} ${end - bend} ${next.top} ${end} ${next.top}`;
-  const back = `C${end - bend} ${next.bottom} ${start + bend} ${old.bottom} ${start} ${old.bottom}`;
+
+  return {
+    down: `C${start + bend} ${old.top} ${end - bend} ${next.top} ${end} ${next.top}`,
+    back: `C${end - bend} ${next.bottom} ${start + bend} ${old.bottom} ${start} ${old.bottom}`,
+  };
+};
+
+const isEmpty = ({ top, bottom }: Extent) => top === bottom;
+
+/** Makes a place without lines as high as the line across it, on the side that its band goes to. */
+export const withNeck = (extent: Extent, beside: Extent): Extent => {
+  const { top } = extent;
+
+  if (!isEmpty(extent)) {
+    return extent;
+  }
+
+  return top >= beside.bottom ? { top: top - neck, bottom: top } : { top, bottom: top + neck };
+};
+
+const dataOf = (stretch: Stretch) => ({
+  'data-kind': kindOf(stretch),
+  'data-from': String(stretch.from),
+  'data-to': String(stretch.to),
+  ...(stretch.isViewed && { 'data-viewed': '' }),
+});
+
+/** Where the outline goes, half a pixel in so that it is sharp and not cut off. */
+export const outlined = (extent: Extent, beside: Extent): Extent => {
+  const { top, bottom } = extent;
+
+  if (!isEmpty(extent)) {
+    return { top: top + inset, bottom: bottom - inset };
+  }
+
+  const line = top >= beside.bottom ? top - inset : top + inset;
+
+  return { top: line, bottom: line };
+};
+
+const bandOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
+  const { down, back } = curvesOf(old, next, room);
+  // A band without a neck would stick out of its outline.
+  const start = room.start - (isEmpty(old) ? 0 : overlap);
+  const end = room.end + (isEmpty(next) ? 0 : overlap);
+  const across = `H${room.start}${down}H${end}V${next.bottom}H${room.end}${back}`;
+
+  return svg('path', {
+    class: 'band',
+    ...dataOf(stretch),
+    d: `M${start} ${old.top}${across}H${start}Z`,
+  });
+};
+
+/** The line across the column that has none of the lines. */
+const placeOf = (stretch: Stretch, { top, bottom }: Extent, { start, end, width }: Room) => {
   const kind = kindOf(stretch);
-  const paths: Element[] = [];
+  const middle = (top + bottom) / 2;
+  const d = kind === 'added' ? `M0 ${middle}H${start}` : `M${end} ${middle}H${width}`;
 
-  if (isChange(stretch) && !stretch.isViewed) {
-    const across = `H${start}${down}H${end + overlap}V${next.bottom}H${end}${back}`;
-    const d = `M${start - overlap} ${old.top}${across}H${start - overlap}Z`;
+  return svg('path', {
+    class: 'bandPlace',
+    ...dataOf(stretch),
+    d,
+  });
+};
 
-    paths.push(svg('path', { class: 'band', 'data-kind': kind, d }));
+/** Covers the corners of colored lines at one side of the page, where the outline is round. */
+const cornersAt = (edge: number, inward: 1 | -1, extent: Extent) => {
+  const { top, bottom } = extent;
 
-    if (kind !== 'edited') {
-      const line = kind === 'added' ? `M0 ${old.top}H${start}` : `M${end} ${next.top}H${width}`;
+  if (isEmpty(extent)) {
+    return [];
+  }
 
-      paths.push(svg('path', { class: 'bandPlace', 'data-kind': kind, d: line }));
+  const [along, outside] = [round * inward, inward > 0 ? 0 : 1];
+  const above = `M${edge} ${top}h${along}a${round} ${round} 0 0 ${outside} ${-along} ${round}Z`;
+  const below = `M${edge} ${bottom}h${along}a${round} ${round} 0 0 ${1 - outside} ${-along} ${-round}Z`;
+
+  return [svg('path', { class: 'bandCorner', d: above + below })];
+};
+
+const turn = (x: number, y: number) => `a${round} ${round} 0 0 1 ${x * round} ${y * round}`;
+
+/** Goes around the lines in both columns, and once across a column that has none of them. */
+const outlineOf = (old: Extent, next: Extent, room: Room) => {
+  const { start, end, width } = room;
+  const [one, other] = [outlined(old, next), outlined(next, old)];
+  const { down, back } = curvesOf(one, other, room);
+  const edge = width - inset;
+  const from = isEmpty(old) ? `M${start} ${one.top}` : `M${inset + round} ${one.top}H${start}`;
+
+  const right = isEmpty(next)
+    ? ''
+    : `H${edge - round}${turn(1, 1)}V${other.bottom - round}${turn(-1, 1)}H${end}`;
+
+  const left = isEmpty(old)
+    ? ''
+    : `H${inset + round}${turn(-1, -1)}V${one.top + round}${turn(1, -1)}`;
+
+  const acrossOld = isEmpty(old) ? `M${inset} ${one.top}H${start}` : '';
+  const acrossNew = isEmpty(next) ? `M${end} ${other.top}H${edge}` : '';
+  const d = `${from}${down}${right}${back}${left}Z${acrossOld}${acrossNew}`;
+
+  return [
+    ...cornersAt(0, 1, old),
+    ...cornersAt(width, -1, next),
+    svg('path', { class: 'bandOutline', d }),
+  ];
+};
+
+const pathsOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
+  const outline = stretch.isCurrent ? outlineOf(old, next, room) : [];
+
+  if (!isChange(stretch)) {
+    return outline;
+  }
+
+  const endAt = stretch.isCurrent ? outlined : withNeck;
+  const [left, right] = [endAt(old, next), endAt(next, old)];
+  const band = bandOf(stretch, left, right, room);
+
+  // The outline goes across an empty column itself.
+  if (stretch.isCurrent || kindOf(stretch) === 'edited') {
+    return [band, ...outline];
+  }
+
+  const empty = isEmpty(old) ? left : right;
+
+  return [band, placeOf(stretch, empty, room)];
+};
+
+/** What the lines of a band show together, apart from their own color. */
+const looks = ['data-lit', 'data-selected'];
+
+/** Gives a band the look of its lines while all of them have it. */
+const lightBands = (root: ShadowRoot) => {
+  const { left, right } = connectedRows(root, '[data-column-number]');
+  const lines = [...left, ...right];
+
+  for (const band of root.querySelectorAll<SVGElement>('.band, .bandPlace')) {
+    const [from, to] = [Number(band.dataset.from), Number(band.dataset.to)];
+    const own = lines.filter(({ row }) => row >= from && row <= to);
+
+    for (const look of looks) {
+      band.toggleAttribute(
+        look,
+        own.every(({ element }) => element.hasAttribute(look)),
+      );
+    }
+
+    for (const { element } of own) {
+      element.toggleAttribute('data-change-lit', band.hasAttribute('data-lit'));
     }
   }
+};
 
-  if (stretch.isCurrent) {
-    const d = `M${inset} ${old.top}H${start}${down}H${width - inset}V${next.bottom}H${end}${back}H${inset}Z`;
+const lighting = (records: readonly MutationRecord[]) => {
+  const roots = new Set(records.map(({ target }) => target.getRootNode()));
 
-    paths.push(svg('path', { class: 'bandOutline', d }));
+  for (const root of roots) {
+    if (root instanceof ShadowRoot) {
+      lightBands(root);
+    }
   }
-
-  return paths;
 };
 
 const drawPage = (root: ShadowRoot) => {
@@ -181,8 +326,9 @@ const drawPage = (root: ShadowRoot) => {
 
   const bands = svg('svg', { class: 'bands', 'aria-hidden': 'true' });
 
-  bands.append(gradient(), ...paths);
+  bands.append(gradient('edited'), gradient('edited-lit'), ...paths);
   root.append(bands);
+  lightBands(root);
 };
 
 /** `moved` hears of each page whose lines can be somewhere else, though its marks are the same. */
@@ -193,6 +339,7 @@ export const changeBands = (
   const expected = new Set<ShadowRoot>();
   const watched = new WeakSet<Element>();
   let observer: ResizeObserver | undefined;
+  let lights: MutationObserver | undefined;
 
   const resized = (entries: readonly ResizeObserverEntry[]) => {
     const roots = new Set<ShadowRoot>();
@@ -221,12 +368,15 @@ export const changeBands = (
         watched.add(column);
         observer ??= new ResizeObserver(resized);
         observer.observe(column);
+        lights ??= new MutationObserver(lighting);
+        lights.observe(column, { attributeFilter: looks, subtree: true });
       }
     }
   };
 
   signal.addEventListener('abort', () => {
     observer?.disconnect();
+    lights?.disconnect();
     expected.clear();
   });
 

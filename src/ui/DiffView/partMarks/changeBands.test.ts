@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { changeBands, stretchesIn } from './changeBands.ts';
+import { changeBands, outlined, stretchesIn, withNeck } from './changeBands.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -62,6 +62,24 @@ test('an unchanged line that is current for its comment is no change', () => {
   ]);
 });
 
+test.for([
+  ['below its line when the lines start level with it', 40, { top: 40, bottom: 42 }, 40.5],
+  ['above its line when the lines end there', 100, { top: 98, bottom: 100 }, 99.5],
+] as const)('a band ends %s in an empty column', ([, place, neck, middle]) => {
+  const empty = { top: place, bottom: place };
+  const beside = { top: 40, bottom: 100 };
+
+  expect(withNeck(empty, beside)).toEqual(neck);
+  expect(outlined(empty, beside)).toEqual({ top: middle, bottom: middle });
+});
+
+test('the outline stays inside the lines that it goes around', () => {
+  const lines = { top: 40, bottom: 100 };
+
+  expect(withNeck(lines, lines)).toEqual(lines);
+  expect(outlined(lines, lines)).toEqual({ top: 40.5, bottom: 99.5 });
+});
+
 test('a page whose lines moved is told about, and a page that is gone is not', () => {
   class FakeRoot {
     readonly host;
@@ -93,6 +111,13 @@ test('a page whose lines moved is told about, and a page that is gone is not', (
       observe() {}
 
       unobserve() {}
+    },
+  );
+
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      observe() {}
     },
   );
 
