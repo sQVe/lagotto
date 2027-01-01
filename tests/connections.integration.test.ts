@@ -8,6 +8,7 @@ import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { Connections } from '../src/ui/reload/connections.ts';
 import { readWithEdits } from '../src/ui/ReviewView/host.ts';
+import { runGit } from './runGit.ts';
 
 const prepare = Effect.fn('prepare')(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -209,4 +210,58 @@ it.live(
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15000,
+);
+
+it.live('takes in what another computer pushed before it reads, and else says why', () =>
+  Effect.gen(function* () {
+    const { files, root, connections } = yield* prepare();
+    const branch = yield* runGit(root, ['branch', '--show-current']);
+    const top = yield* files.makeTempDirectoryScoped();
+    const [origin, there] = [top + '/origin.git', top + '/there'];
+
+    const push = Effect.fnUntraced(function* (text: string) {
+      yield* files.writeFileString(there + '/pushed.txt', text);
+      yield* runGit(there, ['add', '.']);
+      yield* runGit(there, ['commit', '-qm', text]);
+      yield* runGit(there, ['push', '-q', 'origin', branch]);
+
+      return yield* runGit(there, ['rev-parse', 'HEAD']);
+    });
+
+    yield* runGit(root, ['stash', '-q', '--include-untracked']);
+    yield* runGit(root, ['clone', '-q', '--bare', root, origin]);
+    yield* runGit(top, ['clone', '-q', '-b', branch, origin, there]);
+    yield* runGit(root, ['remote', 'add', 'origin', 'https://example.com/acme/shop.git']);
+
+    yield* runGit(root, [
+      'config',
+      'url.' + origin + '.insteadOf',
+      'https://example.com/acme/shop.git',
+    ]);
+
+    const pushed = { branch, remote: 'example.com/acme/shop' };
+    const { review } = yield* connections.open(0, (client) => client.readReview({}));
+    yield* connections.use(0);
+
+    const client = yield* connections.current;
+    expect(yield* client.findPushed(pushed)).toBeNull();
+
+    const commit = yield* push('two');
+    expect(yield* client.findPushed(pushed)).toBe(commit);
+
+    const load = (version: number) =>
+      connections.open(version, (next) => next.readReview({ folder: review.folder, pushed }));
+
+    const newer = yield* load(1);
+    expect(newer.review.files.map(({ path }) => path)).toContain('pushed.txt');
+    expect(newer).not.toHaveProperty('notTaken');
+
+    yield* files.writeFileString(root + '/own.txt', 'own');
+    yield* push('three');
+
+    const own = yield* load(2);
+    expect(own.review.files.map(({ path }) => path)).toContain('own.txt');
+    expect(own.notTaken).toContain('not committed');
+    expect(yield* files.readFileString(root + '/pushed.txt')).toBe('two');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

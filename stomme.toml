@@ -231,6 +231,7 @@ public = [
   "src/core/git/since/since.ts",
   "src/core/git/worktrees/checkOut.ts",
   "src/core/git/worktrees/project.ts",
+  "src/core/git/worktrees/takePushed.ts",
   "src/core/git/worktrees/worktrees.ts",
 ]
 imports = [

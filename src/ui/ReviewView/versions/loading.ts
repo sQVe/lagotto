@@ -7,6 +7,7 @@ import type { Ready } from '../definition.ts';
 import type { SaveComments, SaveMarks } from '../host.ts';
 import { FindBases, ReadAgain, RemoveProject, ShowLoaded } from '../host.ts';
 import { saveChanges, saveComments } from '../sending.ts';
+import { pushedToTake } from './pushed.ts';
 import { isSince } from './views.ts';
 
 type Saves = ReturnType<typeof SaveMarks.make | typeof SaveComments.make>;
@@ -124,6 +125,7 @@ const continueLoad = (
           version,
           folder,
           ...(base ? { base } : {}),
+          ...pushedToTake(model),
           ...leaves,
           ...previousMarks(model),
           ...stayAmongEdits(model),

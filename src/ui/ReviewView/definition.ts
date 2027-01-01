@@ -35,7 +35,7 @@ import {
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
-import { AwayBranch, Work } from '../../core/t3/work.ts';
+import { Work } from '../../core/t3/work.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside, BesideKind } from '../beside/beside.ts';
 import { Act } from '../DiffView/acts.ts';
@@ -47,7 +47,7 @@ import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 import { NameAnswer } from './names/answers.ts';
-import { t3Messages } from './updates/connectingT3/messages.ts';
+import { FoundCommit, t3Messages } from './updates/connectingT3/messages.ts';
 
 const FileState = Schema.Struct({
   viewed: Schema.Boolean,
@@ -190,6 +190,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     marks: Marks,
     comments: Comments,
     place: Schema.optional(ReadingPlace),
+    notTaken: Schema.optionalKey(Schema.String),
     /** What was chosen for the project of another review. */
     chosen: Schema.optionalKey(
       Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
@@ -259,10 +260,6 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Without a number when they cannot be counted. */
   CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
   PickedBranch: { folder: Schema.String },
-  /** Wants a branch here that another computer pushed. */
-  PickedAway: AwayBranch.fields,
-  CheckedOut: { ...AwayBranch.fields, folder: Schema.String },
-  FailedCheckOut: { ...AwayBranch.fields, problem: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
@@ -582,6 +579,8 @@ const ReviewModel = Schema.Union([
     visited: Schema.Array(Schema.String),
     /** What changed since this version was read, as far as the last look says. */
     newer: Schema.UndefinedOr(FoundChanges),
+    /** What another computer pushed that is not here. */
+    pushed: Schema.UndefinedOr(FoundCommit),
     /** Whether anybody can see the window. */
     visible: Schema.Boolean,
     /** The file that the reader was in, for a moment after a load without it. */

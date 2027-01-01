@@ -28,7 +28,7 @@ Take the first answer just before the review is read. An edit between the two th
 change too early, which a load clears.
 
 Never write to the repository by itself, also not when a review loads or the list of branches opens.
-Only a branch from another computer that the reader asks for does
+Only a branch from another computer does, when the reader asks for it or loads what was pushed
 ([ADR 0052](./0052-t3-connection.md)). `git diff` locks the index to refresh it, so it gets a copy.
 Otherwise a `git add` or a commit at the same moment could fail.
 

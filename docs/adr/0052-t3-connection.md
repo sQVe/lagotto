@@ -43,11 +43,18 @@ List the branches that T3 works on elsewhere and that have no worktree here afte
 because the reader wants to review those too. A review needs Git and the files on this computer, so
 it can only show pushed work. Say so under the branch.
 
-Picking such a branch fetches it and makes a worktree beside the main one. Nothing else fetches or
-makes one. Refuse when the branch is not pushed, when its folder is there, or when a branch of that
-name here has other commits, and say which. Work that is here never changes. So the fetch itself
-moves no branch, whatever the settings of the repository say. When a branch is worked on in several
-places, get it from the one whose state shows.
+Picking such a branch fetches it and makes a worktree beside the main one. Nothing else makes one.
+Refuse when the branch is not pushed, when its folder is there, or when a branch of that name here
+has other commits, and say which. Work that is here never changes. So the fetch itself moves no
+branch, whatever the settings of the repository say. When a branch is worked on in several places,
+get it from the one whose state shows.
+
+While a branch on screen is worked on elsewhere and not here, ask its remote for newer commits when
+it loads and when the state of the work changes. That only asks, so nothing is written. Show newer
+commits with the same button as changes on this computer, because the reader does the same with
+both: load them. A load then fetches them and moves the branch forward before it reads. When there
+are edits or commits here that the pushed branch lacks, change nothing, say why and load what is
+here. Never merge or rebase, also not after a push that replaced commits.
 
 Without T3, reviews work as before. Only Settings says what is wrong.
 
@@ -63,6 +70,10 @@ command line tools. All it allows is reading threads.
 
 A state can be a few seconds old. One of a computer that no longer answers goes away after 15
 seconds.
+
+A remote is asked once for each load and each change of state, not every few seconds. A push while
+the agent goes on working shows when it stops. In a clone that lacks some objects, Git can fetch a
+few of them to answer.
 
 MCP cannot tell what is on the disk of another computer, such as edits or commits that are not
 pushed.
