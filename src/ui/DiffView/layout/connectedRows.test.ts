@@ -4,19 +4,30 @@ import { connectedRows } from './connectedRows.ts';
 
 const height = 20;
 
+const noteHeight = 50;
+
 /** The lines of one column below each other without empty rows, each with its row. */
-const column = (isOld: boolean, rows: readonly number[], shared: ReadonlySet<number>) =>
+const column = (isOld: boolean, rows: readonly number[], shared: ReadonlySet<number>, noted = -1) =>
   rows.map((row, place) => ({
+    nextElementSibling: {
+      matches: (selector: string) => row === noted && selector === '[data-line-annotation]',
+      getBoundingClientRect: () => ({ bottom: (place + 1) * height + noteHeight }),
+    },
     dataset: { lineIndex: `${row},${row}`, lineType: shared.has(row) ? 'context' : 'change-' },
     closest: () => (isOld ? {} : null),
     getBoundingClientRect: () => ({ top: place * height, bottom: (place + 1) * height }),
   }));
 
 /** Rows in both columns are unchanged, unless they are among the edited ones. */
-const page = (old: readonly number[], next: readonly number[], edited: readonly number[] = []) => {
+const page = (
+  old: readonly number[],
+  next: readonly number[],
+  edited: readonly number[] = [],
+  noted?: number,
+) => {
   const both = old.filter((row) => next.includes(row) && !edited.includes(row));
   const shared = new Set(both);
-  const lines = [...column(true, old, shared), ...column(false, next, shared)];
+  const lines = [...column(true, old, shared), ...column(false, next, shared, noted)];
 
   return connectedRows({ querySelectorAll: () => lines } as unknown as ShadowRoot);
 };
@@ -49,6 +60,16 @@ test('a change has all of its lines, though its last one is above its first one'
 
   expect(extentOf(6, [1, 6])).toEqual({ top: 60, bottom: 140 });
   expect(extentOf(8, [1, 6])).toEqual({ top: 60, bottom: 140 });
+});
+
+test('a change ends below the comment on its last line, and above a comment on another line', () => {
+  // Row 1 to 3 are only new.
+  const onLast = page([0, 4], [0, 1, 2, 3, 4], [], 3);
+  const onNext = page([0, 4], [0, 1, 2, 3, 4], [], 4);
+
+  expect(onLast.noteEndOf(3, [1])).toBe(80 + noteHeight);
+  expect(onNext.noteEndOf(3, [1])).toBe(80);
+  expect(onNext.noteEndOf(4, [1])).toBe(100 + noteHeight);
 });
 
 test('a row has the line of the version that is asked for, or the only one', () => {

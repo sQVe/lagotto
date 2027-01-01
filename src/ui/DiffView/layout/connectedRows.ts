@@ -18,6 +18,8 @@ export interface ConnectedRows {
    * can be far from the changed ones. An unchanged row has only its own lines.
    */
   readonly extentOf: (row: number, starts: readonly number[]) => Extent | undefined;
+  /** Where the change in a row ends so far, in both columns, with the comments below its lines. */
+  readonly noteEndOf: (row: number, starts: readonly number[]) => number | undefined;
   /** The line in a row, the new one if there are two and no version is asked for. */
   readonly lineIn: (row: number, side?: Side) => HTMLElement | undefined;
 }
@@ -39,6 +41,14 @@ const around = (below: Column, above: Column): Extent | undefined => {
     : { top: Math.min(...tops), bottom: Math.max(...bottoms) };
 };
 
+/** Where a line ends, with the comment below it in its own column. */
+const noteEnd = ({ element }: Column[number]) => {
+  const next = element.nextElementSibling;
+  const last = next?.matches('[data-line-annotation]') === true ? next : element;
+
+  return last.getBoundingClientRect().bottom;
+};
+
 /** Where the lines of one column from one row to another are, or would be when it has none there. */
 export const extentIn = (column: Column, from: number, to: number): Extent | undefined => {
   const first = column.find(({ row }) => row >= from);
@@ -58,24 +68,37 @@ export const connectedRows = (root: ShadowRoot, selector = '[data-line]'): Conne
   const left = rows.filter(isOld);
   const right = rows.filter((line) => !isOld(line));
 
+  /** The lines of the change in a row, or of the row itself when it is unchanged. */
+  const linesWith = (row: number, starts: readonly number[]) => {
+    const own = rows.filter((line) => line.row === row);
+
+    if (own.length > 0 && !own.some(isChanged)) {
+      return own;
+    }
+
+    const from = starts.findLast((start) => start <= row) ?? 0;
+    const next = starts.find((start) => start > row) ?? Infinity;
+
+    return rows.filter((line) => line.row >= from && line.row < next && isChanged(line));
+  };
+
   return {
     left,
     right,
     extentOf(row, starts): Extent | undefined {
-      const own = rows.filter((line) => line.row === row);
-
-      if (own.length > 0 && !own.some(isChanged)) {
-        return around(own, own);
-      }
-
-      const from = starts.findLast((start) => start <= row) ?? 0;
-      const next = starts.find((start) => start > row) ?? Infinity;
-      const changed = rows.filter((line) => line.row >= from && line.row < next && isChanged(line));
+      const lines = linesWith(row, starts);
 
       return around(
-        changed.filter((line) => line.row >= row),
-        changed.filter((line) => line.row <= row),
+        lines.filter((line) => line.row >= row),
+        lines.filter((line) => line.row <= row),
       );
+    },
+    noteEndOf(row, starts): number | undefined {
+      const ends = linesWith(row, starts).flatMap((line) =>
+        line.row <= row ? [noteEnd(line)] : [],
+      );
+
+      return ends.length > 0 ? Math.max(...ends) : undefined;
     },
     lineIn(row, side): HTMLElement | undefined {
       const own = (column: Column) => column.find((line) => line.row === row)?.element;

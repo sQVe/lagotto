@@ -66,6 +66,8 @@ interface Context {
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block a row ends, without the comment below it. */
   readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** The same with the comments below it, where the columns are not level. */
+  readonly noteEndOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** Whether no row starts above an earlier one. */
   readonly isLevel: () => boolean;
   readonly rowHeight: () => number;
@@ -139,6 +141,7 @@ export const currentStop = ({
   rangeIn,
   depthOf,
   bottomOf,
+  noteEndOf,
   isLevel,
   rowHeight,
   scrollPosition,
@@ -209,7 +212,7 @@ export const currentStop = ({
   /** Where a row ends, with the comment below it. */
   const rowEnd = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
     if (!isLevel() && block.rows !== undefined) {
-      return block.top + bottomOf({ block, row });
+      return block.top + noteEndOf({ block, row });
     }
 
     const isLast = block.rows === undefined || row + 1 >= block.rows;

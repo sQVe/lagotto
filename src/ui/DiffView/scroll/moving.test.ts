@@ -95,6 +95,7 @@ const loadAgain = (
     isStopViewed: ({ line }) => viewed.includes(line),
     endOf: () => undefined,
     bottomOf: ({ block, row }) => (block.rows === undefined ? block.height : (row + 1) * rowHeight),
+    noteEndOf: ({ row }) => (row + 1) * rowHeight,
     isDrawn: () => true,
     isDrawing: () => false,
     spot: { isInLastScreen: false, isAtNewFile: false },

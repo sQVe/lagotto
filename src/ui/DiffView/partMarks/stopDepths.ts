@@ -27,6 +27,8 @@ export interface StopDepths {
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block a row ends, without the comment below it. */
   readonly bottomOf: (place: Pick<Stop, 'block' | 'row'>) => number;
+  /** The same with the comments below it, where the columns are not level. */
+  readonly noteEndOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   /** How far below the top of its block the line of one version in a row is. */
   readonly lineDepthOf: (place: Pick<Stop, 'block' | 'row'>, side: Side | undefined) => number;
   /** Whether no row starts above an earlier one. The lines of connected columns are not level. */
@@ -171,6 +173,17 @@ export const stopDepths = ({
       : depthOf({ block, row }) + rowHeight();
   };
 
+  const noteEndOf: StopDepths['noteEndOf'] = (place) => {
+    const { block, row } = place;
+    const item = mounted.get(blockKey(block));
+    const drawn = item && !isDrawing() ? drawnIn(mounted, block.page) : undefined;
+    const end = drawn && connectedRows(drawn).noteEndOf(row, startsIn(block));
+
+    return item && end !== undefined
+      ? end - item.element.getBoundingClientRect().top
+      : bottomOf(place);
+  };
+
   const lineDepthOf: StopDepths['lineDepthOf'] = (place, side) => {
     const { block, row } = place;
     const item = mounted.get(blockKey(block));
@@ -186,6 +199,7 @@ export const stopDepths = ({
   return {
     depthOf,
     bottomOf,
+    noteEndOf,
     lineDepthOf,
     isLevel: () => !drawing().connected,
     measure(items): void {

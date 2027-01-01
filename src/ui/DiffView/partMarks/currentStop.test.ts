@@ -81,6 +81,7 @@ const review = (...first: readonly (readonly Change[])[]) => {
     rangeIn: () => undefined,
     depthOf: ({ row }) => drawnAt(row) * rowHeight,
     bottomOf: ({ row }) => (drawnAt(row) + 1) * rowHeight,
+    noteEndOf: ({ row }) => (drawnAt(row) + 1) * rowHeight,
     isLevel: () => raised.size === 0,
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,

@@ -133,6 +133,7 @@ const goPast = (
     viewHeight: () => node.clientHeight,
     isStopViewed: () => false,
     bottomOf: ({ row }) => (row + 1 - (isInNext(row) ? raised : 0)) * rowHeight,
+    noteEndOf: ({ row }) => (row + 1 - (isInNext(row) ? raised - noted : 0)) * rowHeight,
     isDrawn: () => isDrawn,
     spot: { isInLastScreen: false, isAtNewFile: false },
     isDrawing: () => false,
@@ -247,6 +248,14 @@ test('after a mark, the review goes up to a next change that is higher in the ot
 
   expect(topRow()).toBe(15);
   expect(chosenRow()).toBe(48);
+});
+
+test('after a mark, the review shows the comment below a next change in another column', () => {
+  const { commentOnNext, topRow } = goPast([40, 41], { raised: 3 });
+
+  expect(topRow()).toBe(22);
+  commentOnNext(2);
+  expect(topRow()).toBe(24);
 });
 
 test('puts the marked change near the top while the page of the next one is not drawn', () => {

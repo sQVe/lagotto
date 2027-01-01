@@ -82,6 +82,7 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
     isStopViewed: () => false,
     endOf: () => undefined,
     bottomOf: ({ row }) => (row + 1) * rowHeight,
+    noteEndOf: ({ row }) => (row + 1) * rowHeight,
     isDrawn: () => true,
     spot: { isInLastScreen: false, isAtNewFile: false },
     isDrawing: () => false,
