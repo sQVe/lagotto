@@ -108,7 +108,7 @@
   flex-shrink: 0;
   width: 22px;
   margin-left: auto;
-  padding: var(--space-1);
+  border: 2px solid transparent;
   border-radius: var(--radius-group);
   background: var(--color-control-edge);
 
@@ -126,7 +126,7 @@
   }
 
   [data-checked] > &::before {
-    translate: 10px;
+    margin-left: auto;
   }
 }
 
@@ -138,6 +138,7 @@
   }
 
   .menuSwitch {
+    border-color: Canvas;
     outline: 1px solid;
 
     &::before {
