@@ -374,7 +374,7 @@
 .band[data-kind][data-viewed] {
   fill: var(--color-surface-panel);
 
-  &[data-lit] {
+  &[data-lit]:not([data-selected]) {
     fill: var(--color-surface-inset);
   }
 }

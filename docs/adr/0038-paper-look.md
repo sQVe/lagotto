@@ -18,9 +18,11 @@ such as a menu, dialog or comment, has a surface of its own with an edge and a s
 Mark changed lines with a green or red line number, and a bar between the number and the code, close
 to the text that it is about. Give the code of a changed line a faint fill, so the reader sees at
 once which lines belong to the change, and the words that changed a slightly stronger one. The
-number stays on the page. Do this in one column and in two. A new or removed file has no fill,
-because all of it changed and a fill would say nothing. In a rendered document, give new and removed
-blocks a faint fill too. Orange marks where the reader is and what needs attention.
+number stays on the page. Do this in one column and in two. In connected columns the fill also runs
+behind the number, out to the band, so show the bar there only on a viewed change and while the
+whole change is pointed at or selected. A new or removed file has no fill, because all of it changed
+and a fill would say nothing. In a rendered document, give new and removed blocks a faint fill too.
+Orange marks where the reader is and what needs attention.
 
 Let color say that a change is not viewed yet. A viewed change turns gray, also when it is the
 current one or pointed at. When the current one kept its red or green number, it was hard to see
