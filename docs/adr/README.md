@@ -37,6 +37,7 @@ enough to understand the choice and why in one reading.
 - [0015: Trust the selected checkout as Git does](./0015-checkout-trust.md)
 - [0016: Read code structure from syntax trees](./0016-code-structure.md)
 - [0026: Review the working tree against the merge base](./0026-compared-changes.md)
+- [0052: Read T3 through its tools for other programs](./0052-t3-connection.md)
 
 ### AI review
 

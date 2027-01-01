@@ -62,6 +62,7 @@ export const icons = {
   check: 'M20 6 9 17l-5-5',
   clear: 'M18 6 6 18M6 6l12 12',
   code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  connection: 'M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z',
   collapse: 'M7 20l5-5 5 5M7 4l5 5 5-5',
   columns:
     'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM12 3v18',

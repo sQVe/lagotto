@@ -5,6 +5,7 @@ import { Bases, NamedDefault, PickedBase } from './bases.ts';
 import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
 import { LineRanges, Lines } from './lineRanges.ts';
+import { FoundT3 } from './t3/work.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
@@ -751,6 +752,10 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Array(PageResult),
     error: ReviewError,
   }),
+  Rpc.make('findT3', { success: FoundT3 }),
+  /** Takes a code that the reader made in T3. */
+  Rpc.make('connectT3', { payload: { code: Schema.String }, error: ReviewError }),
+  Rpc.make('disconnectT3', { error: ReviewError }),
   /** Runs the reader's saved editor command. The page never says which program or path. */
   Rpc.make('openInEditor', { payload: FileLine, error: ReviewError }),
   /**

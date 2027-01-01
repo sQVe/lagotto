@@ -30,7 +30,7 @@ import { nameTime } from './versions/nameTime.ts';
 
 type Client = Effect.Success<Connections['Service']['current']>;
 
-const explain = (error: unknown) =>
+export const explain = (error: unknown): string =>
   error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
