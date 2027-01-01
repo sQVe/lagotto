@@ -312,6 +312,21 @@
   }
 }
 
+.callerText {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.callerName {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
 /* The colors that the lines have in the diff. The name keeps its own. */
 ::highlight(code-keyword) {
   color: var(--color-syntax-keyword);
@@ -339,6 +354,7 @@
 
 .placeNote {
   flex: none;
+  font-family: var(--font-sans);
   color: var(--color-text-quiet);
   font-size: var(--text-small);
 }

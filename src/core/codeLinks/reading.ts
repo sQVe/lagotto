@@ -20,6 +20,8 @@ interface Reference {
 /** What was found in a file so far. A name is looked up once all declarations are known. */
 export interface Reading {
   readonly references: Reference[];
+  /** The only properties that code takes of a name, by its node, when the code says which. */
+  readonly taken: Map<number, readonly string[]>;
   readonly declared: { readonly scope: Scope; readonly binding: Binding }[];
   readonly exported: Map<string, Find>;
   readonly stars: string[];
@@ -113,3 +115,14 @@ export const wrappers = new Set([
   'satisfies_expression',
   'non_null_expression',
 ]);
+
+/** The code inside brackets and what only tells its type. */
+export const unwrap = (node: Node | null): Node | null => {
+  if (!node || !wrappers.has(node.type)) {
+    return node;
+  }
+
+  const inner = childrenOf(node).find(({ type: kind }) => kind !== 'comment');
+
+  return unwrap(inner ?? null);
+};

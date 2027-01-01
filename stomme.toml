@@ -904,6 +904,7 @@ imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 path = "src/ui/DiffView/names"
 imports = [
   "core/codeLinks",
+  "core/lineRanges",
   "kit/keyboard/platform",
   "kit/overlays/contextMenu",
   "ui/DiffView/layout/place",

@@ -19,7 +19,11 @@ const none = { total: 0, places: [] };
 const excerpt = ['import { ', 'round', ' }'] as const;
 
 /** Draws an answer with one definition and no uses, and checks what the page says about it. */
-const expectWords = (answer: Partial<typeof NamePlaces.Type>, words: string) =>
+const expectWords = (
+  answer: Partial<typeof NamePlaces.Type>,
+  words: string,
+  { last, since }: { readonly last?: number; readonly since?: number } = {},
+) =>
   Effect.gen(function* () {
     const place = { file: 0, path: 'one.ts', line: 1, start: 9, end: 14, excerpt };
 
@@ -35,11 +39,13 @@ const expectWords = (answer: Partial<typeof NamePlaces.Type>, words: string) =>
 
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    const shown = since === undefined ? loaded : { ...loaded, review: { ...loaded.review, since } };
+
+    scene.resolve(ReadReview, shown).expectMount(ResizePanel({}));
 
     scene.childEmit(DiffView, {
       _tag: 'AskedName',
-      at: { index: 0, side: 'right', line: 3, character: 9 },
+      at: { index: 0, side: 'right', line: 3, character: 9, ...(last !== undefined && { last }) },
       wentOn: false,
     });
 
@@ -53,6 +59,13 @@ const expectWords = (answer: Partial<typeof NamePlaces.Type>, words: string) =>
       scene.expectMount(ColorCode({ path: 'call.ts', excerpt, from: 0 }));
       scene.expect(Locator.text('Passed in')).toHaveCount(1);
       scene.expect(Locator.className('matchLine')).toHaveCount(2);
+    }
+
+    for (const { caller } of answer.callers?.places ?? []) {
+      const old = since === undefined ? 'Already on main' : 'Already there';
+      const label = `call.ts, line 9: ${caller?.name}, ${caller?.isNew === true ? 'New' : old}`;
+
+      scene.expect(HtmlLocator.role('button', { name: label })).toHaveCount(1);
     }
 
     const inArea = Locator.inside(Locator.className('besideTop'));
@@ -105,6 +118,46 @@ it.effect('draws one passing row below the definition', () =>
     { passedIn: { total: 1, places: [{ path: 'call.ts', line: 9, start: 9, end: 14, excerpt }] } },
     'Not used anywhere else.',
   ),
+);
+
+it.effect('says first what uses a new name, when that says enough', () =>
+  Effect.gen(function* () {
+    for (const [only, text] of [
+      ['tests', 'Only tests use this.'],
+      ['nothing', 'Nothing uses this yet.'],
+      ['new', 'Only new code uses this.'],
+    ] as const) {
+      yield* expectWords({ only }, text);
+    }
+
+    yield* expectWords({ lost: 'round' }, 'Lagotto cannot tell what else uses round.');
+
+    yield* expectWords(
+      { lost: 'Shop.sum', otherLanguages: 1 },
+      'Lagotto cannot tell what else uses Shop.sum. Does not cover 1 file in another language that may use it.',
+    );
+  }),
+);
+
+it.effect('draws who leads to a name, and names the lines that it was asked from', () =>
+  Effect.gen(function* () {
+    const place = { file: 0, path: 'call.ts', line: 9, start: 9, end: 14, excerpt };
+
+    const callers = {
+      total: 2,
+      places: [
+        { ...place, caller: { name: 'fits', isNew: true } },
+        { ...place, caller: { name: 'listGroups', isNew: false } },
+      ],
+    };
+
+    const unused = 'Not used anywhere else.';
+
+    yield* expectWords({ callers }, unused);
+    yield* expectWords({ callers }, unused, { since: 1 });
+    yield* expectWords({}, 'The function around lines 3 to 5. ' + unused, { last: 5 });
+    yield* expectWords({}, 'The function around line 3. ' + unused, { last: 3 });
+  }),
 );
 
 it.effect('the area is marked as loading until the answer comes, also when it has no places', () =>

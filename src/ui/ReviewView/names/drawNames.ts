@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
+import { showHidden } from '../../../core/hiddenCharacters.ts';
 import type { NamePlaces } from '../../../core/review.ts';
 import { plainButton } from '../../../kit/controls/button.ts';
 import { drawIcon } from '../../../kit/icons/iconElement.ts';
@@ -45,8 +46,22 @@ const describeStop = ({ stopped }: FoundName['found']) => {
   }
 };
 
+const users = {
+  tests: 'Only tests use this.',
+  nothing: 'Nothing uses this yet.',
+  new: 'Only new code uses this.',
+};
+
+const describeUsers = ({ only, lost }: FoundName['found']) => {
+  if (only) {
+    return users[only];
+  }
+
+  return lost === undefined ? '' : `Lagotto cannot tell what else uses ${showHidden(lost)}.`;
+};
+
 const describe = (found: FoundName['found']) => {
-  const { definitions, uses, unknown, from } = found;
+  const { definitions, uses, unknown, from, only, lost } = found;
   const skipped = describeSkipped(found);
 
   if (definitions.total === 0) {
@@ -58,7 +73,8 @@ const describe = (found: FoundName['found']) => {
   const origin =
     from === undefined ? '' : `Imported from ${from}, where Lagotto finds no definition.`;
 
-  const isAlone = uses.total + unknown.total === 0 && skipped === '';
+  const isKnown = only !== undefined || lost !== undefined;
+  const isAlone = uses.total + unknown.total === 0 && skipped === '' && !isKnown;
 
   return [describeStop(found), origin, isAlone ? 'Not used anywhere else.' : skipped]
     .filter(Boolean)
@@ -76,7 +92,11 @@ const nameDefinitions = ({ definitions, from }: FoundName['found']) => {
   return definitions.total === 1 ? 'Definition' : plural(definitions.total, 'definition');
 };
 
-const drawFound = (h: H, answer: FoundName) => {
+/** What to call code that the version before has too. */
+const describeOld = ({ since, base }: Ready['review']) =>
+  since === undefined ? 'Already on ' + base : 'Already there';
+
+const drawFound = (h: H, answer: FoundName, review: Ready['review']) => {
   const { found, row: at, listsUnknown } = answer;
   const { definitions, unknown, uses } = found;
   const { groups, unknownAt } = groupsOf(answer);
@@ -85,6 +105,7 @@ const drawFound = (h: H, answer: FoundName) => {
     definitions: nameDefinitions(found),
     passedIn: 'Passed in',
     uses: plural(uses.total, 'use'),
+    callers: 'Called by, step by step',
   };
 
   const inReview = new Set<string>();
@@ -95,9 +116,18 @@ const drawFound = (h: H, answer: FoundName) => {
     }
   }
 
+  const describeCaller = ({ name, isNew }: NonNullable<Group['places'][number]['caller']>) => ({
+    name: showHidden(name),
+    note: isNew ? 'New' : describeOld(review),
+  });
+
   const drawRows = ({ places }: Group, from: number) =>
     drawPlaces(h, {
-      rows: places.map((place, index) => ({ ...place, row: from + index })),
+      rows: places.map(({ caller, ...place }, index) => ({
+        ...place,
+        ...(caller && { caller: describeCaller(caller) }),
+        row: from + index,
+      })),
       at,
       noteOf: (path) => (inReview.has(path) ? undefined : 'Not changed'),
       clicked: (row) => ReviewMessage.ClickedNamedPlace({ row }),
@@ -164,13 +194,34 @@ const drawFound = (h: H, answer: FoundName) => {
 const describeSide = ({ at }: FoundName) =>
   at?.side === 'before' ? 'This is the code before the change.' : '';
 
+const describeLines = ({ at }: NameAnswer) => {
+  if (at?.last === undefined) {
+    return '';
+  }
+
+  return at.last === at.line ? `line ${at.line}` : `lines ${at.line} to ${at.last}`;
+};
+
+const sayFound = (answer: FoundName) => {
+  const lines = describeLines(answer);
+  const around = lines === '' ? '' : `The function around ${lines}.`;
+
+  return [describeUsers(answer.found), around, describeSide(answer), describe(answer.found)]
+    .filter(Boolean)
+    .join(' ');
+};
+
 const say = (answer: NameAnswer | undefined, letters: boolean) => {
   if (answer?.state === 'found') {
-    return [describeSide(answer), describe(answer.found)].filter(Boolean).join(' ');
+    return sayFound(answer);
   }
 
   if (answer?.state === 'failed') {
     return answer.problem;
+  }
+
+  if (answer?.state === 'nothing' && answer.at?.last !== undefined) {
+    return `Lagotto finds no function with a name around ${describeLines(answer)}.`;
   }
 
   const again = letters ? ', then press D.' : ', then ask again.';
@@ -189,7 +240,7 @@ export const drawNames = (
   const isFound = answer?.state === 'found';
   const heading = isFound ? answer.found.name : 'Definition and uses';
   const role = answer?.state === 'failed' ? 'alert' : 'status';
-  const list = isFound ? drawFound(h, answer) : null;
+  const list = isFound ? drawFound(h, answer, model.review) : null;
 
   return h.div
     .key('names')

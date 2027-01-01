@@ -358,3 +358,84 @@ it.effect('reads the passing line and caller count from the requested side', () 
     expect(after?.passedIn).toBeUndefined();
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('says who leads to a new name, and which function some lines are in', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+    const same = 'export const same = 1;\n'.repeat(20);
+
+    yield* write({
+      'menu.ts': 'export const list = () => {\n  return [];\n};',
+      'old.ts': 'export const kept = () => 1;\n' + same,
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+    yield* runGit(root, ['mv', 'old.ts', 'moved.ts']);
+
+    yield* write({
+      'add.ts': 'export const add = () => {\n  return 1;\n};\nexport const twice = () => add();',
+      'menu.ts':
+        "import { twice } from './add';\nexport const list = () => {\n  return [twice()];\n};",
+      'moved.ts':
+        "import { rare } from './rare';\nexport const kept = () => rare2();\n" +
+        same +
+        'const rare2 = () => rare();',
+      'rare.ts': 'export const rare = () => 1;',
+    });
+
+    const { findName, files } = yield* readReview(root);
+    const indexOf = (name: string) => files.findIndex(({ path }) => path === name);
+    const lines = { path: 'add.ts', side: 'after', line: 2, character: 0, last: 3 } as const;
+    const found = yield* findName(lines);
+
+    expect(found).toMatchObject({
+      name: 'add',
+      uses: { total: 1 },
+      callers: {
+        total: 2,
+        places: [
+          { caller: { name: 'twice', isNew: true }, file: indexOf('add.ts'), line: 4, start: 27 },
+          { caller: { name: 'list', isNew: false }, file: indexOf('menu.ts'), line: 3, start: 10 },
+        ],
+      },
+    });
+
+    // Git follows the file to its new name, so what is in it was there before.
+    const moved = yield* findName({ path: 'rare.ts', side: 'after', line: 1, character: 13 });
+
+    expect(moved?.callers?.places).toMatchObject([
+      { caller: { name: 'rare2', isNew: true } },
+      { caller: { name: 'kept', isNew: false }, path: 'moved.ts' },
+    ]);
+
+    expect(yield* findName({ ...lines, line: 1, last: 4 })).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('knows the functions of a file that Git no longer tracks', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({ 'cached.ts': 'export const kept = () => 1;' });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+    yield* runGit(root, ['rm', '-q', '--cached', 'cached.ts']);
+
+    yield* write({
+      'cached.ts':
+        "import { once } from './once';\nconst next = () => once();\nexport const kept = () => next();",
+      'once.ts': 'export const once = () => 1;',
+    });
+
+    const { findName } = yield* readReview(root);
+    const found = yield* findName({ path: 'once.ts', side: 'after', line: 1, character: 13 });
+
+    expect(found?.callers?.places).toMatchObject([
+      { caller: { name: 'next', isNew: true } },
+      { caller: { name: 'kept', isNew: false } },
+    ]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

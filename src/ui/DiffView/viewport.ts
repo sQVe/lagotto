@@ -263,7 +263,8 @@ export const viewport = (
   });
 
   let searching: Search | undefined;
-  const names = diffNames({ ...review, matches, selecting, report: report.named });
+  const aboutPlaces = () => subjects.aboutPlaces();
+  const names = diffNames({ ...review, matches, selecting, aboutPlaces, report: report.named });
 
   const { attach, fillGap, prune } = blockDrawing({
     ...review,
