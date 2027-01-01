@@ -327,7 +327,7 @@ Use a review with several files and comments in more than one of them.
    marked. Click in the empty area and press the down arrow. Expect the code to scroll. Do the same
    with Shift+J, Ctrl+D and G G. Write two comments, click below them and press J and K. Expect an
    outline on a comment, and the diff to stay. Reload, press D on a name and J while the area says
-   “Looking…”. Expect the diff to stay and the first row to get the outline.
+   “Looking…”. Expect the diff to stay and the first row to get a soft fill.
 9. Reload and press B. Expect a list of icons at the right edge, with only the comments not dimmed,
    and their name beside it. Press the arrows and expect the other names. Press B, and the same with
    Escape and with a click outside. Expect the list gone each time, and J to go to the next change.
