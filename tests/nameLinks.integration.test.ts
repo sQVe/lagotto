@@ -413,3 +413,29 @@ it.effect('says who leads to a new name, and which function some lines are in', 
     expect(yield* findName({ ...lines, line: 1, last: 4 })).toBeUndefined();
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('knows the functions of a file that Git no longer tracks', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({ 'cached.ts': 'export const kept = () => 1;' });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+    yield* runGit(root, ['rm', '-q', '--cached', 'cached.ts']);
+
+    yield* write({
+      'cached.ts':
+        "import { once } from './once';\nconst next = () => once();\nexport const kept = () => next();",
+      'once.ts': 'export const once = () => 1;',
+    });
+
+    const { findName } = yield* readReview(root);
+    const found = yield* findName({ path: 'once.ts', side: 'after', line: 1, character: 13 });
+
+    expect(found?.callers?.places).toMatchObject([
+      { caller: { name: 'next', isNew: true } },
+      { caller: { name: 'kept', isNew: false } },
+    ]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

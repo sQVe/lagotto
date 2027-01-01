@@ -106,13 +106,15 @@ export const diffNames = ({
   let down = { x: 0, y: 0 };
   let linked: HTMLElement | undefined;
 
+  const isRuled = (index: number) => hasRules(files[index]?.path ?? '');
+
   /** The file of a drawn line, when there are rules for its language. */
   const fileOf = (row: HTMLElement) => {
     const root = row.getRootNode();
     const page = root instanceof ShadowRoot ? pageOf(root.host) : undefined;
     const index = blocks().find((block) => block.page === page)?.index ?? -1;
 
-    return hasRules(files[index]?.path ?? '') ? index : undefined;
+    return isRuled(index) ? index : undefined;
   };
 
   const spotOf = (name: DrawnName | undefined): NameSpot | undefined => {
@@ -160,22 +162,24 @@ export const diffNames = ({
   /** Tells selected lines from others, when they are in a file with rules. */
   const linesKey = () => {
     const parts = selecting.within() ? [] : selecting.selected();
-    const coded = parts.filter((part) => part.kind === 'code');
-    const page = coded[0]?.first.page;
-    const block = blocks().find((one) => one.page === page);
+    const ruled = blocks().filter(({ index }) => isRuled(index));
+    const pages = new Set(ruled.map(({ page }) => page));
+
+    const coded = parts.flatMap((part) =>
+      part.kind === 'code' && part.pages.some((page) => pages.has(page)) ? [part] : [],
+    );
 
     const keys = coded.map(({ side, first, last }) =>
       [side, first.page, first.line, last.page, last.line].join(' '),
     );
 
-    const path = files[block?.index ?? -1]?.path ?? '';
-
-    return hasRules(path) ? keys.join(',') : undefined;
+    return keys.length > 0 ? keys.join(',') : undefined;
   };
 
   const askLines = async () => {
     const isHere = selecting.hold();
-    const [about] = await aboutPlaces();
+    const places = await aboutPlaces();
+    const about = places.find(({ index }) => isRuled(index));
 
     if (!about || !isHere() || signal.aborted) {
       return;
@@ -349,7 +353,7 @@ export const diffNames = ({
     placed.set(next);
     mounted.forEach(placed.show);
 
-    if (next && hasRules(files[next.index]?.path ?? '')) {
+    if (next && isRuled(next.index)) {
       const { index, side, line, start } = next;
 
       noted = { index, side, line, character: start };
@@ -404,7 +408,8 @@ export const diffNames = ({
         // The reader let go of the lines.
         report(undefined, true);
       } else {
-        askLines().catch(() => {
+        askLines().catch((error: unknown) => {
+          reportError(error);
           report(undefined, true);
         });
       }

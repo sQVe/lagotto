@@ -247,10 +247,9 @@ export const callersOf = <E, R>(
     }
 
     const [asked] = looked;
+    const isHidden = yield* canHideUses(looked);
 
-    return asked && (yield* canHideUses(looked))
-      ? { steps: [], lost: asked.binding.name }
-      : { only: 'new', steps: [] };
+    return asked && isHidden ? { steps: [], lost: asked.binding.name } : { only: 'new', steps: [] };
   });
 
   const findUnused = Effect.fnUntraced(function* (target: Target, users: Users, found: Found) {
