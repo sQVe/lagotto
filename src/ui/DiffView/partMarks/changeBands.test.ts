@@ -1,6 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { changeBands, outlined, stretchesIn, withNeck } from './changeBands.ts';
+import {
+  changeBands,
+  cutsIn,
+  outlined,
+  stretchesIn,
+  withNeck,
+  withoutMoves,
+} from './changeBands.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -45,6 +52,27 @@ test('a change has another band from where its lines are viewed or current', () 
   expect(stretchesIn({ left: [], right })).toMatchObject([
     { from: 0, to: 0, isViewed: true, isCurrent: false },
     { from: 1, to: 2, isViewed: false, isCurrent: true },
+  ]);
+});
+
+test('lines that moved share no band with what is beside them', () => {
+  const left = [line(0, removed, 'data-move'), line(1, removed)];
+  const right = [line(0, added), line(1, added, 'data-move')];
+
+  expect(stretchesIn(withoutMoves({ left, right }))).toMatchObject([
+    { from: 0, to: 1, isOld: true, isNew: true },
+  ]);
+
+  expect(stretchesIn(withoutMoves({ left: left.slice(0, 1), right: right.slice(1) }))).toEqual([]);
+});
+
+test('a band ends where lines between its own ones moved', () => {
+  const left = [line(0, removed), line(1, removed, 'data-move'), line(2, removed)];
+  const columns = { left, right: [line(0, added), line(1, added), line(2, added)] };
+
+  expect(stretchesIn(withoutMoves(columns), cutsIn(columns))).toMatchObject([
+    { from: 0, to: 1, isOld: true, isNew: true },
+    { from: 2, to: 2, isOld: true, isNew: true },
   ]);
 });
 

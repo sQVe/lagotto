@@ -25,6 +25,8 @@ export interface DiffSlot {
   notes: readonly Note[];
   container?: HTMLElement | undefined;
   drawn: boolean;
+  /** Whether lines of its file moved, whose bands need room. */
+  hasMoves: boolean;
   onRender: (container: HTMLElement) => void;
 }
 
@@ -188,6 +190,7 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
 
     const slot: DiffSlot = {
       drawn: false,
+      hasMoves: false,
       notes: [],
       onRender: noop,
       viewer: new FileDiff<HTMLElement>(
@@ -199,6 +202,7 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
           renderAnnotation: ({ metadata }) => metadata,
           onPostRender: (container, _viewer, phase) => {
             container.toggleAttribute('data-connected', connected);
+            container.toggleAttribute('data-has-moves', slot.hasMoves);
 
             if (wrap && phase !== 'unmount' && container.shadowRoot) {
               markIndents(container.shadowRoot, tabWidth, space);
@@ -330,6 +334,7 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
     const lineAnnotations = annotationsOf(notes);
 
     slot.drawn = false;
+    slot.hasMoves = (block.file.moves?.length ?? 0) > 0;
     slot.fileDiff = fileDiff;
     slot.notes = notes;
 

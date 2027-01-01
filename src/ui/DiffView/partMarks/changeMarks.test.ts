@@ -14,6 +14,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** What only files with moved lines need. */
+const unmoved = {
+  node: {} as HTMLElement,
+  blocks: () => [],
+  rowHeight: () => 20,
+  jump: () => ({ toLine: () => {} }),
+};
+
 /** What the row of a file without lines to show, such as a binary file, is marked with. */
 const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: () => [] }) => {
   const attributes = new Set<string>();
@@ -37,6 +45,7 @@ const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: 
     marks: { endOf: () => undefined, isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
     stops: { after: () => undefined },
     depths: { bottomOf: () => 0, depthOf: () => 0, isUnwrapped: () => true },
+    ...unmoved,
     layout: () => 'unified',
     drawing: () => ({ connected: false }),
     isFileViewed: () => isFileViewed,
@@ -105,6 +114,7 @@ const showChange = (connected: boolean) => {
       depthOf: ({ row }) => row * 20,
       isUnwrapped: () => true,
     },
+    ...unmoved,
     layout: () => 'split',
     drawing: () => ({ connected }),
     isFileViewed: () => false,

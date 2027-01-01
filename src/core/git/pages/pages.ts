@@ -3,6 +3,8 @@ import { Buffer, isAscii, isUtf8 } from 'node:buffer';
 import { holdsHidden } from '../../hiddenCharacters.ts';
 import type { LineRange, Lines } from '../../lineRanges.ts';
 import { isPicturePath } from '../../picturePath.ts';
+import { moveFinder } from './moves.ts';
+import type { Move } from './moves.ts';
 import { pager } from './pager.ts';
 import type { Edit, Slice, Stop } from './pager.ts';
 
@@ -35,6 +37,8 @@ interface Paged {
   headings?: string[];
   additions: number;
   deletions: number;
+  /** The blocks of lines that stand elsewhere in the new version. */
+  moves?: readonly Move[];
   /** The unchanged new lines that are there because comments are about them. */
   commented?: readonly LineRange[];
 }
@@ -282,6 +286,7 @@ export const indexPatch = (
   let secondHalf = false;
   let split = pager(2);
   let unified = pager(1);
+  let moved = moveFinder();
   let inHunk = false;
   let regular = false;
   /** Whether the next line in the new version is the first one of the file. */
@@ -322,6 +327,12 @@ export const indexPatch = (
 
     file.changed = two.changed;
 
+    const moves = moved.finish();
+
+    if (moves.length > 0) {
+      file.moves = moves;
+    }
+
     if (two.commented.length > 0) {
       file.commented = two.commented;
     }
@@ -354,6 +365,7 @@ export const indexPatch = (
 
     split = pager(2);
     unified = pager(1);
+    moved = moveFinder();
   };
 
   const findCommented = (entry: Entry | undefined) => commented.get(entry?.path ?? '');
@@ -428,8 +440,18 @@ export const indexPatch = (
 
     split.hunk(left, right, !inHunk);
     unified.hunk(left, right, !inHunk);
+    moved.hunk(left, right);
     inHunk = true;
     isStart = right === 1;
+  };
+
+  const noteMoved = ({ status }: Entry, marker: string, data: Buffer) => {
+    // Only a file with an old and a new version can have lines that moved.
+    if (keptStatuses.has(status)) {
+      const end = data.at(-1) === newline ? data.length - 1 : data.length;
+
+      moved.line(marker, data.subarray(1, end));
+    }
   };
 
   const read = (entry: Entry, marker: string, data: Buffer) => {
@@ -445,10 +467,13 @@ export const indexPatch = (
     } else if (marker === '\\') {
       split.note();
       unified.note();
+      moved.note();
     } else {
       countLine(entry, marker);
       split.line(marker);
       unified.line(marker);
+
+      noteMoved(entry, marker, data);
 
       if (marker === '+' && entry.hiddenCharacters !== true && addsHidden(data, isStart)) {
         entry.hiddenCharacters = true;

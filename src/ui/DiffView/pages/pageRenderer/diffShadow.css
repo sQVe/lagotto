@@ -311,6 +311,11 @@
   background: var(--diffs-line-bg, var(--diffs-computed-diff-line-bg));
 }
 
+/* Room to follow bands that cross each other. */
+:host([data-connected][data-has-moves]) [data-diff-type='split'] {
+  column-gap: calc(var(--space-9) + var(--space-10));
+}
+
 /* Pierre puts both columns in one grid here, which keeps their lines level. */
 :host([data-connected]) [data-diff-type='split'][data-overflow='wrap'] > [data-code] {
   display: grid;
@@ -392,4 +397,36 @@
 /* The colored lines have square ends, so cover what is outside the round corners. */
 .bandCorner {
   fill: var(--color-code);
+}
+
+/* Lines that only stand elsewhere are neither new nor removed. */
+:host([data-connected]) [data-diff-type='split'] [data-move] {
+  --moved: var(--color-code-moved);
+  --moved-bar: var(--color-moved-bar);
+  --changed-word: transparent;
+
+  &[data-other-move] {
+    --moved: var(--color-code-moved-other);
+    --moved-bar: var(--color-moved-other-bar);
+  }
+
+  &[data-line-type]:not([data-viewed]) {
+    --diffs-computed-diff-line-bg: var(--moved);
+  }
+
+  &[data-lit]:not([data-selected], [data-viewed]) {
+    --diffs-line-bg: var(--moved);
+  }
+
+  &[data-column-number]:is([data-viewed], [data-lit], [data-selected])::before {
+    background: var(--moved-bar);
+  }
+
+  &:not([data-viewed]) [data-line-number-content] {
+    color: var(--color-code-moved-sign);
+  }
+
+  &[data-other-move]:not([data-viewed]) [data-line-number-content] {
+    color: var(--color-code-moved-other-sign);
+  }
 }

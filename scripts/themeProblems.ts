@@ -18,6 +18,8 @@ const code = [
   'code-removed-word',
   'code-removed-current',
   'code-removed-current-word',
+  'code-moved',
+  'code-moved-other',
   'surface-inset',
   'selection-line',
 ];
@@ -70,6 +72,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'code-viewed-picked': ['selection-line', 'surface-inset'],
   'code-added-sign': ['code-added', 'code-added-current', 'selection-line'],
   'code-removed-sign': ['code-removed', 'code-removed-current', 'selection-line'],
+  'code-moved-sign': ['code-moved', 'selection-line'],
+  'code-moved-other-sign': ['code-moved-other', 'selection-line'],
   'syntax-keyword': code,
   'syntax-string': code,
   'syntax-comment': code,
@@ -82,6 +86,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 const lines = [
   'added-bar',
   'removed-bar',
+  'moved-bar',
+  'moved-other-bar',
   'edited-bar',
   'border',
   'shadow',

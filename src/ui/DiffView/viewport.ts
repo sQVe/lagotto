@@ -345,7 +345,12 @@ export const viewport = (
     isDrawn: () => heights.isDrawn(),
   });
 
-  const changes = changeMarks({ ...place, depths, isFileViewed: states.isViewed });
+  const changes = changeMarks({
+    ...place,
+    depths,
+    isFileViewed: states.isViewed,
+    jump: () => jump,
+  });
 
   marks.set(states.viewed, initial.parts);
 

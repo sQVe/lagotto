@@ -84,6 +84,17 @@ change along its band, because a rectangle around both sides would hold lines th
 Pierre has no such layout, so hide its empty rows in CSS and draw the bands ourselves. Automatic
 never picks it.
 
+In that layout, join a block of lines that only moved within its file with the place where it was,
+because nobody has to read it again. Find such blocks where we read Git's patch: Git can color moved
+lines, but does not say which old block belongs to which new one. Take only lines that are exactly
+the same, at least three with words and 40 letters or digits together, because shorter blocks in our
+own history often were the same by chance. Start from a line that is there once on each side. A
+wrong pair would tell the reader to skip code that is new. Draw the bands over all pages of the
+file, because a block mostly moves to another hunk, and leave more room between the columns of such
+a file, so that bands that cross can be followed. When both places do not fit on the screen
+together, show a label that goes to the other one instead of a band that runs out of view. Count,
+view and comment on moved lines as on any other removed and added lines.
+
 Wrap long lines unless the reader turns it off. Pierre wraps and keeps both versions of a line
 level. We add how far continued rows start in, in CSS, so selection still works on real text.
 Splitting lines into rows ourselves would give exact heights early, but copying would have to undo
