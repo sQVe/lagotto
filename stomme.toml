@@ -26,6 +26,10 @@ imports = [
 path = "src/app/browserHost.ts"
 imports = ["app/host"]
 
+[modules."app/comments/about"]
+path = "src/app/comments/about.ts"
+imports = ["app/loadedReviews", "core/comments", "core/review"]
+
 [modules."app/dataFolder"]
 path = "src/app/dataFolder.ts"
 imports = ["core/choices"]
@@ -54,6 +58,7 @@ imports = [
 path = "src/app/host.ts"
 imports = [
   "app/branchLists",
+  "app/comments/about",
   "app/filesLeft",
   "app/loadedReviews",
   "app/openedLast",
@@ -154,7 +159,11 @@ imports = [
 
 [modules."app/t3/withT3"]
 path = "src/app/t3/withT3.ts"
-imports = ["core/review", "core/t3"]
+imports = ["app/t3/workFinder", "core/review", "core/t3", "core/t3/work"]
+
+[modules."app/t3/workFinder"]
+path = "src/app/t3/workFinder.ts"
+imports = ["core/git", "core/t3", "core/t3/work"]
 
 [modules."app/textFieldMenu"]
 path = "src/app/textFieldMenu.ts"
@@ -212,6 +221,7 @@ imports = []
 [modules."core/git"]
 path = "src/core/git"
 public = [
+  "src/core/git/remotes.ts",
   "src/core/git/since/carry.ts",
   "src/core/git/since/sections.ts",
   "src/core/git/since/since.ts",
@@ -358,6 +368,14 @@ imports = []
 path = "src/kit/controls/select.cases.ts"
 imports = ["kit/controls/select"]
 
+[modules."kit/controls/status"]
+path = "src/kit/controls/status.ts"
+imports = ["kit/overlays/Tooltip"]
+
+[modules."kit/controls/status.cases"]
+path = "src/kit/controls/status.cases.ts"
+imports = ["kit/controls/status"]
+
 [modules."kit/controls/switch"]
 path = "src/kit/controls/switch.ts"
 imports = []
@@ -422,6 +440,7 @@ imports = ["kit/keyboard/keyHints"]
 [modules."kit/overlays/commandPalette"]
 path = "src/kit/overlays/commandPalette.ts"
 imports = [
+  "kit/controls/status",
   "kit/icons",
   "kit/keyboard/keyHints",
   "kit/overlays/Tooltip",
@@ -1413,6 +1432,7 @@ imports = [
   "kit/FileTree",
   "kit/controls/button",
   "kit/controls/resizer",
+  "kit/controls/status",
   "kit/controls/undoNotice",
   "kit/icons",
   "kit/keyboard/holdKeys",
@@ -1442,6 +1462,7 @@ imports = [
   "ui/Logo",
   "ui/ViewMenu",
   "ui/beside",
+  "ui/branchWork",
   "ui/commands",
   "ui/comments",
   "ui/fileSelection",
@@ -1501,6 +1522,10 @@ imports = [
   "ui/DiffView/strayTyping",
   "ui/commands",
 ]
+
+[modules."ui/branchWork"]
+path = "src/ui/branchWork.ts"
+imports = ["core/t3/work", "kit/controls/status"]
 
 [modules."ui/commands"]
 path = "src/ui/commands.ts"
@@ -1626,10 +1651,12 @@ path = "src/ui/switcher.ts"
 imports = [
   "core/branchList",
   "core/review",
+  "core/t3/work",
   "kit/icons",
   "kit/overlays/commandPalette",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "ui/branchWork",
   "ui/commands",
 ]
 

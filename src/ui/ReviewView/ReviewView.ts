@@ -53,6 +53,7 @@ import {
   drawHiddenBelow,
   drawListState,
   drawLoad,
+  drawWork,
   drawNoMatches,
   drawOpening,
   drawOtherBase,
@@ -76,7 +77,7 @@ import { choosingBesideUpdates, drawBesideMenu } from './updates/besiding/choosi
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
-import { connectingT3Updates } from './updates/connectingT3/connectingT3.ts';
+import { connectingT3Updates, followingT3 } from './updates/connectingT3/connectingT3.ts';
 import { t3Layer } from './updates/connectingT3/hostT3.ts';
 import { copyingUpdates, passingOf } from './updates/copying/copying.ts';
 import { loadingUpdates } from './updates/loading.ts';
@@ -378,6 +379,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             ),
             load.inSidebar,
             commentsButton(h, model),
+            drawWork(h, model),
           ),
           drawViews(h, model),
           h.div.class('fileTools').children(
@@ -478,6 +480,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...model.switcher,
           ...placeOfReader(model),
           projects: projectsOf(model.repositories),
+          work: model.work,
           typed: (query) => ReviewMessage.TypedBranch({ query }),
           entered: ReviewMessage.EnteredBranch(),
           closed: ReviewMessage.ClosedSwitcher(),
@@ -666,6 +669,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     return [
       ...askingOf(model),
+      ...followingT3(model),
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.choices.letters ? [] : [silence]),
       pace,

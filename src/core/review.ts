@@ -752,7 +752,11 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Array(PageResult),
     error: ReviewError,
   }),
-  Rpc.make('findT3', { success: FoundT3 }),
+  /** Says what T3 does in these repositories, and how the connection to it is. */
+  Rpc.make('findT3', {
+    payload: { repositories: Schema.Array(Schema.String) },
+    success: FoundT3,
+  }),
   /** Takes a code that the reader made in T3. */
   Rpc.make('connectT3', { payload: { code: Schema.String }, error: ReviewError }),
   Rpc.make('disconnectT3', { error: ReviewError }),

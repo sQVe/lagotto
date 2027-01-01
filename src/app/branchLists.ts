@@ -2,7 +2,6 @@ import { Clock, Effect, Fiber, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import type { savedChoices } from '../core/choices/file.ts';
 import type { savedComments } from '../core/comments/file.ts';
 import type { savedReviews } from '../core/openedReviews.ts';
 import { ReviewError } from '../core/review.ts';
@@ -11,10 +10,11 @@ import type { OpenReview } from './loadedReviews.ts';
 import type { Openings } from './openings.ts';
 
 interface Known {
-  readonly opening: Pick<Openings, 'list' | 'hasOpened'>;
+  readonly opening: Pick<Openings, 'list'>;
   readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
   readonly comments: Pick<ReturnType<typeof savedComments>, 'count'>;
-  readonly choices: Pick<ReturnType<typeof savedChoices>, 'hasOpened'>;
+  /** Whether the reader opened a repository. */
+  readonly isAdded: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>;
 }
 
 /** After this, a project that takes long or hangs no longer keeps the next one waiting. */
@@ -25,7 +25,7 @@ export const branchLists = ({
   opening,
   visits,
   comments,
-  choices,
+  isAdded,
 }: Known): ((
   repository: string,
   /** The review that is on screen. */
@@ -47,10 +47,6 @@ export const branchLists = ({
 
     return yield* Fiber.join(reader);
   });
-
-  /** Git can start programs, so it only runs in repositories that the reader opened. */
-  const isAdded = (repository: string) =>
-    opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
 
   return Effect.fn('findBranches')(function* (repository, open) {
     if (!(yield* isAdded(repository))) {

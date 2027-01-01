@@ -269,6 +269,7 @@ export const openReview = ({
     removed: undefined,
     keyboard: false,
     t3: unaskedT3,
+    work: [],
     lacksFont: false,
     fonts: [],
     viewed: marks.viewed,

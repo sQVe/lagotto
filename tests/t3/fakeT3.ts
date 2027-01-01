@@ -7,7 +7,8 @@ import type { Scope } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { NetAddress } from 'effect/net';
 
-type Tool = (args: Readonly<Record<string, unknown>>) => unknown;
+import { threadTools } from './fakeThreads.ts';
+import type { FakeComputer } from './fakeThreads.ts';
 
 export interface FakeT3 {
   readonly home: string;
@@ -18,10 +19,13 @@ export interface FakeT3 {
   readonly codes: Set<string>;
   /** What a sign-in from a code may do, or nothing when T3 does not say. */
   approves: string | undefined;
-  readonly tools: Map<string, Tool>;
+  /** Where it runs, with what goes on there. */
+  computers: readonly FakeComputer[];
+  /** The threads that were read, in that order. */
+  readonly read: string[];
   /** Answers in place of T3 at a path. */
   readonly instead: Map<string, HttpServerResponse.HttpServerResponse>;
-  /** What it waits for before it answers at a path. */
+  /** What it waits for before it answers at a path, or about a tool, a computer or a thread. */
   readonly waits: Map<string, Effect.Effect<unknown>>;
   /** Forgets where the server is, as T3 does when it stops. */
   readonly stop: Effect.Effect<void>;
@@ -88,7 +92,8 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       tokens: new Set(),
       codes: new Set(),
       approves: 'orchestration:read',
-      tools: new Map(),
+      computers: [{ name: 'desktop', projects: [], threads: [] }],
+      read: [],
       instead: new Map(),
       waits: new Map(),
       stop: Effect.orDie(files.remove(record)),
@@ -150,8 +155,10 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       }
 
       const { id, params } = call;
-      const structuredContent = t3.tools.get(params?.name ?? '')?.(params?.arguments ?? {});
-      const result = call.method === 'initialize' ? {} : { structuredContent };
+      const tools = new Map(threadTools(t3.computers, (thread) => t3.read.push(thread)));
+      const structuredContent = tools.get(params?.name ?? '')?.(params?.arguments ?? {});
+      const isError = structuredContent === undefined;
+      const result = call.method === 'initialize' ? {} : { structuredContent, isError };
 
       // T3 answers as a stream too.
       return HttpServerResponse.text(
@@ -165,7 +172,11 @@ export const startT3: Effect.Effect<FakeT3, never, FileSystem.FileSystem | Scope
       const { pathname } = new URL(request.url, origin);
       const text = request.method === 'POST' ? yield* Effect.orDie(request.text) : '';
 
-      yield* t3.waits.get(pathname) ?? Effect.void;
+      const { name, arguments: args } = Option.getOrUndefined(decodeCall(text))?.params ?? {};
+
+      for (const about of [pathname, name, args?.['environmentId'], args?.['threadId']]) {
+        yield* t3.waits.get(String(about)) ?? Effect.void;
+      }
 
       const answers: Record<string, () => HttpServerResponse.HttpServerResponse> = {
         '/.well-known/oauth-authorization-server': () =>
