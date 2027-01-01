@@ -146,7 +146,7 @@ it.effect('stops at a method, which other code reaches through an object', () =>
   Effect.gen(function* () {
     const add = { 'add.ts': 'export const ‸add = () => 1;' };
     const sum = { 'shop.ts': shop('  sum() { return add(); }') };
-    const field = { 'shop.ts': shop('  sum = (() => add());') };
+    const field = { 'shop.ts': shop('  sum = (/* all */ () => add());') };
     const made = { 'shop.ts': shop('  constructor() { add(); }') };
 
     const using = {
@@ -327,6 +327,20 @@ it.effect('tells properties apart whose keys are numbers or empty', () =>
       expect(yield* lead(main, { ...other, ...using(`shop[${key}]`) })).toMatchObject({
         steps: [],
       });
+    }
+  }),
+);
+
+it.effect('follows a property that another one uses through the object', () =>
+  Effect.gen(function* () {
+    for (const key of ['other', '404']) {
+      const files = {
+        'add.ts': `const ‸add = () => 1;\nexport const shop = { run: add, ${key}() { return this.run(); } };`,
+      };
+
+      const callers = yield* lead(main, { ...files, ...using(`shop['${key}']()`) });
+
+      expect(callers?.steps).toEqual(['new shop.run add.ts:2', 'old main main.ts:2']);
     }
   }),
 );

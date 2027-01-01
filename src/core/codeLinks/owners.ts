@@ -62,8 +62,11 @@ const methodsOf = (body: Node, className: string): Owner[] =>
   });
 
 /** The properties of an object, which code can take one by one. */
-const propertiesOf = (object: Node, name: string, bindings: readonly Binding[]): Owner[] =>
-  childrenOf(object).flatMap((member) => {
+const propertiesOf = (object: Node, name: string, bindings: readonly Binding[]): Owner[] => {
+  // Through `this`, one property can use another.
+  const isApart = !/\bthis\b/u.test(object.text);
+
+  return childrenOf(object).flatMap((member) => {
     const isShort = member.type === 'shorthand_property_identifier';
     const key = member.childForFieldName('key') ?? member.childForFieldName('name');
     const known = isShort ? member : key;
@@ -79,11 +82,12 @@ const propertiesOf = (object: Node, name: string, bindings: readonly Binding[]):
         ...pointsOf(member),
         name: name + '.' + unquote(known),
         bindings,
-        ...(part !== undefined && { part }),
+        ...(isApart && part !== undefined && { part }),
         handsOn: false,
       },
     ];
   });
+};
 
 /** What a declaration holds that leads on by itself. */
 const partsOf = (holder: Node | null, name: string, bindings: readonly Binding[]): Owner[] => {

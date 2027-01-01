@@ -117,5 +117,12 @@ export const wrappers = new Set([
 ]);
 
 /** The code inside brackets and what only tells its type. */
-export const unwrap = (node: Node | null): Node | null =>
-  node && wrappers.has(node.type) ? unwrap(node.firstNamedChild) : node;
+export const unwrap = (node: Node | null): Node | null => {
+  if (!node || !wrappers.has(node.type)) {
+    return node;
+  }
+
+  const inner = childrenOf(node).find(({ type: kind }) => kind !== 'comment');
+
+  return unwrap(inner ?? null);
+};

@@ -160,6 +160,12 @@ const wholeImports = new RegExp(
   'gu',
 );
 
+/** All that takes names from a module. */
+const namedImports = new RegExp(
+  String.raw`\b(?:from|require${gap}\()${gap}['"\u0060]([^'"\u0060]+)['"\u0060]`,
+  'gu',
+);
+
 const importOf = (link: Link) => ('binding' in link ? link.binding.imported : link.imported);
 
 const throughStars = (exports: FileNames['exports'], name: string) =>
@@ -550,12 +556,21 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     return names.find((name) => name.line === line && name.start === start)?.takes;
   });
 
-  /** Whether a file exports a name of another file again. */
-  const handsOn = Effect.fnUntraced(function* (path: string, binding: Binding) {
+  /** Whether a file takes a name from the file that gives it, and exports it again. */
+  const handsOn = Effect.fnUntraced(function* (path: string, given: string, binding: Binding) {
+    const text = (yield* read(path)) ?? '';
+    const isGiven = (from: string) => moduleFile(path, from, has) === given;
+
+    // Most files only have the same word in them, and reading the names of all would be slow.
+    if (!Array.from(text.matchAll(namedImports)).some((match) => isGiven(match[1] ?? ''))) {
+      return false;
+    }
+
     const { exports } = yield* readNames(path);
 
     for (const link of exports.values()) {
-      const target = link && importOf(link) ? yield* follow(path, link) : undefined;
+      const imported = link && importOf(link);
+      const target = imported && isGiven(imported.from) ? yield* follow(path, link) : undefined;
 
       if (target?.binding === binding) {
         return true;
@@ -596,7 +611,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
           taking.push(file);
         }
 
-        if (yield* handsOn(file, binding)) {
+        if (yield* handsOn(file, given, binding)) {
           giving.add(file);
         }
       }
