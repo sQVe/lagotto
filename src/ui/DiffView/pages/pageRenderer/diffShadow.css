@@ -331,18 +331,13 @@
   height: 100%;
   pointer-events: none;
 
-  /* A band, and the line across a column that has none of its lines. */
   --band-old: var(--color-code-removed);
   --band-new: var(--color-code-added);
-  --band-old-place: var(--color-code-removed-current-word);
-  --band-new-place: var(--color-code-added-current-word);
 
   & [id$='-lit'],
   & [data-lit] {
     --band-old: var(--color-code-removed-current);
     --band-new: var(--color-code-added-current);
-    --band-old-place: var(--color-removed-bar);
-    --band-new-place: var(--color-added-bar);
   }
 }
 
@@ -381,21 +376,6 @@
 
 .band[data-kind][data-selected] {
   fill: var(--color-selection-line);
-}
-
-.bandPlace {
-  fill: none;
-  stroke: var(--band-new-place);
-  stroke-width: 2px;
-  shape-rendering: crispedges;
-
-  &[data-kind='removed'] {
-    stroke: var(--band-old-place);
-  }
-
-  &[data-viewed] {
-    stroke: var(--color-surface-inset);
-  }
 }
 
 .bandEdges {

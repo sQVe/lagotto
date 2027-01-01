@@ -142,7 +142,7 @@ const curvesOf = (old: Extent, next: Extent, { start, end }: Room) => {
 
 const isEmpty = ({ top, bottom }: Extent) => top === bottom;
 
-/** Makes a place without lines as high as the line across it, on the side that its band goes to. */
+/** Gives a place without lines the height of a neck, on the side that its band goes to. */
 export const withNeck = (extent: Extent, beside: Extent): Extent => {
   const { top } = extent;
 
@@ -192,7 +192,7 @@ const within = ({ top, bottom }: Extent): Extent => ({
   bottom: bottom - neck / 2,
 });
 
-/** The edges of a band, as thick as the line across an empty column, which they go on from. */
+/** The edges of a band, which meet in its neck. */
 const edgesOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
   const [one, other] = [within(old), within(next)];
   const { down, back } = curvesOf(one, other, room);
@@ -201,19 +201,6 @@ const edgesOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
     class: 'bandEdges',
     ...dataOf(stretch),
     d: `M${room.start} ${one.top}${down}M${room.end} ${other.bottom}${back}`,
-  });
-};
-
-/** The line across the column that has none of the lines. */
-const placeOf = (stretch: Stretch, { top, bottom }: Extent, { start, end, width }: Room) => {
-  const kind = kindOf(stretch);
-  const middle = (top + bottom) / 2;
-  const d = kind === 'added' ? `M0 ${middle}H${start}` : `M${end} ${middle}H${width}`;
-
-  return svg('path', {
-    class: 'bandPlace',
-    ...dataOf(stretch),
-    d,
   });
 };
 
@@ -272,20 +259,10 @@ const pathsOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
   const [left, right] = [endAt(old, next), endAt(next, old)];
   const band = bandOf(stretch, left, right, room);
 
-  // The outline is an edge, and goes across an empty column itself.
-  if (stretch.isCurrent) {
-    return [band, ...outline];
-  }
+  // The outline is an edge already.
+  const edges = stretch.isViewed && !stretch.isCurrent ? [edgesOf(stretch, left, right, room)] : [];
 
-  const edges = stretch.isViewed ? [edgesOf(stretch, left, right, room)] : [];
-
-  if (kindOf(stretch) === 'edited') {
-    return [...edges, band];
-  }
-
-  const empty = isEmpty(old) ? left : right;
-
-  return [...edges, band, placeOf(stretch, empty, room)];
+  return [...edges, band, ...outline];
 };
 
 /** What the lines of a band show together, apart from their own color. */
@@ -296,7 +273,7 @@ const lightBands = (root: ShadowRoot) => {
   const { left, right } = connectedRows(root, '[data-column-number]');
   const lines = [...left, ...right];
 
-  for (const band of root.querySelectorAll<SVGElement>('.band, .bandEdges, .bandPlace')) {
+  for (const band of root.querySelectorAll<SVGElement>('.band, .bandEdges')) {
     const [from, to] = [Number(band.dataset.from), Number(band.dataset.to)];
     const own = lines.filter(({ row }) => row >= from && row <= to);
 

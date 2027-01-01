@@ -75,12 +75,14 @@ pointer is let go, so it never flickers.
 
 Offer a third layout in which each column has only its own lines, because empty rows and lines
 pulled apart make the code harder to read as it is written. Join the old and the new lines of each
-change with a band between the columns. Start both columns level at each page, and leave what is
-empty at its end. A review of only changed code has many short pages, so lines that belong together
-stay close without scrolling the columns apart. Keep the rows of two columns for everything that
-counts rows, and measure where their lines are. Outline the current change along its band, because a
-rectangle around both sides would hold lines that are not in it. Pierre has no such layout, so hide
-its empty rows in CSS and draw the bands ourselves. Automatic never picks it.
+change with a band between the columns. In a column that has none of its lines, end the band at the
+edge, because a line across the code looks like a change of its own. Start both columns level at
+each page, and leave what is empty at its end. A review of only changed code has many short pages,
+so lines that belong together stay close without scrolling the columns apart. Keep the rows of two
+columns for everything that counts rows, and measure where their lines are. Outline the current
+change along its band, because a rectangle around both sides would hold lines that are not in it.
+Pierre has no such layout, so hide its empty rows in CSS and draw the bands ourselves. Automatic
+never picks it.
 
 Wrap long lines unless the reader turns it off. Pierre wraps and keeps both versions of a line
 level. We add how far continued rows start in, in CSS, so selection still works on real text.
