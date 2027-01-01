@@ -187,6 +187,23 @@ const bandOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
   });
 };
 
+const within = ({ top, bottom }: Extent): Extent => ({
+  top: top + neck / 2,
+  bottom: bottom - neck / 2,
+});
+
+/** The edges of a band, as thick as the line across an empty column, which they go on from. */
+const edgesOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
+  const [one, other] = [within(old), within(next)];
+  const { down, back } = curvesOf(one, other, room);
+
+  return svg('path', {
+    class: 'bandEdges',
+    ...dataOf(stretch),
+    d: `M${room.start} ${one.top}${down}M${room.end} ${other.bottom}${back}`,
+  });
+};
+
 /** The line across the column that has none of the lines. */
 const placeOf = (stretch: Stretch, { top, bottom }: Extent, { start, end, width }: Room) => {
   const kind = kindOf(stretch);
@@ -255,14 +272,20 @@ const pathsOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
   const [left, right] = [endAt(old, next), endAt(next, old)];
   const band = bandOf(stretch, left, right, room);
 
-  // The outline goes across an empty column itself.
-  if (stretch.isCurrent || kindOf(stretch) === 'edited') {
+  // The outline is an edge, and goes across an empty column itself.
+  if (stretch.isCurrent) {
     return [band, ...outline];
+  }
+
+  const edges = stretch.isViewed ? [edgesOf(stretch, left, right, room)] : [];
+
+  if (kindOf(stretch) === 'edited') {
+    return [...edges, band];
   }
 
   const empty = isEmpty(old) ? left : right;
 
-  return [band, placeOf(stretch, empty, room)];
+  return [...edges, band, placeOf(stretch, empty, room)];
 };
 
 /** What the lines of a band show together, apart from their own color. */

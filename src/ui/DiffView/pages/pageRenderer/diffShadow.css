@@ -370,9 +370,9 @@
   }
 }
 
-/* Viewed lines look unchanged, but their band still says why the lines below are not level. */
+/* Viewed lines have no fill that a band could join, so only its edges say why lines are not level. */
 .band[data-kind][data-viewed] {
-  fill: var(--color-surface-panel);
+  fill: none;
 
   &[data-lit]:not([data-selected]) {
     fill: var(--color-surface-inset);
@@ -396,6 +396,12 @@
   &[data-viewed] {
     stroke: var(--color-surface-inset);
   }
+}
+
+.bandEdges {
+  fill: none;
+  stroke: var(--color-surface-inset);
+  stroke-width: 2px;
 }
 
 .bandOutline {
