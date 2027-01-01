@@ -37,3 +37,9 @@
 .libraryDialogText {
   padding: var(--space-6) var(--space-5);
 }
+
+/* The list only draws the rows that fit, so it needs a height. */
+.library-stage .fileTree {
+  justify-self: stretch;
+  height: 230px;
+}

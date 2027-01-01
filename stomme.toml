@@ -361,6 +361,10 @@ imports = ["kit/controls/switch"]
 path = "src/kit/controls/undoNotice.ts"
 imports = ["kit/controls/button"]
 
+[modules."kit/controls/undoNotice.cases"]
+path = "src/kit/controls/undoNotice.cases.ts"
+imports = ["kit/controls/undoNotice"]
+
 [modules."kit/icons"]
 path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
@@ -420,6 +424,15 @@ imports = [
   "kit/overlays/dialog",
   "kit/overlays/heldEnter",
   "kit/overlays/restingPointer",
+]
+
+[modules."kit/overlays/commandPalette.cases"]
+path = "src/kit/overlays/commandPalette.cases.ts"
+imports = [
+  "kit/controls/button",
+  "kit/controls/undoNotice",
+  "kit/icons",
+  "kit/overlays/commandPalette",
 ]
 
 [modules."kit/overlays/contextMenu"]
