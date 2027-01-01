@@ -22,7 +22,9 @@ show their hotkey.
 Start the command menu with a few rows that never move, so that a hand can learn where they are. A
 row with nothing to do is dimmed, not gone. The other commands are one step inside, in the list for
 the current file, the queue, the filter or the view. Typing finds every command from any list,
-because whoever knows a name should not need to know its list.
+because whoever knows a name should not need to know its list. The list of hotkeys searches nothing
+but itself, because its field says so. It also finds a hotkey by its keys, so that a reader can look
+up what a key does.
 
 Inside a list, look there first, and in the others when nothing there has every word. Leave out what
 has only some of the words, because Enter runs the first row and could mark a file as viewed that

@@ -39,7 +39,7 @@ import { describeMoves } from './describeMoves.ts';
 import { describeProject } from './describeProject.ts';
 import { describeShowing } from './describeShowing.ts';
 import { ChangedFile, listFiles, pathIn } from './filePicker.ts';
-import { findCommands, findInList, whenUsable } from './findCommands.ts';
+import { findCommands, findHotkeys, findInList, whenUsable } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
 import type { HotkeyCommand } from './messages.ts';
 import { describeList, Submenu } from './submenus.ts';
@@ -687,7 +687,7 @@ export const CommandMenu = Html.component({
         putOff: putOffFile,
       };
 
-      return { name: 'Hotkeys', commands: Struct.keys(commands).map((id) => rows[id]) };
+      return Struct.keys(commands).map((id) => rows[id]);
     };
 
     const isStart = model.submenu === undefined && model.query.trim() === '';
@@ -755,7 +755,11 @@ export const CommandMenu = Html.component({
         return [{ name: 'Actions', commands: findCommands(model.query, listed) }];
       }
 
-      const list: List = model.submenu === 'hotkeys' ? listHotkeys() : lists[model.submenu];
+      if (model.submenu === 'hotkeys') {
+        return [{ name: 'Hotkeys', commands: findHotkeys(model.query, listHotkeys()) }];
+      }
+
+      const list: List = lists[model.submenu];
       const found = findInList(model.query, list.commands, listed);
       const isHere = found.every((row) => list.commands.includes(row));
 

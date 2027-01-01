@@ -212,3 +212,49 @@ export const findInList = <C extends Findable>(
 
   return fitting.filter((command) => inside.includes(command) && command.guarded !== true);
 };
+
+/** Found only by a whole name, because "sh" is more often the start of "show" than of Shift. */
+const modifiers = new Map([
+  ['Ctrl', ['ctrl', 'control']],
+  ['Shift', ['shift']],
+  ['⌘', ['⌘', 'cmd', 'command']],
+]);
+
+const isKey = (typed: string, key: string) => {
+  const name = key === 'Space' ? 'spacebar' : key.toLowerCase();
+  const isStart = typed.length > 1 && name.startsWith(typed);
+
+  return modifiers.get(key)?.includes(typed) ?? (typed === name || isStart);
+};
+
+/** Needs a key as many times as it is typed, so that "z z" is not Ctrl+Z. */
+const hasKeys = (typed: readonly string[], keys: readonly string[]) =>
+  typed.every(
+    (word) =>
+      keys.filter((key) => isKey(word, key)).length >=
+      typed.filter((other) => other === word).length,
+  );
+
+/**
+ * Finds a hotkey by its keys, such as "space" or "ctrl+k", or by what it does. Those with the typed
+ * keys come first, starting with those that need the fewest.
+ */
+export const findHotkeys = <C extends Findable & { readonly keys?: readonly string[] | undefined }>(
+  query: string,
+  hotkeys: readonly C[],
+): readonly C[] => {
+  const typed = query
+    .toLowerCase()
+    .split(/[\s+-]+/u)
+    .filter(Boolean);
+
+  if (typed.length === 0) {
+    return hotkeys;
+  }
+
+  const pressed = hotkeys
+    .filter(({ keys = [] }) => hasKeys(typed, keys))
+    .toSorted((one, other) => (one.keys?.length ?? 0) - (other.keys?.length ?? 0));
+
+  return [...new Set([...pressed, ...rank(query, hotkeys).fitting])];
+};

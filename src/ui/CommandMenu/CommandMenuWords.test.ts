@@ -358,22 +358,66 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     }),
   );
 
-  it.effect.each([
-    'Current file…',
-    'Review queue…',
-    'Filter and group files…',
-    'Diff view…',
-    'Hotkeys…',
-  ])('puts every command first by its name in the list behind %s', (list) =>
-    Effect.gen(function* () {
-      const { namesFor } = yield* openList(list);
+  it.effect.each(['Current file…', 'Review queue…', 'Filter and group files…', 'Diff view…'])(
+    'puts every command first by its name in the list behind %s',
+    (list) =>
+      Effect.gen(function* () {
+        const { namesFor } = yield* openList(list);
 
-      const answers = yield* Effect.forEach(yield* everyName, (name) =>
-        Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
+        const answers = yield* Effect.forEach(yield* everyName, (name) =>
+          Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
+        );
+
+        expect(answers.length).toBeGreaterThan(60);
+        expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
+      }),
+  );
+
+  it.effect.each([
+    ['space', ['Mark change or selected lines as viewed']],
+    ['backspace', ['Go back in diff']],
+    ['spacebar', ['Mark change or selected lines as viewed']],
+    ['ctrl+k', ['Search commands']],
+    ['control-k', ['Search commands']],
+    ['ctrl shift b', ['Show or hide sidebar']],
+    ['z z', ['Center change']],
+    ['hide whitespace', []],
+    ['tab width', []],
+  ] as const)('finds only hotkeys in their list, also by their keys: %s', ([query, expected]) =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList('Hotkeys…');
+
+      expect(yield* namesFor(query)).toEqual(expected);
+    }),
+  );
+
+  it.effect('puts every hotkey first by its name in their list', () =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList('Hotkeys…');
+      const listed = yield* namesFor('');
+
+      const firsts = yield* Effect.forEach(listed, (name) =>
+        Effect.map(namesFor(name), ([first]) => first),
       );
 
-      expect(answers.length).toBeGreaterThan(60);
-      expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
+      expect(listed.length).toBeGreaterThan(20);
+      expect(firsts).toEqual(listed);
+    }),
+  );
+
+  it.effect('does not take the start of a word for a modifier key', () =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList('Hotkeys…');
+
+      expect((yield* namesFor('sh'))[0]).toMatch(/^Show/u);
+    }),
+  );
+
+  it.effect('puts the hotkey with just the typed key first', () =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList('Hotkeys…');
+
+      expect((yield* namesFor('k')).slice(0, 2)).toEqual(['Previous change', 'Search commands']);
     }),
   );
 
