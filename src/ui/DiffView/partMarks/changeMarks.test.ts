@@ -14,6 +14,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const pane = () => Object.assign(new EventTarget(), { append: () => {} }) as unknown as HTMLElement;
+
+/** What only files with moved lines need. */
+const unmoved = {
+  node: pane(),
+  blocks: () => [],
+  rowHeight: () => 20,
+  jump: () => ({ toLine: () => {} }),
+};
+
 /** What the row of a file without lines to show, such as a binary file, is marked with. */
 const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: () => [] }) => {
   const attributes = new Set<string>();
@@ -32,11 +42,12 @@ const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: 
 
   changeMarks({
     signal: new AbortController().signal,
-    canvas: { append: () => {} } as unknown as HTMLElement,
+    canvas: pane(),
     mounted: new Map([[0, item]]),
     marks: { endOf: () => undefined, isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
     stops: { after: () => undefined },
     depths: { bottomOf: () => 0, depthOf: () => 0, isUnwrapped: () => true },
+    ...unmoved,
     layout: () => 'unified',
     drawing: () => ({ connected: false }),
     isFileViewed: () => isFileViewed,
@@ -92,7 +103,7 @@ const showChange = (connected: boolean) => {
 
   const { show, renew } = changeMarks({
     signal: new AbortController().signal,
-    canvas: { append: () => {} } as unknown as HTMLElement,
+    canvas: pane(),
     mounted: new Map([[0, item]]),
     marks: {
       endOf: () => ({ block, row: 2 }),
@@ -105,6 +116,7 @@ const showChange = (connected: boolean) => {
       depthOf: ({ row }) => row * 20,
       isUnwrapped: () => true,
     },
+    ...unmoved,
     layout: () => 'split',
     drawing: () => ({ connected }),
     isFileViewed: () => false,

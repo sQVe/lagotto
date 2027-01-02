@@ -25,6 +25,11 @@ file has no fill, because all of it changed and a fill would say nothing. In a r
 give new and removed blocks a faint fill too. Orange marks where the reader is and what needs
 attention.
 
+In connected columns, give lines that only moved blue or violet instead of green and red, because
+they are neither new nor removed. Let each next move of a file take the other color, so that bands
+that cross can be told apart. Say what the color means in a tooltip on those lines and their bands.
+A word in each band was hard to read across its edge, and made the gap busy.
+
 Let color say that a change is not viewed yet. A viewed change turns gray, also when it is the
 current one or pointed at. When the current one kept its red or green number, it was hard to see
 that it was viewed.

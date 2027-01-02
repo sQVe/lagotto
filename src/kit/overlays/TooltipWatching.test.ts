@@ -54,12 +54,14 @@ let focused = cart;
 let shown: string[] = [];
 let pointed: (string | null)[] = [];
 let moves = 0;
+let anchors: unknown[] = [];
 
 beforeEach(() => {
   closing = new AbortController();
   shown = [];
   pointed = [];
   moves = 0;
+  anchors = [];
 
   vi.stubGlobal('document', page);
   vi.stubGlobal('window', new EventTarget());
@@ -73,6 +75,7 @@ beforeEach(() => {
       shown.push(message.tip.name);
     } else if (TooltipMessage.guards.PointedAt(message)) {
       pointed.push(message.tip?.name ?? null);
+      anchors.push(message.tip?.anchor);
     } else if (TooltipMessage.guards.MovedWithin(message)) {
       moves += 1;
     }
@@ -149,8 +152,15 @@ test('going back shows the tooltip when Shift is released before Tab', () => {
   expect(shown).toEqual(['src/cart.ts']);
 });
 
-const moveOver = (element: FakeElement, movementX = 1) => {
-  const move = { composedPath: () => [element], buttons: 0, movementX, movementY: 0 };
+const moveOver = (element: FakeElement, movementX = 1, clientX = 0) => {
+  const move = {
+    composedPath: () => [element],
+    buttons: 0,
+    movementX,
+    movementY: 0,
+    clientX,
+    clientY: 50,
+  };
 
   page.dispatchEvent(Object.assign(new Event('mousemove'), move));
 };
@@ -162,6 +172,18 @@ test('tells of each move within an element, but not of one that the page makes',
 
   expect(pointed).toEqual(['src/cart.ts']);
   expect(moves).toBe(1);
+});
+
+test('a tip of a large element follows the pointer', () => {
+  const band = new FakeIcon({ tip: 'Moved', tipAt: 'pointer' });
+
+  moveOver(band, 1, 300);
+  moveOver(band, 1, 320);
+
+  expect(anchors).toMatchObject([
+    { x: 300, y: 50, width: 0 },
+    { x: 320, y: 50, width: 0 },
+  ]);
 });
 
 test.for([

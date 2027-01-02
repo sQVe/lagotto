@@ -1,5 +1,7 @@
 import { connectedRows, extentIn } from '../layout/connectedRows.ts';
 import type { ConnectedRows, Extent } from '../layout/connectedRows.ts';
+import { curvesOf, svg } from './bandShapes.ts';
+import type { Room } from './bandShapes.ts';
 
 /** Rows of a page that changed, or that a comment makes a change, and that look the same. */
 interface Stretch {
@@ -11,14 +13,8 @@ interface Stretch {
   readonly isViewed: boolean;
 }
 
-type Column = ConnectedRows['left'];
-
-/** Where the space between the columns starts and ends, and how wide the page is. */
-interface Room {
-  readonly start: number;
-  readonly end: number;
-  readonly width: number;
-}
+type Columns = Pick<ConnectedRows, 'left' | 'right'>;
+type Column = Columns['left'];
 
 /** Draws bands between two columns that join the old and the new lines of each change. */
 export interface ChangeBands {
@@ -28,10 +24,7 @@ export interface ChangeBands {
   readonly draw: () => void;
 }
 
-const namespace = 'http://www.w3.org/2000/svg';
 const splitPage = 'pre[data-diff-type="split"]';
-/** How far a curve goes on straight at either end, as a part of the space between the columns. */
-const straight = 0.3;
 /** Keeps the outline inside the page, where half of its line would be cut off. */
 const inset = 0.5;
 /** How far a band goes on over the lines at either end, so that no light line is left between them. */
@@ -74,8 +67,11 @@ const looksSame = (one: Stretch, other: Stretch) => {
   return isSameMark && isChange(one) === isChange(other);
 };
 
-/** Joins rows below each other that look the same. */
-export const stretchesIn = ({ left, right }: Pick<ConnectedRows, 'left' | 'right'>): Stretch[] => {
+/** Joins rows below each other that look the same, but none across a cut above a row. */
+export const stretchesIn = (
+  { left, right }: Columns,
+  cuts: ReadonlySet<number> = new Set(),
+): Stretch[] => {
   const rows = new Map<number, Stretch>();
 
   for (const part of [...partsOf(left, true), ...partsOf(right, false)]) {
@@ -90,7 +86,9 @@ export const stretchesIn = ({ left, right }: Pick<ConnectedRows, 'left' | 'right
   for (const next of Array.from(rows.values()).toSorted((a, b) => a.from - b.from)) {
     const above = stretches.at(-1);
 
-    if (above?.to === next.from - 1 && looksSame(above, next)) {
+    const isBelow = above?.to === next.from - 1 && !cuts.has(next.from);
+
+    if (isBelow && looksSame(above, next)) {
       stretches[stretches.length - 1] = join(above, next);
     } else {
       stretches.push(next);
@@ -108,16 +106,6 @@ const kindOf = ({ isOld, isNew }: Stretch) => {
   return isOld ? 'removed' : 'added';
 };
 
-const svg = (name: string, attributes: Readonly<Record<string, string>>) => {
-  const element = document.createElementNS(namespace, name);
-
-  for (const [key, value] of Object.entries(attributes)) {
-    element.setAttribute(key, value);
-  }
-
-  return element;
-};
-
 /** Goes from old to new lines, so the color does too. */
 const gradient = (id: string) => {
   const element = svg('linearGradient', { id });
@@ -128,16 +116,6 @@ const gradient = (id: string) => {
   );
 
   return element;
-};
-
-/** The two curves between the columns: down along the tops, and back along the bottoms. */
-const curvesOf = (old: Extent, next: Extent, { start, end }: Room) => {
-  const bend = (end - start) * straight;
-
-  return {
-    down: `C${start + bend} ${old.top} ${end - bend} ${next.top} ${end} ${next.top}`,
-    back: `C${end - bend} ${next.bottom} ${start + bend} ${old.bottom} ${start} ${old.bottom}`,
-  };
 };
 
 const isEmpty = ({ top, bottom }: Extent) => top === bottom;
@@ -248,29 +226,50 @@ const outlineOf = (old: Extent, next: Extent, room: Room) => {
   ];
 };
 
-const pathsOf = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
-  const outline = stretch.isCurrent ? outlineOf(old, next, room) : [];
+/** A band with its edges, in the columns that it joins. */
+const bandsIn = (stretch: Stretch, old: Extent, next: Extent, room: Room) => {
+  const { isCurrent, isViewed } = stretch;
 
   if (!isChange(stretch)) {
-    return outline;
+    return [];
   }
 
-  const endAt = stretch.isCurrent ? outlined : withNeck;
+  const endAt = isCurrent ? outlined : withNeck;
   const [left, right] = [endAt(old, next), endAt(next, old)];
   const band = bandOf(stretch, left, right, room);
 
   // The outline is an edge already.
-  const edges = stretch.isViewed && !stretch.isCurrent ? [edgesOf(stretch, left, right, room)] : [];
-
-  return [...edges, band, ...outline];
+  return isViewed && !isCurrent ? [edgesOf(stretch, left, right, room), band] : [band];
 };
+
+const outlinesIn = (stretch: Stretch, old: Extent, next: Extent, room: Room) =>
+  stretch.isCurrent ? outlineOf(old, next, room) : [];
+
+/** Lines that moved are joined with where they were, and not with what is beside them. */
+const isMoved = ({ element }: Column[number]) => element.hasAttribute('data-move');
+
+export const withoutMoves = ({ left, right }: Columns): Columns => ({
+  left: left.filter((line) => !isMoved(line)),
+  right: right.filter((line) => !isMoved(line)),
+});
+
+const belowMoves = (column: Column) => {
+  const moved = column.filter(isMoved).map(({ row }) => row);
+  const rows = new Set(moved);
+
+  return column.flatMap((line) => (!isMoved(line) && rows.has(line.row - 1) ? [line.row] : []));
+};
+
+/** The rows right below lines that moved. A band across those lines would join them too. */
+export const cutsIn = ({ left, right }: Columns): ReadonlySet<number> =>
+  new Set([...belowMoves(left), ...belowMoves(right)]);
 
 /** What the lines of a band show together, apart from their own color. */
 const looks = ['data-lit', 'data-selected'];
 
 /** Gives a band the look of its lines while all of them have it. */
 const lightBands = (root: ShadowRoot) => {
-  const { left, right } = connectedRows(root, '[data-column-number]');
+  const { left, right } = withoutMoves(connectedRows(root, '[data-column-number]'));
   const lines = [...left, ...right];
 
   for (const band of root.querySelectorAll<SVGElement>('.band, .bandEdges')) {
@@ -320,9 +319,15 @@ const drawPage = (root: ShadowRoot) => {
     return { top: extent.top - top, bottom: extent.bottom - top };
   };
 
-  const paths = stretchesIn(columns).flatMap((stretch) =>
-    pathsOf(stretch, placeIn(columns.left, stretch), placeIn(columns.right, stretch), room),
-  );
+  const pathsIn = (rows: Columns, pathsOf: typeof bandsIn, cuts?: ReadonlySet<number>) =>
+    stretchesIn(rows, cuts).flatMap((stretch) =>
+      pathsOf(stretch, placeIn(rows.left, stretch), placeIn(rows.right, stretch), room),
+    );
+
+  const paths = [
+    ...pathsIn(withoutMoves(columns), bandsIn, cutsIn(columns)),
+    ...pathsIn(columns, outlinesIn),
+  ];
 
   const bands = svg('svg', { class: 'bands', 'aria-hidden': 'true' });
 

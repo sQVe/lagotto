@@ -10,11 +10,13 @@ import type { Mounted, MountedBlocks } from '../mounted.ts';
 import type { Drawing } from '../pages/pageRenderer/pageRenderer.ts';
 import { changeBands, hasBands } from './changeBands.ts';
 import { changeFrame } from './changeFrame.ts';
+import { moveBands } from './moveBands.ts';
+import type { MoveContext } from './moveBands.ts';
+import { markMoves } from './movedLines.ts';
 import type { PartMarks } from './partMarks.ts';
 import type { StopDepths } from './stopDepths.ts';
 
-interface Context {
-  readonly signal: AbortSignal;
+interface Context extends MoveContext {
   readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
   readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'viewed'>;
@@ -49,8 +51,11 @@ export const changeMarks = ({
   drawing,
   isFileViewed,
   isDrawing,
+  ...review
 }: Context): ChangeMarks => {
   const frame = changeFrame({ canvas, mounted, marks, stops, depths });
+
+  const moves = moveBands({ ...review, signal, canvas, mounted, drawing });
 
   const bands = changeBands(signal, (root) => {
     const page = root.host.closest<HTMLElement>('[data-page]')?.dataset.page;
@@ -59,6 +64,8 @@ export const changeMarks = ({
     if (item) {
       item.stopDepths = undefined;
     }
+
+    moves.place();
   });
 
   let viewedVersion = 1;
@@ -77,7 +84,7 @@ export const changeMarks = ({
   };
 
   const markPage = (item: Mounted, drawn: ShadowRoot, from: number, to: number) => {
-    const { commented = [] } = item.block.file;
+    const { commented = [], moves: moved } = item.block.file;
     const isMarked = item.markedFrom === from && item.markedTo === to;
 
     if (drawing().connected && !(isMarked && item.viewedMark === viewedVersion)) {
@@ -86,6 +93,11 @@ export const changeMarks = ({
 
     if (!isMarked) {
       markLines(drawn, layout(), { from, to, commented });
+
+      if (drawing().connected) {
+        markMoves(drawn, moved);
+      }
+
       item.markedFrom = from;
       item.markedTo = to;
     }
@@ -119,6 +131,7 @@ export const changeMarks = ({
   /** Puts what shows the current change around it: the bands in two connected columns, or the frame. */
   const placeFrame = (current: Stop | undefined) => {
     bands.draw();
+    moves.place();
 
     const pages = Array.from(mounted.values()).filter(
       ({ block }) => block.index === current?.block.index && block.rows !== undefined,

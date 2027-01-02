@@ -599,3 +599,17 @@ test.for([
 ] as const)('a byte order mark is hidden unless it starts the file: %s', ([, hunks, isNoted]) => {
   expect(hidesIn(hunks)).toBe(isNoted);
 });
+
+test('notes the lines that moved within a file, and none for the next file', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'one', 'M', 'two'], index.files, index.slices, 0);
+  const block = ['const total = sum(prices);', 'note(total);', 'return format(total);'];
+  const written = (marker: string) => block.map((text) => marker + text + '\n').join('');
+  const body = '@@ -4,3 +4,0 @@\n' + written('-') + '@@ -30,0 +28,3 @@\n' + written('+');
+  const other = '@@ -1,3 +1,0 @@\n' + written('-');
+
+  parser.push(Buffer.from('diff --git a/one b/one\n' + body + 'diff --git a/two b/two\n' + other));
+
+  parser.finish();
+  expect(index.files.map(({ moves }) => moves)).toEqual([[[4, 28, 3]], undefined]);
+});

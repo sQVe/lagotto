@@ -26,6 +26,8 @@ interface Diff extends Pages {
    * many there are if the diff says so.
    */
   readonly gaps?: readonly (readonly [number, number, number?])[];
+  /** Lines that stand elsewhere in the new version: the first old and new one, and how many. */
+  readonly moves?: readonly (readonly [number, number, number])[];
   /** The pages in one column, when they differ from those in two. */
   readonly unified?: Pages & { readonly starts: Readonly<Record<Layout, readonly Start[]>> };
 }

@@ -25,6 +25,9 @@ const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int
  */
 const Edit = Schema.Tuple([Schema.Int, Schema.Int, Schema.Int, Schema.Int, Schema.Int]);
 
+/** Lines that stand elsewhere in the new version: the first old and new one, and how many. */
+const Move = Schema.Tuple([Schema.Int, Schema.Int, Schema.Int]);
+
 /**
  * Unchanged lines that the diff leaves out: the first old and new one, and how many there are. The
  * number of lines after the last change is not known until the old file is read.
@@ -56,6 +59,7 @@ export const layouts = {
   gaps: Schema.optionalKey(Schema.Array(Gap)),
   additions: Schema.Int,
   deletions: Schema.Int,
+  moves: Schema.optionalKey(Schema.Array(Move)),
   /** The unchanged new lines that comments are about, which the reader has to view too. */
   commented: Schema.optionalKey(LineRanges),
 };

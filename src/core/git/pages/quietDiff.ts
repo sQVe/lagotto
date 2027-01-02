@@ -69,8 +69,8 @@ const describeQuiet = (
     };
   }
 
-  const { pages, breaks, stops, edits, gaps, headings, additions, deletions, unified, commented } =
-    other;
+  const { pages, breaks, stops, edits, moves, gaps, headings } = other;
+  const { additions, deletions, unified, commented } = other;
 
   const { first, own } = take(other);
 
@@ -80,6 +80,7 @@ const describeQuiet = (
     ...(breaks ? { breaks } : {}),
     ...(stops ? { stops } : {}),
     ...(edits ? { edits } : {}),
+    ...(moves ? { moves } : {}),
     ...(commented ? { commented } : {}),
     ...(gaps ? { gaps } : {}),
     ...(headings ? { headings } : {}),
