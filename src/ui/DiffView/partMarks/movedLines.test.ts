@@ -47,6 +47,23 @@ test('marks the old and the new lines of a move, and each next move in another c
   ]);
 });
 
+test('says where each moved line was or went', () => {
+  const cells = [cell('change-deletion', 4), cell('change-addition', 21), cell('context', 4)];
+
+  mark(cells, [[3, 20, 2]]);
+
+  expect(cells.map(({ dataset }) => dataset.tip)).toEqual([
+    'Moved to line 21, unchanged',
+    'Moved from line 4, unchanged',
+    undefined,
+  ]);
+});
+
 test('takes the marks off a page that is used again for a file without moves', () => {
-  expect(mark([cell('change-addition', 3, '1')])).toEqual([[undefined, false]]);
+  const used = cell('change-addition', 3);
+
+  mark([used], [[9, 3, 1]]);
+
+  expect(mark([used])).toEqual([[undefined, false]]);
+  expect(used.dataset).not.toHaveProperty('tip');
 });

@@ -1,16 +1,19 @@
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import type { PagedFile, Side } from '../layout/place.ts';
 
 type Moves = NonNullable<PagedFile['moves']>;
 
-/** The move that a line of one version is part of, as its place in the list. */
+/** The move that a line of one version is part of, as its place in the list, and its number in the other version. */
 const moveWith = (moves: Moves, side: Side, line: number) => {
-  const place = moves.findIndex(([old, next, lines]) => {
-    const first = side === 'left' ? old : next;
+  for (const [place, [old, next, lines]] of moves.entries()) {
+    const [first, other] = side === 'left' ? [old, next] : [next, old];
 
-    return line >= first && line < first + lines;
-  });
+    if (line >= first && line < first + lines) {
+      return { place, other: other + line - first };
+    }
+  }
 
-  return place === -1 ? undefined : place;
+  return undefined;
 };
 
 /** Gives the lines of a drawn page that moved the number of their move, and every other one a color of its own. */
@@ -25,10 +28,16 @@ export const markMoves = (root: ShadowRoot, moves: Moves = []): void => {
 
     if (move === undefined) {
       delete element.dataset.move;
+      delete element.dataset.tip;
+      delete element.dataset.tipAt;
     } else {
-      element.dataset.move = String(move);
+      const way = side === 'left' ? 'to' : 'from';
+
+      element.dataset.move = String(move.place);
+      element.dataset.tipAt = 'pointer';
+      setTip(element, `Moved ${way} line ${move.other}, unchanged`);
     }
 
-    element.toggleAttribute('data-other-move', move !== undefined && move % 2 === 1);
+    element.toggleAttribute('data-other-move', move !== undefined && move.place % 2 === 1);
   }
 };

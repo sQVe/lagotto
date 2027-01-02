@@ -9,6 +9,11 @@ type TipAttributes = Readonly<
   Record<'data-tip' | 'data-tip-detail' | 'data-tip-keys', string | undefined>
 >;
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
 const Tip = Schema.Struct({
   name: Schema.String,
   detail: Schema.optionalKey(Schema.String),
@@ -102,17 +107,24 @@ const shows = (element: HTMLElement, words: string) => {
   return /^(?:\n(?:[\n /]*\n)?)?$/.test(rest);
 };
 
+/** Whether the tip stands at the pointer, because the element is too large to stand below. */
+const isAtPointer = (element: HTMLElement | SVGElement) => element.dataset['tipAt'] === 'pointer';
+
 const onlyRepeats = (element: HTMLElement | SVGElement) => {
   const { tip: name = '', tipDetail: detail = '', tipKeys } = element.dataset;
 
-  if (!(element instanceof HTMLElement) || tipKeys !== undefined) {
+  // Reading all text of a large element at each move would be slow.
+  if (!(element instanceof HTMLElement) || tipKeys !== undefined || isAtPointer(element)) {
     return false;
   }
 
   return shows(element, name) && shows(element, detail) && !isCutOff(element);
 };
 
-const read = (element: EventTarget | undefined): Tip | null => {
+// Clears the arrow of the pointer.
+const pointerHeight = 16;
+
+const read = (element: EventTarget | undefined, pointer?: Point): Tip | null => {
   if (!isDrawn(element) || onlyRepeats(element)) {
     return null;
   }
@@ -124,7 +136,10 @@ const read = (element: EventTarget | undefined): Tip | null => {
     name,
     ...(detail === undefined ? {} : { detail }),
     keys: tipKeys?.split(' ') ?? [],
-    anchor: { x, y, width, height },
+    anchor:
+      pointer && isAtPointer(element)
+        ? { ...pointer, width: 0, height: pointerHeight }
+        : { x, y, width, height },
     side: tipSide === 'right' ? 'right' : 'bottom',
   };
 };
@@ -137,13 +152,14 @@ export const watchTips = (
 ): void => {
   const options = { signal, capture: true, passive: true };
   let pointed: EventTarget | undefined;
+  let pointer: Point | undefined;
   let focused: EventTarget | undefined;
 
   let spoken: EventTarget | undefined;
 
   const reworded = new MutationObserver(() => {
     const isShown = isDrawn(spoken) && 'tip' in spoken.dataset && spoken.checkVisibility();
-    const now = isShown ? read(spoken) : null;
+    const now = isShown ? read(spoken, pointer) : null;
 
     send(TooltipMessage.Reworded({ tip: now }));
   });
@@ -161,7 +177,7 @@ export const watchTips = (
     if (element !== pointed) {
       pointed = element;
       speakFor(element);
-      send(TooltipMessage.PointedAt({ tip: read(element) }));
+      send(TooltipMessage.PointedAt({ tip: read(element, pointer) }));
     }
   };
 
@@ -189,8 +205,14 @@ export const watchTips = (
       // The browser also sends moves when the page changes under a still pointer.
       const hasMoved = event.movementX !== 0 || event.movementY !== 0;
 
-      if (element && element === pointed && hasMoved) {
-        send(TooltipMessage.MovedWithin());
+      pointer = { x: event.clientX, y: event.clientY };
+
+      if (isDrawn(element) && element === pointed && hasMoved) {
+        const next = isAtPointer(element)
+          ? TooltipMessage.PointedAt({ tip: read(element, pointer) })
+          : TooltipMessage.MovedWithin();
+
+        send(next);
       }
 
       point(element);

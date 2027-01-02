@@ -17,7 +17,6 @@ import type { PartMarks } from './partMarks.ts';
 import type { StopDepths } from './stopDepths.ts';
 
 interface Context extends MoveContext {
-  readonly signal: AbortSignal;
   readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
   readonly marks: Pick<PartMarks, 'endOf' | 'isViewed' | 'viewed'>;
@@ -56,7 +55,7 @@ export const changeMarks = ({
 }: Context): ChangeMarks => {
   const frame = changeFrame({ canvas, mounted, marks, stops, depths });
 
-  const moves = moveBands({ ...review, canvas, mounted, drawing });
+  const moves = moveBands({ ...review, signal, canvas, mounted, drawing });
 
   const bands = changeBands(signal, (root) => {
     const page = root.host.closest<HTMLElement>('[data-page]')?.dataset.page;

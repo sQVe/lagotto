@@ -1,3 +1,4 @@
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { pixels } from '../../../kit/style/rowHeights.ts';
 import type { Extent } from '../layout/connectedRows.ts';
 import { countStarts, pagesIn } from '../layout/place.ts';
@@ -9,6 +10,7 @@ import { curvesOf, svg } from './bandShapes.ts';
 import type { Room } from './bandShapes.ts';
 
 export interface MoveContext {
+  readonly signal: AbortSignal;
   readonly node: HTMLElement;
   readonly canvas: HTMLElement;
   readonly mounted: MountedBlocks;
@@ -135,33 +137,77 @@ const bandsOf = (move: number, old: End, next: End, { room }: Drawn) => {
   const { down, back } = curvesOf(old, next, room);
   const other = move % 2 === 1 && { 'data-other-move': '' };
 
+  const band = {
+    class: 'moveBand',
+    d: `M${start} ${old.top}${down}V${next.bottom}${back}Z`,
+    'data-tip': `Moved from line ${old.line} to line ${next.line}, unchanged`,
+    ...other,
+  };
+
   if (old.isViewed && next.isViewed) {
-    return [{ class: 'bandEdges', d: `M${start} ${old.top}${down}M${end} ${next.bottom}${back}` }];
+    return [
+      { ...band, 'data-viewed': '' },
+      { class: 'bandEdges', d: `M${start} ${old.top}${down}M${end} ${next.bottom}${back}` },
+    ];
   }
 
   // Clear of the outline of the current change at both ends.
   const joint = (x: number, { top, bottom }: End) => `M${x} ${top + 1}V${bottom - 1}`;
   const joints = joint(start, old) + joint(end, next);
 
-  return [
-    { class: 'moveBand', d: `M${start} ${old.top}${down}V${next.bottom}${back}Z`, ...other },
-    { class: 'moveJoint', d: joints, ...other },
-  ];
+  return [band, { class: 'moveJoint', d: joints, ...other }];
 };
 
-export const moveBands = ({
-  node,
-  canvas,
-  mounted,
-  blocks,
-  rowHeight,
-  drawing,
-  jump,
-}: MoveContext): MoveBands => {
+/** Lets the canvas say what the band under the pointer is, because a band that took the pointer would
+    also take the press that starts a selection. */
+export const watchBands = (
+  { signal, node, canvas }: Pick<MoveContext, 'signal' | 'node' | 'canvas'>,
+  layer: Pick<HTMLElement, 'querySelectorAll'>,
+): void => {
+  const tipAt = ({ clientX, clientY }: PointerEvent) => {
+    const bands = Array.from(layer.querySelectorAll<SVGPathElement>('.moveBand'));
+
+    const band = bands.findLast((path) => {
+      const { left = 0, top = 0 } = path.ownerSVGElement?.getBoundingClientRect() ?? {};
+
+      return path.isPointInFill(new DOMPoint(clientX - left, clientY - top));
+    });
+
+    return band?.dataset['tip'];
+  };
+
+  canvas.addEventListener(
+    'pointermove',
+    (event) => {
+      const text = tipAt(event);
+
+      if (text === undefined) {
+        delete canvas.dataset.tip;
+      } else {
+        canvas.dataset.tipAt = 'pointer';
+        setTip(canvas, text);
+      }
+    },
+    { signal, passive: true },
+  );
+
+  // A scroll moves the band away from a pointer that rests.
+  node.addEventListener(
+    'scroll',
+    () => {
+      delete canvas.dataset.tip;
+    },
+    { signal, passive: true },
+  );
+};
+
+export const moveBands = (context: MoveContext): MoveBands => {
+  const { node, canvas, mounted, blocks, rowHeight, drawing, jump } = context;
   const layer = document.createElement('div');
 
   layer.className = 'moves';
   canvas.append(layer);
+  watchBands(context, layer);
 
   let shown = '[]';
 
@@ -300,6 +346,8 @@ export const moveBands = ({
       if (next !== shown) {
         shown = next;
         layer.replaceChildren(...files.map(draw));
+        // The band under a pointer that rests can be gone.
+        delete canvas.dataset.tip;
       }
     },
   };

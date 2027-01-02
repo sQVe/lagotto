@@ -14,9 +14,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const pane = () => Object.assign(new EventTarget(), { append: () => {} }) as unknown as HTMLElement;
+
 /** What only files with moved lines need. */
 const unmoved = {
-  node: {} as HTMLElement,
+  node: pane(),
   blocks: () => [],
   rowHeight: () => 20,
   jump: () => ({ toLine: () => {} }),
@@ -40,7 +42,7 @@ const markedWith = (isFileViewed: boolean, drawn?: { readonly querySelectorAll: 
 
   changeMarks({
     signal: new AbortController().signal,
-    canvas: { append: () => {} } as unknown as HTMLElement,
+    canvas: pane(),
     mounted: new Map([[0, item]]),
     marks: { endOf: () => undefined, isViewed: () => false, viewed: () => ({ old: [], new: [] }) },
     stops: { after: () => undefined },
@@ -101,7 +103,7 @@ const showChange = (connected: boolean) => {
 
   const { show, renew } = changeMarks({
     signal: new AbortController().signal,
-    canvas: { append: () => {} } as unknown as HTMLElement,
+    canvas: pane(),
     mounted: new Map([[0, item]]),
     marks: {
       endOf: () => ({ block, row: 2 }),

@@ -349,6 +349,10 @@
     fill: var(--color-moved-other-bar);
   }
 
+  & > .moveBand[data-viewed] {
+    fill: none;
+  }
+
   & > .moveJoint {
     stroke: var(--color-code-moved);
   }
